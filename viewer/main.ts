@@ -7,8 +7,8 @@ import {
   frameM5Camera,
   type ProceduralModelRuntime,
   type PaintPreset,
-  type LiveryPrint,
 } from '../src/createM5Model.ts';
+import { soundEngine } from '../src/soundEngine.ts';
 
 const stage = document.getElementById('stage')!;
 const fpsVal = document.getElementById('fps-val')!;
@@ -62,6 +62,32 @@ const floorRing = new THREE.Mesh(ringGeo, ringMat);
 floorRing.rotation.x = -Math.PI / 2;
 floorRing.position.set(0, groundY + 0.01, 0);
 scene.add(floorRing);
+
+// -----------------------------------------------------------------------------
+// DRIFT SKID MARKS SYSTEM
+// -----------------------------------------------------------------------------
+const skidGroup = new THREE.Group();
+scene.add(skidGroup);
+const matSkidMark = new THREE.MeshBasicMaterial({
+  color: 0x0a0a0c, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide,
+});
+
+function spawnSkidMarks(rearWheelPoints: THREE.Vector3[]) {
+  if (!rearWheelPoints || rearWheelPoints.length === 0) return;
+  rearWheelPoints.forEach((pt) => {
+    const geo = new THREE.PlaneGeometry(0.24, 0.32);
+    geo.rotateX(-Math.PI / 2);
+    const mark = new THREE.Mesh(geo, matSkidMark);
+    mark.position.set(pt.x, 0.012, pt.z + (Math.random() - 0.5) * 0.08);
+    mark.rotation.y = (Math.random() - 0.5) * 0.18;
+    skidGroup.add(mark);
+
+    if (skidGroup.children.length > 90) {
+      const oldest = skidGroup.children.shift();
+      if (oldest) skidGroup.remove(oldest);
+    }
+  });
+}
 
 // -----------------------------------------------------------------------------
 // 1. BLUEPRINT GUIDELINES FOR DISASSEMBLY
@@ -203,17 +229,18 @@ function spawnFlame(origin: THREE.Vector3, dir: THREE.Vector3, core = false) {
   if (!p) return;
   p.kind = 'flame';
   p.sprite.position.copy(origin);
-  p.sprite.position.x += rand(-0.015, 0.015);
-  p.sprite.position.y += rand(-0.015, 0.015);
+  p.sprite.position.x += rand(-0.005, 0.005);
+  p.sprite.position.y += rand(-0.005, 0.005);
   if (core) {
-    p.vel.copy(dir).multiplyScalar(rand(0.4, 1.2));
-    p.maxLife = rand(0.05, 0.10); p.scale = rand(0.09, 0.14); p.growth = rand(0.3, 0.7);
-    p.drag = 4.0; p.buoyancy = 0.2; p.spin = 0;
+    p.vel.copy(dir).multiplyScalar(rand(0.6, 1.4));
+    p.maxLife = rand(0.06, 0.12); p.scale = rand(0.06, 0.10); p.growth = rand(0.2, 0.5);
+    p.drag = 4.0; p.buoyancy = 0.1; p.spin = 0;
   } else {
-    p.vel.copy(dir).multiplyScalar(rand(4.5, 8.5));
-    p.vel.x += rand(-0.7, 0.7); p.vel.y += rand(-0.5, 0.7);
-    p.maxLife = rand(0.12, 0.26); p.scale = rand(0.04, 0.075); p.growth = rand(0.9, 1.6);
-    p.drag = 7.5; p.buoyancy = 1.4; p.spin = rand(-6, 6);
+    // Shoot straight out along exhaust direction (+Z) with zero sideways deflection
+    p.vel.copy(dir).multiplyScalar(rand(3.5, 6.0));
+    p.vel.x += rand(-0.08, 0.08); p.vel.y += rand(-0.05, 0.12);
+    p.maxLife = rand(0.10, 0.20); p.scale = rand(0.04, 0.07); p.growth = rand(0.6, 1.2);
+    p.drag = 6.0; p.buoyancy = 0.5; p.spin = rand(-3, 3);
   }
   p.life = 0; p.peakOpacity = 1.0;
   p.mat.map = flameTex; p.mat.blending = THREE.AdditiveBlending;
@@ -361,6 +388,36 @@ function transitionCameraTo(pos: THREE.Vector3, look: THREE.Vector3) {
   isCamTransitioning = true;
 }
 
+// Drift chase camera: swings to a low rear 3/4 angle to watch the burnout,
+// then swings back to wherever the viewer had it before. Skipped if the
+// viewer is actively dragging the orbit camera when Drift Mode fires, so it
+// never fights their input.
+let isUserDragging = false;
+let driftCameraActive = false;
+const preDriftCamPos = new THREE.Vector3();
+const preDriftCamLook = new THREE.Vector3();
+
+function startDriftCamera() {
+  if (isUserDragging) return;
+  preDriftCamPos.copy(camera.position);
+  preDriftCamLook.copy(controls.target);
+  driftCameraActive = true;
+
+  const rearPts = parts.rearWheelPoints;
+  const dir = parts.exhaustDirection ?? new THREE.Vector3(0, 0, 1);
+  const rearMid = rearPts?.length === 2
+    ? rearPts[0].clone().add(rearPts[1]).multiplyScalar(0.5)
+    : center.clone();
+  const chasePos = rearMid.clone().addScaledVector(dir, 4.0).add(new THREE.Vector3(2.1, 0.8, 0));
+  transitionCameraTo(chasePos, rearMid);
+}
+
+function endDriftCamera() {
+  if (!driftCameraActive) return;
+  driftCameraActive = false;
+  transitionCameraTo(preDriftCamPos, preDriftCamLook);
+}
+
 runtime.onReady(() => {
   const pts = parts.exhaustPoints;
   if (pts?.length) {
@@ -377,18 +434,22 @@ runtime.onReady(() => {
 function triggerRevEngine() {
   if (isRevving) return;
   isRevving = true; revTimer = 0;
+  soundEngine.playV8Rev();
   if (statusVal) statusVal.innerText = 'Revving S63 Twin-Turbo V8';
 }
 
 function triggerDrift() {
   if (isDrift) return;
   isDrift = true; driftTimer = 0;
+  soundEngine.playTireScreech();
+  startDriftCamera();
   if (statusVal) statusVal.innerText = 'M xDrive — 2WD Drift Mode';
 }
 
 function triggerExhaustFlame() {
   if (isFlames) return;
   isFlames = true; flameTimer = 0;
+  soundEngine.playExhaustBackfire();
   if (statusVal) statusVal.innerText = 'Exhaust Flame Flare';
 }
 
@@ -420,7 +481,18 @@ document.getElementById('btn-drift')?.addEventListener('click', triggerDrift);
 document.getElementById('btn-flame')?.addEventListener('click', triggerExhaustFlame);
 document.getElementById('btn-headlights')?.addEventListener('click', toggleHeadlights);
 
-const presetBtns = ['preset-alpinewhite', 'preset-sapphireblack', 'preset-brooklyngrey', 'preset-isleofman'];
+const presetBtns = [
+  'preset-alpinewhite',
+  'preset-sapphireblack',
+  'preset-brooklyngrey',
+  'preset-isleofman',
+  'preset-marinabayblue',
+  'preset-tanzaniteblue',
+  'preset-torontored',
+  'preset-doningtongrey',
+  'preset-motegired',
+  'preset-snapperrocks'
+];
 presetBtns.forEach((id) => {
   const btn = document.getElementById(id);
   if (!btn) return;
@@ -430,39 +502,6 @@ presetBtns.forEach((id) => {
     const presetKey = id.replace('preset-', '') as PaintPreset;
     runtime.setPreset(presetKey);
   });
-});
-
-const liveryBtns: Array<[string, LiveryPrint]> = [
-  ['livery-none', 'none'],
-  ['livery-hood', 'hood'],
-  ['livery-roof', 'roof'],
-  ['livery-blade', 'blade'],
-  ['livery-tricolor', 'tricolor'],
-];
-liveryBtns.forEach(([id, print]) => {
-  const btn = document.getElementById(id);
-  if (!btn) return;
-  btn.addEventListener('click', () => {
-    liveryBtns.forEach(([other]) => document.getElementById(other)?.classList.remove('active'));
-    btn.classList.add('active');
-    runtime.setLivery(print);
-  });
-});
-
-const liveryColorInput = document.getElementById('livery-color') as HTMLInputElement | null;
-const swatches = Array.from(document.querySelectorAll<HTMLElement>('.swatch'));
-
-function applyLiveryColor(hex: string, from?: HTMLElement) {
-  runtime.setLiveryColor(parseInt(hex.replace('#', ''), 16));
-  if (liveryColorInput && liveryColorInput.value.toLowerCase() !== hex.toLowerCase()) {
-    liveryColorInput.value = hex;
-  }
-  swatches.forEach((sw) => sw.classList.toggle('active', sw === from));
-}
-
-liveryColorInput?.addEventListener('input', () => applyLiveryColor(liveryColorInput.value));
-swatches.forEach((sw) => {
-  sw.addEventListener('click', () => applyLiveryColor(sw.dataset.color || '#ffffff', sw));
 });
 
 // Camera View Presets
@@ -486,7 +525,8 @@ toggleSlowMo?.addEventListener('change', () => { isSlowMo = toggleSlowMo.checked
 const toggleOrbit = document.getElementById('toggle-orbit') as HTMLInputElement;
 toggleOrbit?.addEventListener('change', () => { controls.autoRotate = toggleOrbit.checked; });
 
-controls.addEventListener('start', () => { isCamTransitioning = false; });
+controls.addEventListener('start', () => { isCamTransitioning = false; isUserDragging = true; driftCameraActive = false; });
+controls.addEventListener('end', () => { isUserDragging = false; });
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'e' || e.key === 'E') btnExplode?.click();
@@ -567,13 +607,42 @@ function animate() {
     parts.rearWheels?.forEach((w) => { w.rotateX(delta * 52.0 * spool); });
     emitTireSmoke(delta, 34 * spool);
     emitExhaustSmoke(delta, 12);
+    if (parts.rearWheelPoints) spawnSkidMarks(parts.rearWheelPoints);
     const shell = subAssemblies['BodyShellAssembly'];
     if (shell?.obj) shell.obj.rotation.x = -0.012 * spool + (Math.random() - 0.5) * 0.002;
+
+    // The car slides into an angled pose (a burnout in place doesn't read as
+    // "drift" — a drift is the whole body yawed sideways). Slides in over the
+    // first half second, holds with a small correction wobble like a driver
+    // catching the slide, then straightens out as the burnout ends.
+    const yawIn = Math.min(1, driftTimer / 0.5);
+    const yawOut = driftTimer > 1.9 ? THREE.MathUtils.clamp((2.5 - driftTimer) / 0.6, 0, 1) : 1;
+    const peakYaw = THREE.MathUtils.degToRad(24);
+    const wobble = Math.sin(driftTimer * 3.2) * THREE.MathUtils.degToRad(2.5) * spool * yawOut;
+    model.rotation.y = peakYaw * yawIn * yawOut + wobble;
+
+    // Front wheels countersteer into the slide, same as a real driver
+    // catching a drift with opposite lock.
+    const steerAngle = -18 * (Math.PI / 180) * yawIn * yawOut;
+    parts.wheels?.forEach((w) => {
+      if (w.name.includes('front')) w.rotation.y = steerAngle;
+    });
+
+    // Handheld-style camera shake while the chase cam is settled on the burnout.
+    if (driftCameraActive && !isCamTransitioning) {
+      const shake = spool * 0.02;
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.6;
+    }
+
     if (driftTimer > 2.5) {
       isDrift = false;
       const s = subAssemblies['BodyShellAssembly'];
       if (s?.obj) s.obj.rotation.x = s.homeRot.x;
+      model.rotation.y = 0;
+      parts.wheels?.forEach((w) => { if (w.name.includes('front')) w.rotation.y = 0; });
       if (statusVal) statusVal.innerText = 'Idle';
+      endDriftCamera();
     }
   }
 
@@ -604,6 +673,10 @@ function animate() {
       const mat = beam.material as THREE.ShaderMaterial;
       mat.uniforms.uOpacity.value = 0.5 * headlightMix;
       beam.visible = headlightMix > 0.01;
+    });
+    parts.headlightCoronas?.forEach((corona) => {
+      (corona.material as THREE.MeshBasicMaterial).opacity = headlightMix;
+      corona.visible = headlightMix > 0.01;
     });
     if (parts.taillightMaterial) {
       parts.taillightMaterial.emissiveIntensity = 0.45 + 1.1 * headlightMix;

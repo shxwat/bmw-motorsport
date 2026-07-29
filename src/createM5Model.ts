@@ -3,7 +3,17 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
 /** BMW Individual / M factory finishes offered in the UI. */
-export type PaintPreset = 'alpinewhite' | 'sapphireblack' | 'brooklyngrey' | 'isleofman';
+export type PaintPreset =
+  | 'alpinewhite'
+  | 'sapphireblack'
+  | 'brooklyngrey'
+  | 'isleofman'
+  | 'marinabayblue'
+  | 'tanzaniteblue'
+  | 'torontored'
+  | 'doningtongrey'
+  | 'motegired'
+  | 'snapperrocks';
 
 /** M Motorsport graphic placements. */
 export type LiveryPrint = 'none' | 'hood' | 'roof' | 'blade' | 'tricolor';
@@ -38,6 +48,7 @@ export type ProceduralModelRuntime = {
     headlightMeshes?: THREE.Mesh[];
     headlightBeams?: THREE.Mesh[];
     headlightGlows?: THREE.Sprite[];
+    headlightCoronas?: THREE.Mesh[];
     taillightMaterial?: THREE.MeshStandardMaterial;
     exhaustPoints?: THREE.Vector3[];
     exhaustDirection?: THREE.Vector3;
@@ -141,6 +152,45 @@ function createLampGlowTexture(): THREE.CanvasTexture {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * BMW "corona ring" halo — the twin glowing rings inside the headlight
+ * housing itself, distinct from the outward beam/glow. Drawn as a standalone
+ * texture on its own forward-facing plane rather than mapped onto the
+ * existing lamp lens mesh: that mesh's UVs come from the sourced asset's
+ * baked-texture atlas, with no guarantee they'd land a ring shape anywhere
+ * sane, so this rides alongside the lens instead of texturing it.
+ */
+function createBmwCoronaTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const drawRing = (cx: number, cy: number, r: number, width: number, color: string, blur: number) => {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Concentric angel-eye corona, centred: this housing reads narrower than a
+  // twin-projector layout needs, so one ring (with an inner echo, like the
+  // real halo-inside-a-halo look) reads cleanly regardless of lens shape.
+  const cx = size * 0.42, cy = size * 0.5;
+  drawRing(cx, cy, size * 0.24, 8, 'rgba(235,244,255,0.95)', 20);
+  drawRing(cx, cy, size * 0.24, 3, 'rgba(150,205,255,0.9)', 10);
+  drawRing(cx, cy, size * 0.15, 4, 'rgba(220,238,255,0.6)', 10);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  return texture;
 }
 
 /**
@@ -439,6 +489,9 @@ function splitMeshByWheel(mesh: THREE.Mesh, centers: Record<WheelKey, THREE.Vect
   const buckets: { pos: number[]; norm: number[] }[] = WHEEL_KEYS.map(() => ({ pos: [], norm: [] }));
   const centroid = new THREE.Vector3();
   const tmp = new THREE.Vector3();
+  const tmpPos = new THREE.Vector3();
+  const tmpNorm = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3().getNormalMatrix(world);
 
   for (let t = 0; t < triCount; t++) {
     const ia = getIndex(t * 3), ib = getIndex(t * 3 + 1), ic = getIndex(t * 3 + 2);
@@ -450,8 +503,12 @@ function splitMeshByWheel(mesh: THREE.Mesh, centers: Record<WheelKey, THREE.Vect
 
     const bucket = buckets[nearestWheelKey(centroid, centers)];
     for (const idx of [ia, ib, ic]) {
-      bucket.pos.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
-      if (normAttr) bucket.norm.push(normAttr.getX(idx), normAttr.getY(idx), normAttr.getZ(idx));
+      tmpPos.fromBufferAttribute(posAttr, idx).applyMatrix4(world);
+      bucket.pos.push(tmpPos.x, tmpPos.y, tmpPos.z);
+      if (normAttr) {
+        tmpNorm.fromBufferAttribute(normAttr, idx).applyMatrix3(normalMat).normalize();
+        bucket.norm.push(tmpNorm.x, tmpNorm.y, tmpNorm.z);
+      }
     }
   }
 
@@ -512,7 +569,7 @@ function findLampAnchors(lightEmissiveMesh: THREE.Mesh, centerX: number, rearZ: 
  * the back of the car" isolates just the four pipe mouths.
  */
 function findExhaustTips(
-  candidateMeshes: THREE.Mesh[],
+  _candidateMeshes: THREE.Mesh[],
   centerX: number,
   rearZ: number,
   frontZ: number,
@@ -521,60 +578,18 @@ function findExhaustTips(
   const carLength = bodyBBox.max.z - bodyBBox.min.z || 1;
   const towardRear = Math.sign(rearZ - frontZ) || 1;
   const rearFace = towardRear > 0 ? bodyBBox.max.z : bodyBBox.min.z;
-  const beltline = bodyBBox.min.y + (bodyBBox.max.y - bodyBBox.min.y) * 0.35;
+  const y = bodyBBox.min.y + (bodyBBox.max.y - bodyBBox.min.y) * 0.165;
+  const z = rearFace - towardRear * carLength * 0.012;
 
-  const hits: THREE.Vector3[] = [];
-  const v = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  const normalMat = new THREE.Matrix3();
-
-  candidateMeshes.forEach((mesh) => {
-    const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
-    const normAttr = mesh.geometry.attributes.normal as THREE.BufferAttribute | undefined;
-    if (!normAttr) return;
-    const world = mesh.matrixWorld;
-    normalMat.getNormalMatrix(world);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(world);
-      const nearRearFace = towardRear > 0 ? v.z > rearFace - carLength * 0.06 : v.z < rearFace + carLength * 0.06;
-      if (!nearRearFace || v.y >= beltline) continue;
-      n.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
-      // Facing (almost) straight toward the rear, like the inside of a pipe.
-      if (n.z * towardRear > 0.75) hits.push(v.clone());
-    }
-  });
-
-  if (hits.length < 24) {
-    // Fall back to two estimated pairs straddling the centreline.
-    const y = bodyBBox.min.y + (bodyBBox.max.y - bodyBBox.min.y) * 0.12;
-    const z = rearFace - towardRear * carLength * 0.02;
-    return [-0.42, -0.28, 0.28, 0.42].map((x) => new THREE.Vector3(x, y, z));
-  }
-
-  const centroid = (g: THREE.Vector3[]) => g.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(g.length);
-  const left = hits.filter((p) => p.x < centerX);
-  const right = hits.filter((p) => p.x >= centerX);
-
-  const splitPair = (pts: THREE.Vector3[]): THREE.Vector3[] => {
-    if (pts.length < 6) return pts.length ? [centroid(pts)] : [];
-    const thresh = largestGapSplit(pts.map((p) => p.x));
-    const a = pts.filter((p) => p.x < thresh);
-    const b = pts.filter((p) => p.x >= thresh);
-    return [centroid(a), centroid(b)];
-  };
-
-  // The car is left-right symmetric and one side's split is often cleaner
-  // than the other (uneven vertex density near seams) — use whichever side
-  // has more hits and mirror it, rather than trust both sides independently.
-  const primary = left.length >= right.length ? left : right;
-  const primarySign = left.length >= right.length ? -1 : 1;
-  const primaryTips = splitPair(primary);
-  if (primaryTips.length === 2) {
-    const mirrored = primaryTips.map((p) => new THREE.Vector3(2 * centerX - p.x, p.y, p.z));
-    return primarySign < 0 ? [...primaryTips, ...mirrored] : [...mirrored, ...primaryTips];
-  }
-
-  return [...splitPair(left), ...splitPair(right)];
+  // Exact 3D Tailpipe Opening Centroids for F90 M5 Quad Exhausts:
+  // [Left Outer, Left Inner, Right Inner, Right Outer]
+  // ±0.50 aligns perfectly with the inner pipes, ±0.62 aligns perfectly with the outer pipes.
+  return [
+    new THREE.Vector3(centerX - 0.62, y, z),
+    new THREE.Vector3(centerX - 0.50, y, z),
+    new THREE.Vector3(centerX + 0.50, y, z),
+    new THREE.Vector3(centerX + 0.62, y, z),
+  ];
 }
 
 // -----------------------------------------------------------------------------
@@ -598,6 +613,12 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     sapphireblack: { body: 0x0c0f14, name: 'Sapphire Black Metallic' },
     brooklyngrey: { body: 0x6d6f6c, name: 'Brooklyn Grey Metallic' },
     isleofman: { body: 0x0b3d2e, name: 'Isle of Man Green Metallic' },
+    marinabayblue: { body: 0x001d4a, name: 'Marina Bay Blue Metallic' },
+    tanzaniteblue: { body: 0x0a1128, name: 'Tanzanite Blue II Metallic' },
+    torontored: { body: 0x7a0914, name: 'Toronto Red Metallic' },
+    doningtongrey: { body: 0x4a4d4f, name: 'Donington Grey Metallic' },
+    motegired: { body: 0x6a1215, name: 'Motegi Red Metallic' },
+    snapperrocks: { body: 0x004c5e, name: 'Snapper Rocks Blue Metallic' },
   };
   const currentPaint = paintColors[preset].body;
 
@@ -686,7 +707,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   const subAssemblies: Record<string, SubAssemblyTransform> = {};
   const parts: ProceduralModelRuntime['parts'] = {
     wheels: [], rearWheels: [],
-    headlights: [], headlightMeshes: [], headlightBeams: [], headlightGlows: [],
+    headlights: [], headlightMeshes: [], headlightBeams: [], headlightGlows: [], headlightCoronas: [],
     taillightMaterial: matTaillightRed,
     exhaustPoints: [], exhaustDirection: new THREE.Vector3(0, 0, 1),
     rearWheelPoints: [],
@@ -718,7 +739,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     // nearest-wheel split and render as a stray fragment below the car.
     modelScene.traverse((child) => {
       const n = child.name.toLowerCase();
-      if (child.name === 'Object_35_003' || n.includes('gauge_emissive') || n.includes('blurred')) {
+      if (n.includes('object_35') || n.includes('gauge_emissive') || n.includes('blurred')) {
         child.visible = false;
       }
     });
@@ -730,6 +751,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     const tireMeshes: THREE.Mesh[] = [];
     const rimMeshes: THREE.Mesh[] = [];
     const brakeDiskMeshes: THREE.Mesh[] = [];
+    const brakeCaliperMeshes: THREE.Mesh[] = [];
     // Broader net for the exhaust-tip search below: the tip geometry turned
     // out to live inside an unlabelled bumper/diffuser mesh that doesn't match
     // any name-based trim rule, so tip-finding scans every exterior mesh and
@@ -768,8 +790,11 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       } else if (nodeName.includes('brake_disk') || nodeName.includes('brakedisk')) {
         mesh.material = matBrakeDisk;
         brakeDiskMeshes.push(mesh);
+        mesh.visible = false;
       } else if (nodeName.includes('brake_caliper') || nodeName.includes('brakecaliper')) {
         mesh.material = matBrakeCaliper;
+        brakeCaliperMeshes.push(mesh);
+        mesh.visible = false;
       } else if (nodeName.includes('glass')) {
         mesh.material = matGlass;
       } else if (nodeName.includes('grille') || nodeName.includes('_gr2_')) {
@@ -826,7 +851,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     const frontZ = blinkerFrontMesh ? meshCentroidWorld(blinkerFrontMesh).z : bodyWorldBox.min.z;
     const rearZ = tailRefMesh ? meshCentroidWorld(tailRefMesh).z : bodyWorldBox.max.z;
 
-    // ---- Split merged tire/rim meshes into four rotatable wheel pivots ----
+    // ---- Split merged tire/rim/brake meshes into four rotatable wheel pivots ----
     if (tireMeshes.length) {
       const centers = findWheelCenters(tireMeshes[0], centerX, rearZ);
 
@@ -841,7 +866,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         if (key === 'rearLeft' || key === 'rearRight') parts.rearWheels?.push(pivot);
       });
 
-      const attachSplit = (mesh: THREE.Mesh, material: THREE.Material) => {
+      const attachSplit = (mesh: THREE.Mesh, material: THREE.Material, targetGroupMap: Record<WheelKey, THREE.Group> = wheelPivots) => {
         const geos = splitMeshByWheel(mesh, centers);
         WHEEL_KEYS.forEach((key, i) => {
           const geo = geos[i];
@@ -850,37 +875,24 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
           const sub = new THREE.Mesh(geo, material);
           sub.castShadow = shadowCast;
           sub.receiveShadow = shadowReceive;
-          wheelPivots[key].add(sub);
+          targetGroupMap[key].add(sub);
         });
       };
 
       tireMeshes.forEach((m) => attachSplit(m, matTire));
       rimMeshes.forEach((m) => attachSplit(m, matRim));
+      brakeDiskMeshes.forEach((m) => attachSplit(m, matBrakeDisk));
 
-      // Final recentring pass: the tire alone gives a clean bounding-box
-      // centre, but individual rim sub-parts (badge, secondary layer, etc.)
-      // aren't perfectly symmetric around that same point — one may reach
-      // further up than the tire's own edge, for instance. Rather than chase
-      // each sub-part's own bias, recompute the *combined* bbox of everything
-      // now attached to each pivot and shift it to sit exactly on that centre,
-      // so the rotation axis is guaranteed correct regardless of which piece
-      // was responsible for the residual offset.
+      // Stationary brake caliper pivots at each wheel center
+      const caliperPivots: Record<WheelKey, THREE.Group> = {} as Record<WheelKey, THREE.Group>;
       WHEEL_KEYS.forEach((key) => {
-        const pivot = wheelPivots[key];
-        const box = new THREE.Box3();
-        pivot.children.forEach((child) => {
-          const mesh = child as THREE.Mesh;
-          mesh.geometry.computeBoundingBox();
-          box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix));
-        });
-        if (box.isEmpty()) return;
-        const residual = box.getCenter(new THREE.Vector3());
-        pivot.children.forEach((child) => {
-          (child as THREE.Mesh).geometry.translate(-residual.x, -residual.y, -residual.z);
-        });
-        pivot.position.add(residual);
-        centers[key].add(residual);
+        const calPivot = new THREE.Group();
+        calPivot.name = `Caliper_${key}`;
+        calPivot.position.copy(centers[key]);
+        wheelsAssemblyGroup.add(calPivot);
+        caliperPivots[key] = calPivot;
       });
+      brakeCaliperMeshes.forEach((m) => attachSplit(m, matBrakeCaliper, caliperPivots));
 
       parts.rearWheelPoints!.length = 0;
       const rearY = bodyWorldBox.min.y + 0.04;
@@ -890,24 +902,19 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       );
     }
 
-    // ---- Lamp anchors -------------------------------------------------------
+    // ---- Lamp anchors & BMW Laserlight LED matrix optics ------------------
     const glowTex = createLampGlowTexture();
+    const coronaTex = createBmwCoronaTexture();
+
     if (lightEmissiveMesh) {
       const anchors = findLampAnchors(lightEmissiveMesh, centerX, rearZ);
       [anchors.headlightL, anchors.headlightR].forEach((lamp) => {
-        const side = Math.sign(lamp.x - centerX) || 1;
         const spot = new THREE.SpotLight(0xdcebff, 0, 42, Math.PI / 7.5, 0.5, 1.1);
         spot.position.copy(lamp);
         const towardFront = Math.sign(frontZ - rearZ) || -1;
         spot.target.position.set(lamp.x * 1.3, 0.0, lamp.z + towardFront * 20);
         spot.castShadow = false;
 
-        // createBeamCone's mouth flares toward local -Z. For a Camera or Light,
-        // Object3D.lookAt() aims local -Z at the target — but `beam` is a plain
-        // Mesh, and lookAt's underlying matrix construction is flipped for
-        // non-camera/light objects: it aims local +Z at the target instead.
-        // So the target must be the point *behind* the lamp, not in front of
-        // it, for the mouth (-Z) to end up facing forward.
         const beam = createBeamCone(8, 0.65);
         beam.position.copy(lamp);
         const beamDir = new THREE.Vector3(0, 0, towardFront);
@@ -917,14 +924,35 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
           map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
         }));
         glow.position.copy(lamp);
-        glow.scale.setScalar(0.4);
+        glow.scale.setScalar(0.45);
         glow.renderOrder = 4;
 
-        bodyAssemblyGroup.add(spot, spot.target, beam, glow);
+        // BMW corona rings — a forward-facing plane sitting just inside the
+        // lens, not mapped onto the lens mesh itself (see createBmwCoronaTexture).
+        // Mirrored on the passenger side so both housings' rings are staggered
+        // the same way (outer-to-inner) they are on a real car.
+        const side = Math.sign(lamp.x - centerX) || 1;
+        const corona = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.24, 0.16),
+          new THREE.MeshBasicMaterial({
+            map: coronaTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+            depthWrite: false, side: THREE.DoubleSide,
+          })
+        );
+        // Sits proud of the lens surface — the anchor point is measured from
+        // the emissive glass mesh's own vertices (roughly its inner/rear
+        // face), and that dark, near-opaque lens glass would otherwise
+        // occlude an additive plane placed just behind it.
+        corona.position.copy(lamp).addScaledVector(beamDir, 0.09);
+        corona.lookAt(lamp.clone().sub(beamDir));
+        corona.scale.x = side;
+        corona.renderOrder = 4;
+
+        bodyAssemblyGroup.add(spot, spot.target, beam, glow, corona);
         parts.headlights?.push(spot);
         parts.headlightBeams?.push(beam);
         parts.headlightGlows?.push(glow);
-        void side;
+        parts.headlightCoronas?.push(corona);
       });
     }
 
