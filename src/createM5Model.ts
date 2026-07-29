@@ -144,6 +144,100 @@ function createTireTreadBumpMap(): THREE.CanvasTexture {
   return texture;
 }
 
+/**
+ * BMW roundel — black bezel, chrome rim, "BMW" wordmark and the quartered
+ * blue/white centre, drawn to a canvas like every other surface here.
+ *
+ * The badge geometry's UVs land on one small square patch of the source
+ * atlas (u 0.008–0.255, v −0.255–−0.008), and all three roundels on the car
+ * (bonnet, boot, steering wheel) share that same patch. So rather than
+ * re-authoring UVs, the texture transform remaps that patch onto the full
+ * canvas — one texture lights up all three correctly.
+ */
+function createBmwRoundelTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const c = S / 2;
+
+  // Black bezel
+  ctx.fillStyle = '#08090b';
+  ctx.beginPath();
+  ctx.arc(c, c, S * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Chrome rim
+  ctx.strokeStyle = '#d2d9e1';
+  ctx.lineWidth = S * 0.024;
+  ctx.beginPath();
+  ctx.arc(c, c, S * 0.487, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Quartered centre — blue top-left / bottom-right, white on the other two.
+  const rInner = S * 0.315;
+  const BLUE = '#2f7dc0';
+  const WHITE = '#f4f7fa';
+  const quads: Array<[number, number, string]> = [
+    [Math.PI, Math.PI * 1.5, BLUE],
+    [Math.PI * 1.5, Math.PI * 2, WHITE],
+    [0, Math.PI * 0.5, BLUE],
+    [Math.PI * 0.5, Math.PI, WHITE],
+  ];
+  quads.forEach(([a0, a1, col]) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, rInner, a0, a1);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  ctx.strokeStyle = '#aeb8c4';
+  ctx.lineWidth = S * 0.014;
+  ctx.beginPath();
+  ctx.arc(c, c, rInner, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // "BMW" set around the top of the bezel.
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${Math.round(S * 0.145)}px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const rText = S * 0.405;
+  [
+    ['B', -Math.PI * 0.72],
+    ['M', -Math.PI * 0.5],
+    ['W', -Math.PI * 0.28],
+  ].forEach(([ch, a]) => {
+    const ang = a as number;
+    ctx.save();
+    ctx.translate(c + Math.cos(ang) * rText, c + Math.sin(ang) * rText);
+    ctx.rotate(ang + Math.PI / 2);
+    ctx.fillText(ch as string, 0, 0);
+    ctx.restore();
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+
+  // Remap the atlas patch the badge UVs sit in onto the whole canvas.
+  //
+  // The V axis is deliberately inverted (negative repeat). Measuring the
+  // badge geometry, world "up" correlates with uv.v at -0.99 — i.e. the
+  // physical top of the badge is at the *minimum* v. Mapping that straight
+  // through would land the top of the badge on the bottom of the canvas and
+  // render "BMW" upside down. U needs no flip: it correlates +1.0 with world
+  // X, which is screen-right when viewing the car's nose.
+  const U0 = 0.0077, U1 = 0.2549, V0 = -0.2551, V1 = -0.0075;
+  const uSpan = U1 - U0, vSpan = V1 - V0;
+  tex.repeat.set(1 / uSpan, -1 / vSpan);
+  tex.offset.set(-U0 / uSpan, V1 / vSpan);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createLampGlowTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -721,14 +815,18 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     color: 0x14161a, roughness: 0.18, metalness: 0.9, envMapIntensity: 1.6,
   });
 
-  // The roundel needs its own bright polished finish. It was falling through
-  // to the dark default trim (the mesh is named "bmwlogo", which the badge
-  // rule's "logo_bmw" check never matched), leaving it invisible on dark
-  // paint. Its UVs come from the source atlas so the blue/white quadrants
-  // can't be textured reliably — polished chrome reads correctly on any body
-  // colour, which matters more than the quadrants at this scale.
+  // The roundel gets the real quartered badge (see createBmwRoundelTexture).
+  // It was previously falling through to the dark default trim — the mesh is
+  // named "bmwlogo", which the badge rule's "logo_bmw" check never matched —
+  // leaving it invisible on dark paint.
+  //
+  // Metalness stays low: at 1.0 a metal surface takes its colour almost
+  // entirely from reflections, which crushed the blue/white quadrants to
+  // near-black. This is a painted badge under lacquer, not raw metal.
   const matRoundel = new THREE.MeshStandardMaterial({
-    color: 0xeef2f7, roughness: 0.08, metalness: 1.0, envMapIntensity: 2.4,
+    map: createBmwRoundelTexture(),
+    color: 0xffffff,
+    roughness: 0.22, metalness: 0.15, envMapIntensity: 1.3,
   });
 
   const matTaillightRed = new THREE.MeshPhysicalMaterial({
