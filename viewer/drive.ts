@@ -6,8 +6,7 @@ import {
   type ProceduralModelRuntime,
   type PaintPreset,
 } from '../src/createM5Model.ts';
-import { createTrack, type Track } from '../src/createTrack.ts';
-import { createTrackside } from '../src/createTrackside.ts';
+import { createDriftArena, type DriftArena } from '../src/createDriftArena.ts';
 import {
   createCarState, stepCar, speedKmh, gearFor, isDrifting,
   DEFAULT_TUNING, type CarInput,
@@ -45,25 +44,39 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-// Fog tuned to the trackside sky's horizon colour so the treeline fades into
-// it rather than ending on a hard edge. Pushed far out because the circuit is
-// ~760 m round and the grandstands need to stay readable across it.
-scene.fog = new THREE.Fog(0x2a3548, 200, 460);
+scene.fog = new THREE.Fog(0x11151f, 150, 380);
 scene.environment = createM5StudioEnvironment(renderer);
 scene.add(createM5StudioLights());
 
-// Sun-ish key so the grandstands and barriers have form; the studio rig alone
-// is aimed at a car on a turntable, not a landscape.
-const sun = new THREE.DirectionalLight(0xffe9c4, 1.5);
-sun.position.set(-120, 90, 140);
-scene.add(sun);
-scene.add(new THREE.HemisphereLight(0x9fb8dd, 0x2b3320, 0.55));
+// Night-ish ambient; the pad's own floodlights do most of the lighting.
+scene.add(new THREE.HemisphereLight(0x5a6b8c, 0x241f18, 0.5));
+const moon = new THREE.DirectionalLight(0xcbd8f0, 0.6);
+moon.position.set(-90, 120, -60);
+scene.add(moon);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
+// Sky dome, so the horizon isn't a void.
+{
+  const c = document.createElement('canvas');
+  c.width = 8; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, '#04060c');
+  g.addColorStop(0.5, '#0a1020');
+  g.addColorStop(0.78, '#182238');
+  g.addColorStop(1.0, '#2b3548');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 8, 256);
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(460, 32, 20),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, depthWrite: false })
+  );
+  scene.add(sky);
+}
 
-const track: Track = createTrack();
-scene.add(track.group);
-scene.add(createTrackside(track));
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 700);
+
+const arena: DriftArena = createDriftArena();
+scene.add(arena.group);
 
 const model = createM5BossModel({ castShadow: false, receiveShadow: false, preset: chosenPaint });
 scene.add(model);
@@ -73,15 +86,15 @@ const parts = runtime.parts;
 // -----------------------------------------------------------------------------
 // Car state
 // -----------------------------------------------------------------------------
-const car = createCarState(track.startPosition, track.startHeading);
+const car = createCarState(arena.startPosition, arena.startHeading);
 
 function resetCar() {
-  car.position.copy(track.startPosition);
-  car.heading = track.startHeading;
+  car.position.copy(arena.startPosition);
+  car.heading = arena.startHeading;
   car.velocity.set(0, 0, 0);
   car.yawRate = 0;
-  lapStart = performance.now();
-  passedHalfway = false;
+  driftScore = 0;
+  driftCombo = 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -93,6 +106,8 @@ window.addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === ' ') e.preventDefault();
   if (k === 'r') resetCar();
+  if (k === 'v') cycleCamera();
+  if (k === 'c') skidGroup.clear();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
@@ -109,9 +124,134 @@ function readInput(dt: number) {
   input.brake = down ? 1 : 0;
   input.handbrake = keys.has(' ');
 
-  // Steering is eased rather than snapped to ±1, so the car doesn't dart.
+  // Eased rather than snapped to ±1, so the car doesn't dart.
   const target = (left ? 1 : 0) - (rightKey ? 1 : 0);
   input.steer = THREE.MathUtils.lerp(input.steer, target, Math.min(1, dt * 9));
+}
+
+// -----------------------------------------------------------------------------
+// Mouse look
+//
+// Drag to orbit rather than free-look-on-move: the pointer has to stay usable
+// for the setup screen and the page, and a camera that swings whenever the
+// mouse drifts across the window is unusable while driving.
+// -----------------------------------------------------------------------------
+let lookYaw = 0;
+let lookPitch = 0;
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  dragging = true;
+  lastX = e.clientX;
+  lastY = e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  dragging = false;
+  renderer.domElement.releasePointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  lookYaw -= (e.clientX - lastX) * 0.005;
+  lookPitch -= (e.clientY - lastY) * 0.004;
+  lookPitch = THREE.MathUtils.clamp(lookPitch, -0.5, 0.9);
+  lastX = e.clientX;
+  lastY = e.clientY;
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  chaseDistance = THREE.MathUtils.clamp(chaseDistance + e.deltaY * 0.01, 4.5, 22);
+}, { passive: false });
+
+// -----------------------------------------------------------------------------
+// Camera modes
+// -----------------------------------------------------------------------------
+const CAMERA_MODES = ['Chase', 'Cockpit', 'Bonnet', 'Bumper', 'Orbit'] as const;
+type CameraMode = typeof CAMERA_MODES[number];
+let cameraMode = 0;
+let chaseDistance = 8.6;
+
+function cycleCamera() {
+  cameraMode = (cameraMode + 1) % CAMERA_MODES.length;
+  // Mouse offset is per-mode in spirit; resetting avoids inheriting a wild
+  // angle from the previous view.
+  lookYaw = 0;
+  lookPitch = 0;
+  elCamMode.textContent = CAMERA_MODES[cameraMode];
+}
+
+const camPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+const fwd = new THREE.Vector3();
+const rightV = new THREE.Vector3();
+
+function updateCamera(dt: number, snap: boolean) {
+  const mode: CameraMode = CAMERA_MODES[cameraMode];
+  fwd.set(Math.sin(car.heading), 0, Math.cos(car.heading));
+  rightV.set(Math.cos(car.heading), 0, -Math.sin(car.heading));
+
+  // Interior views are rigid to the body; a smoothed camera inside the cabin
+  // reads as the car sliding around the driver.
+  const rigid = mode === 'Cockpit' || mode === 'Bonnet' || mode === 'Bumper';
+
+  if (mode === 'Cockpit') {
+    const eye = parts.driverEye
+      ? parts.driverEye.clone().applyMatrix4(model.matrixWorld)
+      : car.position.clone().addScaledVector(fwd, 0.1).setY(1.15);
+    camPos.copy(eye);
+    // Look where the car points, offset by the mouse so you can look into a
+    // corner — which is most of the point of a cockpit view while drifting.
+    const yaw = car.heading + lookYaw;
+    camLook.set(
+      camPos.x + Math.sin(yaw) * 10,
+      camPos.y + lookPitch * 6 - 0.6,
+      camPos.z + Math.cos(yaw) * 10
+    );
+  } else if (mode === 'Bonnet') {
+    camPos.copy(car.position).addScaledVector(fwd, 1.15).setY(1.16);
+    const yaw = car.heading + lookYaw;
+    camLook.set(camPos.x + Math.sin(yaw) * 12, camPos.y + lookPitch * 6 - 0.9, camPos.z + Math.cos(yaw) * 12);
+  } else if (mode === 'Bumper') {
+    camPos.copy(car.position).addScaledVector(fwd, 2.05).setY(0.42);
+    const yaw = car.heading + lookYaw;
+    camLook.set(camPos.x + Math.sin(yaw) * 12, camPos.y + lookPitch * 5 - 0.2, camPos.z + Math.cos(yaw) * 12);
+  } else if (mode === 'Orbit') {
+    // Fully mouse-driven; the car's heading is ignored so you can inspect it
+    // from a fixed angle while it slides.
+    const d = chaseDistance * 1.1;
+    camPos.set(
+      car.position.x + Math.sin(lookYaw) * d,
+      car.position.y + 2.2 + lookPitch * 6,
+      car.position.z + Math.cos(lookYaw) * d
+    );
+    camLook.copy(car.position).setY(0.7);
+  } else {
+    // Chase. Sits behind the car's *heading*, not its velocity, so during a
+    // slide you see the car side-on — which is what makes a drift readable.
+    const yaw = car.heading + lookYaw;
+    const d = chaseDistance + Math.min(car.speed * 0.11, 3);
+    camPos.set(
+      car.position.x - Math.sin(yaw) * d,
+      car.position.y + 3.15 + lookPitch * 5,
+      car.position.z - Math.cos(yaw) * d
+    );
+    camLook.copy(car.position).addScaledVector(fwd, 5.5).setY(0.95);
+  }
+
+  if (snap || rigid) {
+    camera.position.copy(camPos);
+  } else {
+    camera.position.lerp(camPos, Math.min(1, dt * 4.2));
+  }
+  camera.lookAt(camLook);
+
+  // Body roll leans the view a touch in the outside views — subtle, but it's
+  // what makes a slide feel like it has weight.
+  if (!rigid) {
+    camera.rotation.z += THREE.MathUtils.clamp(-car.lateralSpeed * 0.004, -0.05, 0.05);
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -120,23 +260,24 @@ function readInput(dt: number) {
 const skidGroup = new THREE.Group();
 scene.add(skidGroup);
 const matSkid = new THREE.MeshBasicMaterial({
-  color: 0x0a0a0c, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide,
+  color: 0x0a0a0c, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide,
 });
 
 let skidAccum = 0;
 function layRubber(dt: number) {
   skidAccum += dt;
-  if (skidAccum < 0.02) return;
+  if (skidAccum < 0.018) return;
   skidAccum = 0;
-  const pts = rearContactPatches();
-  pts.forEach((p) => {
-    const geo = new THREE.PlaneGeometry(0.3, 0.42);
+  rearContactPatches().forEach((p) => {
+    const geo = new THREE.PlaneGeometry(0.3, 0.44);
     geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, matSkid);
-    m.position.set(p.x, 0.014, p.z);
+    m.position.set(p.x, 0.02, p.z);
     m.rotation.y = car.heading;
     skidGroup.add(m);
-    if (skidGroup.children.length > 900) {
+    // A drift pad is for laying rubber, so the budget is generous — but
+    // capped, or a long session leaks meshes until the tab dies.
+    if (skidGroup.children.length > 2600) {
       const old = skidGroup.children.shift();
       if (old) skidGroup.remove(old);
     }
@@ -150,15 +291,14 @@ function rearContactPatches(): THREE.Vector3[] {
   return src.map((p) => p.clone().applyMatrix4(model.matrixWorld));
 }
 
-// Smoke: a small sprite pool, same idea as the studio scene.
 const smokeTex = (() => {
   const S = 128;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const ctx = c.getContext('2d')!;
   const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(255,255,255,0.5)');
-  g.addColorStop(0.5, 'rgba(255,255,255,0.16)');
+  g.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.17)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
@@ -169,7 +309,7 @@ type Puff = { sprite: THREE.Sprite; life: number; maxLife: number; vel: THREE.Ve
 const puffs: Puff[] = [];
 const smokeGroup = new THREE.Group();
 scene.add(smokeGroup);
-for (let i = 0; i < 140; i++) {
+for (let i = 0; i < 220; i++) {
   const mat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false });
   const s = new THREE.Sprite(mat);
   s.visible = false;
@@ -183,15 +323,14 @@ function emitSmoke(dt: number, rate: number) {
   smokeAccum += rate * dt;
   while (smokeAccum >= 1) {
     smokeAccum -= 1;
-    const pts = rearContactPatches();
-    pts.forEach((p) => {
+    rearContactPatches().forEach((p) => {
       const puff = puffs[puffIdx];
       puffIdx = (puffIdx + 1) % puffs.length;
-      puff.sprite.position.set(p.x, 0.15, p.z);
-      puff.vel.set((Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 1.4);
+      puff.sprite.position.set(p.x, 0.16, p.z);
+      puff.vel.set((Math.random() - 0.5) * 1.7, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 1.7);
       puff.life = 0;
-      puff.maxLife = 1.1 + Math.random() * 0.9;
-      puff.scale = 0.5 + Math.random() * 0.4;
+      puff.maxLife = 1.3 + Math.random() * 1.1;
+      puff.scale = 0.55 + Math.random() * 0.5;
       puff.sprite.visible = true;
     });
   }
@@ -203,52 +342,34 @@ function updateSmoke(dt: number) {
     p.life += dt;
     if (p.life >= p.maxLife) { p.sprite.visible = false; continue; }
     const t = p.life / p.maxLife;
-    p.vel.multiplyScalar(1 - 1.5 * dt);
+    p.vel.multiplyScalar(1 - 1.4 * dt);
     p.sprite.position.addScaledVector(p.vel, dt);
-    p.scale += 1.5 * dt;
+    p.scale += 1.7 * dt;
     p.sprite.scale.setScalar(p.scale);
     (p.sprite.material as THREE.SpriteMaterial).opacity = 0.5 * Math.min(1, t / 0.15) * (1 - t) ** 1.3;
   }
 }
 
 // -----------------------------------------------------------------------------
-// Lap timing
+// Drift scoring — the skid-pad equivalent of a lap timer.
 // -----------------------------------------------------------------------------
-let lapStart = performance.now();
-let bestLap = Infinity;
-let lapCount = 0;
-let lastIndex = track.startIndex;
-// A lap only counts if the car has been round the far side first — otherwise
-// nudging back and forth over the start line would rack up laps.
-let passedHalfway = false;
+let driftScore = 0;
+let driftCombo = 0;
+let driftHold = 0;
 
-const HALF = Math.floor(track.centreline.length / 2);
-
-function formatTime(ms: number): string {
-  if (!isFinite(ms)) return '--:--.-';
-  const total = ms / 1000;
-  const m = Math.floor(total / 60);
-  const s = total - m * 60;
-  return `${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
-}
-
-function updateLap(index: number) {
-  const N = track.centreline.length;
-  if (Math.abs(index - HALF) < N * 0.12) passedHalfway = true;
-
-  // Crossing the line forwards: index wraps from near N back to near 0.
-  const wrapped = lastIndex > N * 0.85 && index < N * 0.15;
-  if (wrapped && passedHalfway) {
-    const now = performance.now();
-    const lap = now - lapStart;
-    lapStart = now;
-    lapCount++;
-    if (lap < bestLap) bestLap = lap;
-    passedHalfway = false;
-    elBestTime.textContent = formatTime(bestLap);
-    elLapCount.textContent = String(lapCount);
+function updateDriftScore(dt: number, drifting: boolean) {
+  if (drifting) {
+    driftHold += dt;
+    // Combo climbs the longer a slide is held, and steeper angles pay more.
+    driftCombo = Math.min(5, 1 + driftHold * 0.55);
+    const angleFactor = Math.min(1.6, Math.abs(car.slipAngle) / 0.6);
+    driftScore += dt * car.speed * angleFactor * driftCombo * 2.4;
+  } else {
+    // Short grace period, so flicking between directions doesn't reset the
+    // combo mid-transition.
+    driftHold = Math.max(0, driftHold - dt * 2.5);
+    if (driftHold <= 0) driftCombo = 0;
   }
-  lastIndex = index;
 }
 
 // -----------------------------------------------------------------------------
@@ -256,9 +377,10 @@ function updateLap(index: number) {
 // -----------------------------------------------------------------------------
 const elSpeed = document.getElementById('speed')!;
 const elGear = document.getElementById('gear')!;
-const elLapTime = document.getElementById('lap-time')!;
-const elBestTime = document.getElementById('best-time')!;
-const elLapCount = document.getElementById('lap-count')!;
+const elAngle = document.getElementById('angle')!;
+const elScore = document.getElementById('score')!;
+const elCombo = document.getElementById('combo')!;
+const elCamMode = document.getElementById('cam-mode')!;
 const elDrift = document.getElementById('drift-flag')!;
 const elOff = document.getElementById('offtrack')!;
 const elHud = document.getElementById('hud')!;
@@ -289,57 +411,36 @@ document.getElementById('start-btn')!.addEventListener('click', () => {
   elBack.classList.add('on');
   driving = true;
   resetCar();
-  // Browsers only allow audio after a gesture; this click is it. The engine
-  // then runs continuously and is modulated per frame, rather than being
-  // retriggered.
+  elCamMode.textContent = CAMERA_MODES[cameraMode];
+  // Browsers only allow audio after a gesture; this click is it.
   soundEngine.ensureAudio();
   soundEngine.startEngine();
 });
 
-// Stop the oscillator bank if the page is hidden, so a backgrounded tab isn't
-// left droning.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) soundEngine.stopEngine();
   else if (driving) soundEngine.startEngine();
 });
 
 // -----------------------------------------------------------------------------
-// Camera
-// -----------------------------------------------------------------------------
-const camTarget = new THREE.Vector3();
-const camDesired = new THREE.Vector3();
-
-function updateCamera(dt: number, first: boolean) {
-  const back = new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading));
-  // Sit behind and above, and let speed push the camera back a little so fast
-  // sections feel faster without changing FOV.
-  const dist = 8.4 + Math.min(car.speed * 0.12, 3.2);
-  camDesired.copy(car.position).addScaledVector(back, -dist);
-  camDesired.y = 3.5;
-
-  // Look slightly ahead of the car rather than at it, so corners open up.
-  camTarget.copy(car.position).addScaledVector(back, 6).setY(0.9);
-
-  if (first) {
-    camera.position.copy(camDesired);
-  } else {
-    camera.position.lerp(camDesired, Math.min(1, dt * 3.4));
-  }
-  camera.lookAt(camTarget);
-}
-
-// -----------------------------------------------------------------------------
-// Wheel visuals
+// Wheels + steering wheel
 // -----------------------------------------------------------------------------
 let wheelRoll = 0;
+
 function updateWheels(dt: number) {
-  // Roll rate from road speed: circumference of a ~0.34 m radius wheel.
-  wheelRoll += (car.velocity.dot(new THREE.Vector3(Math.sin(car.heading), 0, Math.cos(car.heading))) / 0.34) * dt;
+  wheelRoll += (car.velocity.dot(fwd) / 0.34) * dt;
   const steerVis = input.steer * THREE.MathUtils.degToRad(26);
   parts.wheels?.forEach((w) => {
     w.rotation.x = wheelRoll;
     if (w.name.includes('front')) w.rotation.y = steerVis;
   });
+
+  // The steering wheel turns far more than the road wheels — that ratio is
+  // what makes it look like a car rather than a go-kart. ~15:1 against 26° of
+  // lock puts it near two turns lock-to-lock, which is about right for an M5.
+  if (parts.steeringWheel) {
+    parts.steeringWheel.rotation.z = -input.steer * THREE.MathUtils.degToRad(390);
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -347,7 +448,7 @@ function updateWheels(dt: number) {
 // -----------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let firstFrame = true;
-let screechSoundAccum = 0;
+let screechAccum = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -356,15 +457,12 @@ function animate() {
   if (driving) {
     readInput(dt);
 
-    const { index, lateral } = track.locate(car.position);
-    const onTrack = Math.abs(lateral) < track.halfWidth;
-
-    stepCar(car, input, dt, DEFAULT_TUNING, onTrack);
+    const onPad = arena.isOnPad(car.position);
+    stepCar(car, input, dt, DEFAULT_TUNING, onPad);
 
     model.position.copy(car.position);
     model.rotation.y = car.heading;
 
-    // Body leans into the slide and squats under power.
     const shell = runtime.subAssemblies['BodyShellAssembly'];
     if (shell?.obj) {
       shell.obj.rotation.z = THREE.MathUtils.clamp(-car.lateralSpeed * 0.012, -0.06, 0.06);
@@ -372,43 +470,41 @@ function animate() {
     }
 
     updateWheels(dt);
-    updateLap(index);
 
     const drifting = isDrifting(car);
+    updateDriftScore(dt, drifting);
     if (drifting) {
       layRubber(dt);
-      emitSmoke(dt, 26);
+      emitSmoke(dt, 34);
     }
-    // Engine note tracks the car continuously rather than retriggering a
-    // one-shot rev on a timer, which is what made it sound canned. Revs are
-    // derived from road speed within the current gear's band, so the note
-    // rises through a gear and drops on the shift.
+
+    // Revs from road speed within the current gear's band, so the note climbs
+    // through a gear and drops on the shift.
     const kmh = speedKmh(car);
     const g = gearFor(car);
     const bandLow = [0, 0, 32, 62, 96, 132, 176][g] ?? 0;
     const bandHigh = [32, 32, 62, 96, 132, 176, 240][g] ?? 240;
     const inGear = THREE.MathUtils.clamp((kmh - bandLow) / Math.max(1, bandHigh - bandLow), 0, 1);
-    // Idle floor so it still burbles at a standstill, and throttle lifts revs
-    // even when the car isn't yet moving.
     const rpm01 = Math.max(0.08 + 0.5 * input.throttle * (g === 0 ? 1 : 0), inGear * 0.94 + 0.06);
     soundEngine.setEngineState(rpm01, input.throttle);
 
-    screechSoundAccum += dt;
-    if (drifting && screechSoundAccum > 0.9) {
-      screechSoundAccum = 0;
+    screechAccum += dt;
+    if (drifting && screechAccum > 0.9) {
+      screechAccum = 0;
       soundEngine.playTireScreech(1.1);
     }
 
     elSpeed.textContent = String(Math.round(kmh));
     elGear.textContent = g === 0 ? 'N' : String(g);
-    elLapTime.textContent = formatTime(performance.now() - lapStart);
+    elAngle.textContent = `${Math.round(Math.abs(car.slipAngle) * 180 / Math.PI)}°`;
+    elScore.textContent = String(Math.round(driftScore));
+    elCombo.textContent = driftCombo > 0 ? `x${driftCombo.toFixed(1)}` : '—';
     elDrift.classList.toggle('on', drifting);
-    elOff.classList.toggle('on', !onTrack);
+    elOff.classList.toggle('on', !onPad);
 
     updateCamera(dt, firstFrame);
     firstFrame = false;
   } else {
-    // Slow turntable on the setup screen.
     model.rotation.y += dt * 0.25;
     const r = 11;
     const a = performance.now() * 0.00013;
@@ -427,6 +523,5 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 });
 
-// Park the car on the grid so the setup-screen turntable has it centred.
 model.position.set(0, 0, 0);
 animate();

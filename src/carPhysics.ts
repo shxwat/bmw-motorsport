@@ -49,9 +49,14 @@ export type CarTuning = {
 // Tuned against the closed-form equilibria rather than by eye:
 //   top speed solves  enginePower = drag·v² + rollingResistance·v
 //   steady slip angle ≈ maxYawRate / grip
-// which lands ~198 km/h flat out, ~11° of slip in a committed corner (just
-// under the drift threshold, so cornering stays clean) and a full slide on
-// the handbrake.
+// giving ~197 km/h flat out.
+//
+// Grip is set for a concrete skid pad, which is both what the car drives on
+// now and looser than asphalt. At 6.5 a committed throttle-and-steer alone
+// reaches ~16° of slip — past the 12.6° drift threshold, so the car can be
+// drifted on power without always reaching for the handbrake, but not so far
+// past it that it goes anywhere on its own. The handbrake still gives a full
+// ~86° slide on top.
 export const DEFAULT_TUNING: CarTuning = {
   enginePower: 14,
   brakeForce: 26,
@@ -59,7 +64,7 @@ export const DEFAULT_TUNING: CarTuning = {
   rollingResistance: 0.08,
   maxYawRate: 1.7,
   yawResponse: 7.0,
-  gripOnTrack: 9.0,
+  gripOnTrack: 6.5,
   gripOffTrack: 2.6,
   handbrakeGrip: 0.7,
   reverseFactor: 0.3,
