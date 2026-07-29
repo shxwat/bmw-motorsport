@@ -7,6 +7,7 @@ import {
   type PaintPreset,
 } from '../src/createM5Model.ts';
 import { createTrack, type Track } from '../src/createTrack.ts';
+import { createTrackside } from '../src/createTrackside.ts';
 import {
   createCarState, stepCar, speedKmh, gearFor, isDrifting,
   DEFAULT_TUNING, type CarInput,
@@ -44,17 +45,25 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070910);
-// Fog hides the far edge of the runoff apron, so the world reads as open
-// rather than as a floating slab.
-scene.fog = new THREE.Fog(0x070910, 90, 260);
+// Fog tuned to the trackside sky's horizon colour so the treeline fades into
+// it rather than ending on a hard edge. Pushed far out because the circuit is
+// ~760 m round and the grandstands need to stay readable across it.
+scene.fog = new THREE.Fog(0x2a3548, 200, 460);
 scene.environment = createM5StudioEnvironment(renderer);
 scene.add(createM5StudioLights());
+
+// Sun-ish key so the grandstands and barriers have form; the studio rig alone
+// is aimed at a car on a turntable, not a landscape.
+const sun = new THREE.DirectionalLight(0xffe9c4, 1.5);
+sun.position.set(-120, 90, 140);
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0x9fb8dd, 0x2b3320, 0.55));
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 600);
 
 const track: Track = createTrack();
 scene.add(track.group);
+scene.add(createTrackside(track));
 
 const model = createM5BossModel({ castShadow: false, receiveShadow: false, preset: chosenPaint });
 scene.add(model);
@@ -280,8 +289,18 @@ document.getElementById('start-btn')!.addEventListener('click', () => {
   elBack.classList.add('on');
   driving = true;
   resetCar();
-  // Browsers only allow audio after a gesture; this click is it.
+  // Browsers only allow audio after a gesture; this click is it. The engine
+  // then runs continuously and is modulated per frame, rather than being
+  // retriggered.
   soundEngine.ensureAudio();
+  soundEngine.startEngine();
+});
+
+// Stop the oscillator bank if the page is hidden, so a backgrounded tab isn't
+// left droning.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) soundEngine.stopEngine();
+  else if (driving) soundEngine.startEngine();
 });
 
 // -----------------------------------------------------------------------------
@@ -328,7 +347,6 @@ function updateWheels(dt: number) {
 // -----------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let firstFrame = true;
-let engineSoundAccum = 0;
 let screechSoundAccum = 0;
 
 function animate() {
@@ -361,23 +379,27 @@ function animate() {
       layRubber(dt);
       emitSmoke(dt, 26);
     }
-    // The synths are one-shot, so both are retriggered on their own timers to
-    // stand in for continuous loops. Separate accumulators on purpose — a
-    // shared one had each sound resetting the other's timer, so whichever
-    // fired first kept starving the other.
-    engineSoundAccum += dt;
-    if (input.throttle > 0 && car.speed > 2 && engineSoundAccum > 1.35) {
-      engineSoundAccum = 0;
-      soundEngine.playV8Rev();
-    }
+    // Engine note tracks the car continuously rather than retriggering a
+    // one-shot rev on a timer, which is what made it sound canned. Revs are
+    // derived from road speed within the current gear's band, so the note
+    // rises through a gear and drops on the shift.
+    const kmh = speedKmh(car);
+    const g = gearFor(car);
+    const bandLow = [0, 0, 32, 62, 96, 132, 176][g] ?? 0;
+    const bandHigh = [32, 32, 62, 96, 132, 176, 240][g] ?? 240;
+    const inGear = THREE.MathUtils.clamp((kmh - bandLow) / Math.max(1, bandHigh - bandLow), 0, 1);
+    // Idle floor so it still burbles at a standstill, and throttle lifts revs
+    // even when the car isn't yet moving.
+    const rpm01 = Math.max(0.08 + 0.5 * input.throttle * (g === 0 ? 1 : 0), inGear * 0.94 + 0.06);
+    soundEngine.setEngineState(rpm01, input.throttle);
+
     screechSoundAccum += dt;
     if (drifting && screechSoundAccum > 0.9) {
       screechSoundAccum = 0;
       soundEngine.playTireScreech(1.1);
     }
 
-    elSpeed.textContent = String(Math.round(speedKmh(car)));
-    const g = gearFor(car);
+    elSpeed.textContent = String(Math.round(kmh));
     elGear.textContent = g === 0 ? 'N' : String(g);
     elLapTime.textContent = formatTime(performance.now() - lapStart);
     elDrift.classList.toggle('on', drifting);

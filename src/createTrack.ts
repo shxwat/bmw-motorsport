@@ -63,26 +63,32 @@ export function createTrack(): Track {
   const group = new THREE.Group();
   group.name = 'Circuit';
 
-  // Circuit layout: a long back straight, a fast sweeper, a hairpin and a
-  // couple of linked corners, so there's something to actually drive rather
-  // than a plain oval.
+  // Circuit layout — a ~760 m lap: main straight, fast right-hand sweepers, a
+  // slow corner complex on the far side, then a long flowing return.
+  //
+  // Every corner is described across several control points rather than by a
+  // single sharp kink. A kink in a Catmull-Rom collapses the local curvature
+  // radius (the first pass here hit 0.3 m), and where that radius falls below
+  // a ribbon's half-width the ribbon folds back through itself — the extruded
+  // triangles invert, get backface-culled, and the track renders with holes
+  // punched in it. This layout was checked to hold a minimum radius of ~27 m
+  // against a widest ribbon half-width of 15 m.
   const controls = [
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, 0, 62),
-    new THREE.Vector3(10, 0, 84),
-    new THREE.Vector3(40, 0, 92),
-    new THREE.Vector3(60, 0, 74),
-    new THREE.Vector3(58, 0, 44),
-    new THREE.Vector3(38, 0, 32),
-    new THREE.Vector3(30, 0, 12),
-    new THREE.Vector3(44, 0, -12),
-    new THREE.Vector3(40, 0, -34),
-    new THREE.Vector3(14, 0, -40),
-    new THREE.Vector3(-16, 0, -32),
-    new THREE.Vector3(-30, 0, -8),
-    new THREE.Vector3(-22, 0, 14),
-    new THREE.Vector3(-10, 0, -6),
-    new THREE.Vector3(-12, 0, -22),
+    new THREE.Vector3(0, 0, 130),
+    new THREE.Vector3(62, 0, 122),
+    new THREE.Vector3(108, 0, 96),
+    new THREE.Vector3(128, 0, 54),
+    new THREE.Vector3(120, 0, 14),
+    new THREE.Vector3(104, 0, -16),
+    new THREE.Vector3(100, 0, -52),
+    new THREE.Vector3(70, 0, -88),
+    new THREE.Vector3(22, 0, -106),
+    new THREE.Vector3(-32, 0, -100),
+    new THREE.Vector3(-76, 0, -76),
+    new THREE.Vector3(-108, 0, -38),
+    new THREE.Vector3(-118, 0, 10),
+    new THREE.Vector3(-98, 0, 64),
+    new THREE.Vector3(-56, 0, 106),
   ];
 
   const curve = new THREE.CatmullRomCurve3(controls, true, 'catmullrom', 0.5);
@@ -135,10 +141,13 @@ export function createTrack(): Track {
     return geo;
   }
 
-  // Runoff apron, slightly below the road so the edge reads as a step.
+  // Runoff apron, slightly below the road so the edge reads as a step. Kept at
+  // +8 m rather than +14: this is the widest ribbon, so it sets the minimum
+  // corner radius the layout has to clear before it folds through itself.
+  const runoffHalf = halfWidth + 8;
   const runoff = new THREE.Mesh(
-    ribbon(-halfWidth - 14, halfWidth + 14, -0.02),
-    new THREE.MeshStandardMaterial({ color: 0x0c1a12, roughness: 0.95, metalness: 0 })
+    ribbon(-runoffHalf, runoffHalf, -0.02),
+    new THREE.MeshStandardMaterial({ color: 0x27331f, roughness: 0.95, metalness: 0 })
   );
   group.add(runoff);
 
