@@ -728,18 +728,22 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     emissive: 0xff9500, emissiveIntensity: 0.25, envMapIntensity: 1.2,
   });
 
-  // BMW-blue emissive: the corona rings modelled into this mesh light up
-  // blue-white on the real car, so the tint lives here rather than in an
-  // overlay.
+  // This mesh is the whole housing interior — reflectors, bezels and the
+  // corona bands all share it. So it stays a neutral lit reflector: tinting
+  // the *material* blue turned the entire housing into a blue blob, when on
+  // the real car only the corona bands themselves read blue. The blue is
+  // supplied by the rim term below, which is confined to silhouette edges.
   const matLightEmissive = new THREE.MeshPhysicalMaterial({
-    color: 0x8fb4e8, roughness: 0.06, metalness: 0.1,
+    color: 0xeef3fa, roughness: 0.06, metalness: 0.1,
     transparent: true, opacity: 0.96,
-    emissive: 0x2f7bff, emissiveIntensity: 0.06, envMapIntensity: 2.0,
+    emissive: 0xf2f7ff, emissiveIntensity: 0.05, envMapIntensity: 2.0,
   });
 
-  // Neon outline around each lamp's own silhouette — BMW blue at the front,
-  // red at the rear — ramped at runtime with the light state.
-  const headlightRim = installRimGlow(matLightEmissive, [0.24, 0.62, 1.0], 3.4);
+  // Neon edge glow on each lamp's own silhouette — BMW blue at the front,
+  // red at the rear — ramped at runtime with the light state. Being a
+  // Fresnel term it only brightens edges, so it reads as an outline rather
+  // than flooding the housing.
+  const headlightRim = installRimGlow(matLightEmissive, [0.20, 0.58, 1.0], 5.0);
   const taillightRim = installRimGlow(matTaillightRed, [1.0, 0.13, 0.16], 2.6);
 
   const matLeather = new THREE.MeshStandardMaterial({

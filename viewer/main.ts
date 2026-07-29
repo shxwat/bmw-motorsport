@@ -679,7 +679,10 @@ function animate() {
     // signature is lit by ramping that mesh's emissive rather than by
     // overlaying any extra shapes.
     parts.headlightMeshes?.forEach((mesh) => {
-      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.06 + 1.15 * headlightMix;
+      // Kept modest: this material covers the whole housing interior, so a
+      // big ramp here floods the entire lamp instead of reading as a lit
+      // signature. The blue edge glow comes from the rim term instead.
+      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.05 + 0.45 * headlightMix;
     });
   }
   // Neon outline around the headlight housings themselves.
