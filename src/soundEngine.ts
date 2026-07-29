@@ -61,9 +61,26 @@ class SoundEngine {
     }
   }
 
+  private revVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+
   private playRevSample(): boolean {
     if (!this.ctx || !this.revSample) return false;
     const now = this.ctx.currentTime;
+
+    // Retrigger replaces the previous take rather than layering on top of it.
+    // A recording can be many seconds long — far longer than the synth blip
+    // this replaces — so without this, pressing the button a few times stacks
+    // overlapping copies of the whole clip into a mush. Faded rather than cut,
+    // because stopping a waveform mid-cycle clicks.
+    if (this.revVoice) {
+      const { src: oldSrc, gain: oldGain } = this.revVoice;
+      oldGain.gain.cancelScheduledValues(now);
+      oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+      oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.08);
+      oldSrc.stop(now + 0.1);
+      this.revVoice = null;
+    }
+
     const src = this.ctx.createBufferSource();
     src.buffer = this.revSample;
     // Slight random pitch so repeat presses don't sound identical.
@@ -73,6 +90,12 @@ class SoundEngine {
     src.connect(g);
     g.connect(this.ctx.destination);
     src.start(now);
+
+    const voice = { src, gain: g };
+    this.revVoice = voice;
+    // Clear the handle when it ends on its own, so a later press isn't trying
+    // to fade out a node that has already stopped.
+    src.onended = () => { if (this.revVoice === voice) this.revVoice = null; };
     return true;
   }
 
