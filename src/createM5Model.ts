@@ -59,13 +59,6 @@ export type ProceduralModelRuntime = {
     exhaustPoints?: THREE.Vector3[];
     exhaustDirection?: THREE.Vector3;
     rearWheelPoints?: THREE.Vector3[];
-    /**
-     * Pivot wrapping the steering wheel geometry. Rotating it about its local
-     * Z turns the wheel on the real column axis — see attachSteeringWheel.
-     */
-    steeringWheel?: THREE.Object3D;
-    /** Driver's eye point, in the model's own space, for a cockpit camera. */
-    driverEye?: THREE.Vector3;
   };
   subAssemblies: Record<string, SubAssemblyTransform>;
   setPreset: (preset: PaintPreset) => void;
@@ -515,106 +508,6 @@ function configureLiveryAxes(bodyMesh: THREE.Mesh, uniforms: LiveryUniforms) {
  * identity, so every mesh's `getWorldPosition()` returns the same coordinate
  * (its shared parent's origin) regardless of where its geometry actually sits.
  */
-/**
- * Wraps the steering wheel geometry in a pivot that turns on the real column
- * axis.
- *
- * The axis can't be assumed: a steering column is raked, and this one sits
- * 23° off horizontal, so spinning the wheel about a world axis (or about the
- * thinnest bounding-box axis, which a rake also throws off) visibly wobbles
- * it instead of turning it. The wheel is a flat disc though, so the axis is
- * simply the direction its vertices vary least along — recovered here as the
- * smallest eigenvector of their covariance.
- *
- * Returns the pivot, already re-parented so the caller can just rotate it.
- */
-function attachSteeringWheel(meshes: THREE.Mesh[], parent: THREE.Object3D): THREE.Object3D | null {
-  if (!meshes.length) return null;
-
-  // Not everything named "steer" is the wheel — this asset also has a small
-  // 30-vertex chrome part half a metre away (a column stalk). Left in, it
-  // drags the centroid off the hub and tilts the fitted axis enough that the
-  // wheel visibly wobbles instead of spinning true. So anchor on the biggest
-  // mesh (the rim, by an order of magnitude) and drop anything not clustered
-  // with it.
-  const withCentroids = meshes.map((mesh) => ({ mesh, c: meshCentroidWorld(mesh) }));
-  withCentroids.sort(
-    (a, b) =>
-      (b.mesh.geometry.attributes.position as THREE.BufferAttribute).count -
-      (a.mesh.geometry.attributes.position as THREE.BufferAttribute).count
-  );
-  const hub = withCentroids[0].c;
-  const rimMeshes = withCentroids.filter(({ c }) => c.distanceTo(hub) < 0.35).map((e) => e.mesh);
-
-  const pts: THREE.Vector3[] = [];
-  const v = new THREE.Vector3();
-  rimMeshes.forEach((mesh) => {
-    const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).clone());
-    }
-  });
-  if (pts.length < 24) return null;
-
-  const centre = pts
-    .reduce((s, p) => s.add(p), new THREE.Vector3())
-    .divideScalar(pts.length);
-
-  // Covariance of the vertex cloud.
-  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
-  for (const p of pts) {
-    const dx = p.x - centre.x, dy = p.y - centre.y, dz = p.z - centre.z;
-    xx += dx * dx; xy += dx * dy; xz += dx * dz;
-    yy += dy * dy; yz += dy * dz; zz += dz * dz;
-  }
-  const n = pts.length;
-  xx /= n; xy /= n; xz /= n; yy /= n; yz /= n; zz /= n;
-
-  // Power-iterate on (trace·I − C): its largest eigenvector is C's smallest,
-  // which for a disc is the normal — i.e. the column axis.
-  const tr = xx + yy + zz;
-  const m = [
-    [tr - xx, -xy, -xz],
-    [-xy, tr - yy, -yz],
-    [-xz, -yz, tr - zz],
-  ];
-  let a = new THREE.Vector3(0.31, 0.57, 0.76).normalize();
-  for (let i = 0; i < 64; i++) {
-    const nx = m[0][0] * a.x + m[0][1] * a.y + m[0][2] * a.z;
-    const ny = m[1][0] * a.x + m[1][1] * a.y + m[1][2] * a.z;
-    const nz = m[2][0] * a.x + m[2][1] * a.y + m[2][2] * a.z;
-    a.set(nx, ny, nz).normalize();
-  }
-
-  // An eigenvector's sign is arbitrary — power iteration can settle on either
-  // end of the column. Left as-is that makes the turn direction a coin flip,
-  // so force it to point toward the car's nose and the rotation sense becomes
-  // deterministic.
-  if (a.z < 0) a.negate();
-
-  // Build the pivot so its local +Z lies along the column, letting callers
-  // steer with a plain rotation.z rather than juggling quaternions.
-  const pivot = new THREE.Group();
-  pivot.name = 'SteeringWheel';
-  parent.add(pivot);
-  // `centre` and `a` are world-space, but position/quaternion are relative to
-  // the parent. They happen to coincide at load time, so copying the world
-  // values directly would look fine and then silently break the moment the
-  // parent is moved — which it is, by the studio's explode animation.
-  parent.updateMatrixWorld(true);
-  pivot.position.copy(parent.worldToLocal(centre.clone()));
-  const localAxis = a.clone().transformDirection(
-    new THREE.Matrix4().copy(parent.matrixWorld).invert()
-  ).normalize();
-  pivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), localAxis);
-  // attach() keeps each mesh's world transform while re-parenting. Only the
-  // clustered rim meshes move — anything rejected above stays where it is,
-  // since it isn't part of the wheel and shouldn't turn with it.
-  rimMeshes.forEach((mesh) => pivot.attach(mesh));
-
-  return pivot;
-}
-
 function meshCentroidWorld(mesh: THREE.Mesh): THREE.Vector3 {
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
   const world = mesh.matrixWorld;
@@ -1079,7 +972,6 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     // any name-based trim rule, so tip-finding scans every exterior mesh and
     // relies on its own position+normal filter rather than a curated list.
     const exteriorMeshes: THREE.Mesh[] = [];
-    const steerMeshes: THREE.Mesh[] = [];
     let lightEmissiveMesh: THREE.Mesh | null = null;
     let blinkerFrontMesh: THREE.Mesh | null = null;
     let tailRefMesh: THREE.Mesh | null = null;
@@ -1153,10 +1045,8 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge')) {
         mesh.material = matChromeTrim;
       } else if (nodeName.includes('steer')) {
-        // Collected for the pivot below, but still materialed as trim — the
-        // rim is leather and the spokes are the interior's dark plastic.
+        // The rim is leather, the column trim is dark chrome.
         mesh.material = nodeName.includes('chrome') ? matChromeTrim : matLeather;
-        steerMeshes.push(mesh);
       } else if (nodeName.includes('leather') || nodeName.includes('int_alc') || nodeName.includes('int_seat') || nodeName.includes('stiches')) {
         mesh.material = matLeather;
       } else if (nodeName.includes('int_') || nodeName.includes('interior')) {
@@ -1291,24 +1181,6 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
 
     // ---- Livery axis config off the primary body mesh ----------------------
     if (primaryBodyMesh) configureLiveryAxes(primaryBodyMesh, liveryUniforms);
-
-    // ---- Steering wheel + driver's eye ------------------------------------
-    const steerPivot = attachSteeringWheel(steerMeshes, bodyAssemblyGroup);
-    if (steerPivot) {
-      parts.steeringWheel = steerPivot;
-
-      // Derive the eye point from the wheel rather than hard-coding a seat
-      // position: it puts the camera on the correct side for this model's
-      // layout automatically, and behind the wheel rather than inside it.
-      // Converted into the model root's space so a caller can place a camera
-      // with the root's own transform.
-      root.updateMatrixWorld(true);
-      // Pivot position is parent-local, so lift it to world before offsetting.
-      const eyeWorld = steerPivot.getWorldPosition(new THREE.Vector3());
-      eyeWorld.y += 0.20;                                   // wheel centre → eye height
-      eyeWorld.z += towardRear * 0.42;                      // sit back from the rim
-      parts.driverEye = root.worldToLocal(eyeWorld);
-    }
 
     isReady = true;
     readyCallbacks.splice(0).forEach((cb) => cb());
