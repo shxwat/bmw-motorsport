@@ -1,0 +1,96 @@
+# BMW F90 M5 Competition — Interactive 3D Studio
+
+A browser-based 3D car studio built with **Three.js**, **TypeScript** and **Vite** — the second car in the same procedural-studio pipeline as [ferrari-458-threejs](https://github.com/shxwat/ferrari-458-threejs).
+
+---
+
+## What this actually is
+
+Same rule as the Ferrari build, and worth repeating because the source asset here made it harder to hold to:
+
+**The car geometry is a 3D model file, not code.** `public/car.glb` is a Draco-compressed glTF, sourced from a free Sketchfab model and stripped of every embedded texture at build time — `0` images, `0` texture maps ship in the repo.
+
+**Everything you see on the surface of that geometry is generated in code.** Metallic flake, clearcoat orange-peel, tyre tread, the studio reflection environment, and the M Motorsport livery are all drawn or shaded at load time, exactly as in the Ferrari build.
+
+The difference is what was *underneath* that geometry. The Ferrari GLB was a hand-rigged export: named wheel pivots, sensible material names, one clean body mesh. This M5's source export is a raw asset-store FBX→glTF conversion — **all four tires are one merged mesh, all four rims are another**, node names are auto-generated (`f_bmw_f90_m5_130_EXT_Tyre_0`), and there's no tailpipe mesh at all. None of Ferrari's per-wheel pivot logic could be reused as-is; it had to be extended one level deeper.
+
+---
+
+## Sourced asset & licence
+
+The model is **"BMW F90 M5 COMPETITON"** by [Cascade Models](https://sketchfab.com/Cascade-Models) on Sketchfab, licensed **CC Attribution** (commercial use allowed, credit required). It is **not** covered by this repo's MIT licence — see below.
+
+---
+
+## Features
+
+**Interactive actions**
+- **Rev V8** — S63 twin-turbo shake and a haze of unburnt fuel from all four tips. Stationary, on the brakes.
+- **Drift Mode** — rear wheels only break traction, with tyre smoke and a weight-transfer squat. M xDrive has a genuine 2WD mode that decouples the front axle, so this isn't a simplification borrowed from the Ferrari's RWD layout — it's accurate to the car.
+- **Exhaust Flame** — additive backfire from all four measured tip points, cooling through the same colour ramp as the Ferrari build.
+- **Headlights** — LED-tint spotlights, lens emissive, additive lamp bloom, fake volumetric low beam.
+- **Disassemble** — the body shell lifts off while all four wheels stay planted, with a dashed blueprint guideline tracing it home.
+
+**Customisation**
+- Four factory finishes: Alpine White, Sapphire Black Metallic, Brooklyn Grey Metallic, Isle of Man Green Metallic.
+- Four M Motorsport graphic placements — Bonnet Stripe, Roof Stripe, Side Blade (adjustable colour) — plus a fixed-identity Tri-Color M Sash (blue/violet/red, not user-recolourable, same as the real livery kit isn't).
+- Camera presets: Hero 3/4, Side Profile, Front End, Engine Bay (front hood — F90 is front-engine, unlike the Ferrari's mid-engine deck view).
+- Slow-motion FX and auto-turntable.
+
+---
+
+## Implementation notes
+
+Where this build had to diverge from the Ferrari pipeline, and why:
+
+**Merged wheels are split at runtime by measuring the gaps in their own vertex distribution, not by assuming a pivot exists.** The tire mesh's vertices are clustered into two z-groups at the widest gap in sorted z (front axle vs rear axle — there's a real gap here, wheelbase is ~3m and wheel diameter is ~0.7m), then each z-group is split left/right by sign of x. That gives four measured wheel centres. Every tire- and rim-tagged mesh is then re-triangulated into four buckets by nearest centre, each bucket's vertices are re-expressed in that wheel's local space, and the result becomes a child of a pivot `Group` sitting exactly at the measured centre — so `wheelGroup.rotateX()` spins the right geometry around the right axis. Brake discs and calipers are left static rather than split; discs technically spin with the wheel on a real car, but the visual difference at animation speed through a rim's spokes wasn't worth doubling the split logic's scope.
+
+**"Front" and "rear" are measured off the front-indicator and tail-light meshes, not assumed.** With named node hierarchies gone, there's no `nodeName.includes('front')` to lean on for orientation. The blinker and tail-lamp meshes are unambiguous by name, though, so their world-space z becomes the reference the wheel-splitter and lamp/exhaust anchors all check against.
+
+**Quad exhaust tips are found by scanning every trim-tagged mesh for the rear-most, lowest vertices, then splitting twice.** First split is left/right by sign of x; each side is split again at its own widest x-gap to separate the inner and outer pipe of that pair. There's no dedicated tailpipe mesh in this asset the way the Ferrari's chrome mesh gave one directly — the fallback (four estimated points if fewer than 24 vertices are found near the rear face) exists for the same reason the Ferrari's does: a rear-mounted diffuser or bumper trim variant could plausibly hide the tips from this heuristic entirely.
+
+**One mesh (`...LightEmissiveA_Material`) holds both the headlight and tail-light glow geometry.** Rather than trust another loosely-named material, it's split the same way the wheels are: by measured front/rear z, then by x sign, giving four lamp anchors (headlight L/R, tail-light L/R) from a single clustering pass.
+
+**A stray "motion-blur" decal plane had to be explicitly excluded.** The source asset ships a `Rim_Blurred` mesh — a flat plane meant to fake spin on a *static* wheel display. With real per-wheel rotation that trick is not just redundant, its geometry sits far enough from the actual rim cluster that the nearest-wheel classifier swept its vertices into the rear wheels' split, rendering as a stray fragment hanging below the car. It's hidden outright rather than classified.
+
+**Autoscale is computed off the primary body mesh, not the whole scene.** A dashboard gauge-needle mesh in this asset carries one degenerate vertex several metres outside the car's real extent — a whole-scene bounding box would have picked it up and scaled the entire car down to compensate for a single stray vertex. The `Carpaint` body mesh is a reliable stand-in for the car's true extent instead.
+
+**The livery shader is the same object-space technique as the Ferrari's**, with new band math for a sedan's proportions and one addition: the Tri-Color M Sash mode renders a fixed blue/violet/red identity rather than the adjustable single colour the other three modes use, matching how the real livery kit isn't recolourable either.
+
+---
+
+## Running locally
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+```
+
+```bash
+npm run build    # production build into dist/
+npm run preview  # serve the built output
+```
+
+Only runtime dependency is `three`.
+
+---
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Drag | Orbit |
+| Scroll | Zoom |
+| `E` | Disassemble / reassemble |
+| `Space` | Rev V8 |
+| `F` | Exhaust flame |
+| `H` | Headlights |
+| `1`–`4` | Factory paint finishes |
+
+---
+
+## Licence
+
+Source code is MIT licensed — see [LICENSE](LICENSE).
+
+`public/car.glb` is derived from a third-party asset licensed **CC Attribution** by Cascade Models on Sketchfab — see [Sourced asset & licence](#sourced-asset--licence) above. It is not covered by the MIT licence; check the original terms before reusing or redistributing it.

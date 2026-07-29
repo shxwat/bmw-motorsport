@@ -1,0 +1,618 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  createM5BossModel,
+  createM5StudioLights,
+  createM5StudioEnvironment,
+  frameM5Camera,
+  type ProceduralModelRuntime,
+  type PaintPreset,
+  type LiveryPrint,
+} from '../src/createM5Model.ts';
+
+const stage = document.getElementById('stage')!;
+const fpsVal = document.getElementById('fps-val')!;
+const statusVal = document.getElementById('status-val')!;
+
+// -----------------------------------------------------------------------------
+// WebGL Renderer Setup
+// -----------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.92;
+renderer.shadowMap.enabled = false;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07080c);
+scene.fog = new THREE.Fog(0x07080c, 14, 30);
+
+const envTex = createM5StudioEnvironment(renderer);
+scene.environment = envTex;
+
+// -----------------------------------------------------------------------------
+// Model & Runtime Setup
+// -----------------------------------------------------------------------------
+const model = createM5BossModel({ castShadow: false, receiveShadow: false, preset: 'alpinewhite' });
+scene.add(model);
+
+const runtime = (model.userData as any).sculptRuntime as ProceduralModelRuntime;
+const parts = runtime.parts;
+const subAssemblies = runtime.subAssemblies;
+
+const lights = createM5StudioLights();
+scene.add(lights);
+
+const flameLight = new THREE.PointLight(0xff5a1e, 0, 5, 2);
+flameLight.position.set(0, 0.44, 2.4);
+scene.add(flameLight);
+
+const center = new THREE.Vector3(0, 0.5, 0);
+const groundY = 0;
+
+// -----------------------------------------------------------------------------
+// Studio Floor
+// -----------------------------------------------------------------------------
+const ringGeo = new THREE.RingGeometry(3.6, 3.65, 64);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x0653d9, side: THREE.DoubleSide, transparent: true, opacity: 0.28 });
+const floorRing = new THREE.Mesh(ringGeo, ringMat);
+floorRing.rotation.x = -Math.PI / 2;
+floorRing.position.set(0, groundY + 0.01, 0);
+scene.add(floorRing);
+
+// -----------------------------------------------------------------------------
+// 1. BLUEPRINT GUIDELINES FOR DISASSEMBLY
+// -----------------------------------------------------------------------------
+const assemblyLinesGroup = new THREE.Group();
+assemblyLinesGroup.visible = false;
+scene.add(assemblyLinesGroup);
+
+const matBlueprintLine = new THREE.LineDashedMaterial({
+  color: 0x0653d9, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.75,
+});
+
+const lineGeometries: THREE.BufferGeometry[] = [];
+Object.values(subAssemblies).forEach((sub) => {
+  const points = [sub.homePos.clone(), sub.explodePos.clone()];
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  lineGeometries.push(geo);
+  const line = new THREE.Line(geo, matBlueprintLine);
+  line.computeLineDistances();
+  assemblyLinesGroup.add(line);
+});
+
+function updateAssemblyBlueprintLines(progress: number) {
+  assemblyLinesGroup.visible = progress > 0.05;
+  let idx = 0;
+  Object.values(subAssemblies).forEach((sub) => {
+    const geo = lineGeometries[idx++];
+    if (geo) {
+      const positions = geo.attributes.position as THREE.BufferAttribute;
+      positions.setXYZ(0, sub.homePos.x, sub.homePos.y, sub.homePos.z);
+      positions.setXYZ(1, sub.obj.position.x, sub.obj.position.y, sub.obj.position.z);
+      positions.needsUpdate = true;
+    }
+  });
+  matBlueprintLine.opacity = Math.min(1.0, progress * 1.5);
+}
+
+// -----------------------------------------------------------------------------
+// 2. EXHAUST SMOKE, TIRE BURNOUT & BACKFIRE FLAME PARTICLE SYSTEM
+// -----------------------------------------------------------------------------
+const particleGroup = new THREE.Group();
+scene.add(particleGroup);
+
+function createSmokeTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 28; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.random() * size * 0.22;
+    const cx = size / 2 + Math.cos(a) * r;
+    const cy = size / 2 + Math.sin(a) * r;
+    const rad = size * (0.10 + Math.random() * 0.16);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, 'rgba(255,255,255,0.30)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+  ctx.globalCompositeOperation = 'destination-in';
+  const mask = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  mask.addColorStop(0, 'rgba(255,255,255,1)');
+  mask.addColorStop(0.55, 'rgba(255,255,255,0.85)');
+  mask.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createFlameTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.72, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+const smokeTex = createSmokeTexture();
+const flameTex = createFlameTexture();
+
+const FLAME_RAMP = [
+  new THREE.Color(0xfff8dc), new THREE.Color(0xffd166), new THREE.Color(0xff8c1a),
+  new THREE.Color(0xe0350a), new THREE.Color(0x3d0703),
+];
+
+function sampleFlameColor(t: number, out: THREE.Color) {
+  const s = THREE.MathUtils.clamp(t, 0, 1) * (FLAME_RAMP.length - 1);
+  const i = Math.min(Math.floor(s), FLAME_RAMP.length - 2);
+  out.copy(FLAME_RAMP[i]).lerp(FLAME_RAMP[i + 1], s - i);
+}
+
+type ParticleKind = 'flame' | 'exhaust' | 'tire';
+type Particle = {
+  sprite: THREE.Sprite; mat: THREE.SpriteMaterial; vel: THREE.Vector3;
+  life: number; maxLife: number; kind: ParticleKind;
+  scale: number; growth: number; drag: number; buoyancy: number; peakOpacity: number; spin: number;
+};
+
+const PARTICLE_COUNT = 260;
+const particlePool: Particle[] = [];
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const mat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.visible = false;
+  particleGroup.add(sprite);
+  particlePool.push({
+    sprite, mat, vel: new THREE.Vector3(), life: 0, maxLife: 1, kind: 'exhaust',
+    scale: 0.1, growth: 1, drag: 1, buoyancy: 0, peakOpacity: 0.4, spin: 0,
+  });
+}
+
+let nextParticle = 0;
+function acquireParticle(): Particle | null {
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const p = particlePool[nextParticle];
+    nextParticle = (nextParticle + 1) % PARTICLE_COUNT;
+    if (!p.sprite.visible) return p;
+  }
+  const p = particlePool[nextParticle];
+  nextParticle = (nextParticle + 1) % PARTICLE_COUNT;
+  return p;
+}
+
+const tmpColor = new THREE.Color();
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+function spawnFlame(origin: THREE.Vector3, dir: THREE.Vector3, core = false) {
+  const p = acquireParticle();
+  if (!p) return;
+  p.kind = 'flame';
+  p.sprite.position.copy(origin);
+  p.sprite.position.x += rand(-0.015, 0.015);
+  p.sprite.position.y += rand(-0.015, 0.015);
+  if (core) {
+    p.vel.copy(dir).multiplyScalar(rand(0.4, 1.2));
+    p.maxLife = rand(0.05, 0.10); p.scale = rand(0.09, 0.14); p.growth = rand(0.3, 0.7);
+    p.drag = 4.0; p.buoyancy = 0.2; p.spin = 0;
+  } else {
+    p.vel.copy(dir).multiplyScalar(rand(4.5, 8.5));
+    p.vel.x += rand(-0.7, 0.7); p.vel.y += rand(-0.5, 0.7);
+    p.maxLife = rand(0.12, 0.26); p.scale = rand(0.04, 0.075); p.growth = rand(0.9, 1.6);
+    p.drag = 7.5; p.buoyancy = 1.4; p.spin = rand(-6, 6);
+  }
+  p.life = 0; p.peakOpacity = 1.0;
+  p.mat.map = flameTex; p.mat.blending = THREE.AdditiveBlending;
+  p.sprite.renderOrder = 6; p.mat.needsUpdate = true; p.sprite.visible = true;
+}
+
+function spawnExhaustSmoke(origin: THREE.Vector3, dir: THREE.Vector3) {
+  const p = acquireParticle();
+  if (!p) return;
+  p.kind = 'exhaust';
+  p.sprite.position.copy(origin);
+  p.sprite.position.x += rand(-0.02, 0.02);
+  p.sprite.position.y += rand(-0.02, 0.02);
+  p.vel.copy(dir).multiplyScalar(rand(1.8, 3.6));
+  p.vel.x += rand(-0.28, 0.28); p.vel.y += rand(-0.05, 0.3);
+  p.maxLife = rand(1.1, 2.0); p.life = 0; p.scale = rand(0.08, 0.14); p.growth = rand(0.7, 1.2);
+  p.drag = 2.0; p.buoyancy = 0.45; p.peakOpacity = rand(0.14, 0.26); p.spin = rand(-1.1, 1.1);
+  p.mat.map = smokeTex; p.mat.blending = THREE.NormalBlending; p.mat.color.setHex(0x8d959f);
+  p.sprite.renderOrder = 5; p.mat.needsUpdate = true; p.sprite.visible = true;
+}
+
+function spawnTireSmoke(origin: THREE.Vector3, outward: number) {
+  const p = acquireParticle();
+  if (!p) return;
+  p.kind = 'tire';
+  p.sprite.position.copy(origin);
+  p.sprite.position.x += rand(-0.08, 0.08);
+  p.sprite.position.z += rand(-0.12, 0.12);
+  p.vel.set(outward * rand(0.4, 1.5), rand(0.25, 0.8), rand(1.2, 3.0));
+  p.maxLife = rand(1.4, 2.6); p.life = 0; p.scale = rand(0.12, 0.2); p.growth = rand(1.3, 2.1);
+  p.drag = 1.5; p.buoyancy = 0.7; p.peakOpacity = rand(0.2, 0.36); p.spin = rand(-0.9, 0.9);
+  p.mat.map = smokeTex; p.mat.blending = THREE.NormalBlending; p.mat.color.setHex(0xd8dee6);
+  p.sprite.renderOrder = 5; p.mat.needsUpdate = true; p.sprite.visible = true;
+}
+
+const emitAccumulators = { flame: 0, exhaust: 0, tire: 0 };
+
+function emitFlames(delta: number, rate: number) {
+  const points = parts.exhaustPoints;
+  const dir = parts.exhaustDirection;
+  if (!points?.length || !dir) return;
+  emitAccumulators.flame += rate * delta;
+  let burst = 0;
+  while (emitAccumulators.flame >= 1) {
+    emitAccumulators.flame -= 1;
+    points.forEach((pt) => spawnFlame(pt, dir));
+    if (burst++ % 3 === 0) points.forEach((pt) => spawnFlame(pt, dir, true));
+  }
+}
+
+function emitExhaustSmoke(delta: number, rate: number) {
+  const points = parts.exhaustPoints;
+  const dir = parts.exhaustDirection;
+  if (!points?.length || !dir) return;
+  emitAccumulators.exhaust += rate * delta;
+  while (emitAccumulators.exhaust >= 1) {
+    emitAccumulators.exhaust -= 1;
+    points.forEach((pt) => spawnExhaustSmoke(pt, dir));
+  }
+}
+
+function emitTireSmoke(delta: number, rate: number) {
+  const points = parts.rearWheelPoints;
+  if (!points?.length) return;
+  emitAccumulators.tire += rate * delta;
+  while (emitAccumulators.tire >= 1) {
+    emitAccumulators.tire -= 1;
+    points.forEach((pt) => spawnTireSmoke(pt, Math.sign(pt.x) || 1));
+  }
+}
+
+function updateParticles(delta: number) {
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const p = particlePool[i];
+    if (!p.sprite.visible) continue;
+    p.life += delta;
+    if (p.life >= p.maxLife) { p.sprite.visible = false; p.mat.opacity = 0; continue; }
+    const t = p.life / p.maxLife;
+    p.vel.multiplyScalar(Math.max(0, 1 - p.drag * delta));
+    p.vel.y += p.buoyancy * delta;
+    p.sprite.position.addScaledVector(p.vel, delta);
+    if (p.kind !== 'flame' && p.sprite.position.y < 0.05) {
+      p.sprite.position.y = 0.05;
+      p.vel.y = Math.abs(p.vel.y) * 0.25;
+    }
+    p.scale += p.growth * delta;
+    p.sprite.scale.set(p.scale, p.scale, 1);
+    p.mat.rotation += p.spin * delta;
+    if (p.kind === 'flame') {
+      sampleFlameColor(t, tmpColor);
+      p.mat.color.copy(tmpColor);
+      p.mat.opacity = p.peakOpacity * Math.pow(1 - t, 1.7);
+    } else {
+      const fadeIn = Math.min(1, t / 0.15);
+      p.mat.opacity = p.peakOpacity * fadeIn * Math.pow(1 - t, 1.4);
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Camera & Orbit Controls
+// -----------------------------------------------------------------------------
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+frameM5Camera(camera);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.enableRotate = true;
+controls.enableZoom = true;
+controls.enablePan = false;
+controls.rotateSpeed = 1.0;
+controls.zoomSpeed = 1.2;
+controls.panSpeed = 1.0;
+controls.autoRotate = false;
+controls.autoRotateSpeed = 1.8;
+controls.target.copy(center);
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.minPolarAngle = 0.45;
+controls.minDistance = 2.5;
+controls.maxDistance = 14;
+
+// -----------------------------------------------------------------------------
+// State & Animations
+// -----------------------------------------------------------------------------
+let isExploded = false;
+let explodeProgress = 0;
+let isRevving = false;
+let revTimer = 0;
+let isDrift = false;
+let driftTimer = 0;
+let isFlames = false;
+let flameTimer = 0;
+let isHeadlightsOn = false;
+let headlightMix = 0;
+let isSlowMo = false;
+
+let isCamTransitioning = false;
+let targetCamPos = camera.position.clone();
+let targetCamLook = center.clone();
+
+function transitionCameraTo(pos: THREE.Vector3, look: THREE.Vector3) {
+  targetCamPos.copy(pos);
+  targetCamLook.copy(look);
+  isCamTransitioning = true;
+}
+
+runtime.onReady(() => {
+  const pts = parts.exhaustPoints;
+  if (pts?.length) {
+    const mid = pts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(pts.length);
+    flameLight.position.copy(mid);
+    flameLight.position.z += 0.25 * (parts.exhaustDirection?.z ?? 1);
+  }
+  applyHeadlightState();
+});
+
+// -----------------------------------------------------------------------------
+// Action Triggers
+// -----------------------------------------------------------------------------
+function triggerRevEngine() {
+  if (isRevving) return;
+  isRevving = true; revTimer = 0;
+  if (statusVal) statusVal.innerText = 'Revving S63 Twin-Turbo V8';
+}
+
+function triggerDrift() {
+  if (isDrift) return;
+  isDrift = true; driftTimer = 0;
+  if (statusVal) statusVal.innerText = 'M xDrive — 2WD Drift Mode';
+}
+
+function triggerExhaustFlame() {
+  if (isFlames) return;
+  isFlames = true; flameTimer = 0;
+  if (statusVal) statusVal.innerText = 'Exhaust Flame Flare';
+}
+
+function applyHeadlightState() {
+  const btn = document.getElementById('btn-headlights');
+  if (btn) btn.classList.toggle('active', isHeadlightsOn);
+}
+
+function toggleHeadlights() {
+  isHeadlightsOn = !isHeadlightsOn;
+  applyHeadlightState();
+}
+
+// -----------------------------------------------------------------------------
+// Event Listeners
+// -----------------------------------------------------------------------------
+const btnExplode = document.getElementById('btn-explode-toggle');
+if (btnExplode) {
+  btnExplode.addEventListener('click', () => {
+    isExploded = !isExploded;
+    btnExplode.classList.toggle('active', isExploded);
+    btnExplode.innerText = isExploded ? 'Reassemble Car' : 'Disassemble Car';
+    if (statusVal) statusVal.innerText = isExploded ? 'Disassembled View' : 'Idle';
+  });
+}
+
+document.getElementById('btn-rev')?.addEventListener('click', triggerRevEngine);
+document.getElementById('btn-drift')?.addEventListener('click', triggerDrift);
+document.getElementById('btn-flame')?.addEventListener('click', triggerExhaustFlame);
+document.getElementById('btn-headlights')?.addEventListener('click', toggleHeadlights);
+
+const presetBtns = ['preset-alpinewhite', 'preset-sapphireblack', 'preset-brooklyngrey', 'preset-isleofman'];
+presetBtns.forEach((id) => {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    presetBtns.forEach((b) => document.getElementById(b)?.classList.remove('active'));
+    btn.classList.add('active');
+    const presetKey = id.replace('preset-', '') as PaintPreset;
+    runtime.setPreset(presetKey);
+  });
+});
+
+const liveryBtns: Array<[string, LiveryPrint]> = [
+  ['livery-none', 'none'],
+  ['livery-hood', 'hood'],
+  ['livery-roof', 'roof'],
+  ['livery-blade', 'blade'],
+  ['livery-tricolor', 'tricolor'],
+];
+liveryBtns.forEach(([id, print]) => {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    liveryBtns.forEach(([other]) => document.getElementById(other)?.classList.remove('active'));
+    btn.classList.add('active');
+    runtime.setLivery(print);
+  });
+});
+
+const liveryColorInput = document.getElementById('livery-color') as HTMLInputElement | null;
+const swatches = Array.from(document.querySelectorAll<HTMLElement>('.swatch'));
+
+function applyLiveryColor(hex: string, from?: HTMLElement) {
+  runtime.setLiveryColor(parseInt(hex.replace('#', ''), 16));
+  if (liveryColorInput && liveryColorInput.value.toLowerCase() !== hex.toLowerCase()) {
+    liveryColorInput.value = hex;
+  }
+  swatches.forEach((sw) => sw.classList.toggle('active', sw === from));
+}
+
+liveryColorInput?.addEventListener('input', () => applyLiveryColor(liveryColorInput.value));
+swatches.forEach((sw) => {
+  sw.addEventListener('click', () => applyLiveryColor(sw.dataset.color || '#ffffff', sw));
+});
+
+// Camera View Presets
+document.getElementById('cam-hero')?.addEventListener('click', () => {
+  transitionCameraTo(new THREE.Vector3(4.5, 1.8, 4.5), center);
+});
+document.getElementById('cam-side')?.addEventListener('click', () => {
+  transitionCameraTo(new THREE.Vector3(5.5, 1.2, 0), center);
+});
+document.getElementById('cam-front')?.addEventListener('click', () => {
+  transitionCameraTo(new THREE.Vector3(0.9, 1.3, -5.4), center);
+});
+document.getElementById('cam-engine')?.addEventListener('click', () => {
+  // F90 is front-engine: the S63 sits under the hood, not behind the cabin.
+  transitionCameraTo(new THREE.Vector3(-2.0, 2.1, -4.2), center);
+});
+
+const toggleSlowMo = document.getElementById('toggle-slowmo') as HTMLInputElement;
+toggleSlowMo?.addEventListener('change', () => { isSlowMo = toggleSlowMo.checked; });
+
+const toggleOrbit = document.getElementById('toggle-orbit') as HTMLInputElement;
+toggleOrbit?.addEventListener('change', () => { controls.autoRotate = toggleOrbit.checked; });
+
+controls.addEventListener('start', () => { isCamTransitioning = false; });
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'e' || e.key === 'E') btnExplode?.click();
+  if (e.code === 'Space') { e.preventDefault(); triggerRevEngine(); }
+  if (e.key === 'f' || e.key === 'F') triggerExhaustFlame();
+  if (e.key === 'h' || e.key === 'H') toggleHeadlights();
+  if (e.key === '1') document.getElementById('preset-alpinewhite')?.click();
+  if (e.key === '2') document.getElementById('preset-sapphireblack')?.click();
+  if (e.key === '3') document.getElementById('preset-brooklyngrey')?.click();
+  if (e.key === '4') document.getElementById('preset-isleofman')?.click();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+});
+
+// -----------------------------------------------------------------------------
+// Render Loop
+// -----------------------------------------------------------------------------
+let clock = new THREE.Clock();
+let frameCount = 0;
+let lastTime = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const rawDelta = Math.min(clock.getDelta(), 0.05);
+  const delta = isSlowMo ? rawDelta * 0.15 : rawDelta;
+
+  frameCount++;
+  const now = performance.now();
+  if (now - lastTime >= 1000) {
+    if (fpsVal) fpsVal.innerText = frameCount.toString();
+    frameCount = 0;
+    lastTime = now;
+  }
+
+  if (isCamTransitioning) {
+    camera.position.lerp(targetCamPos, 0.08);
+    controls.target.lerp(targetCamLook, 0.08);
+    if (camera.position.distanceTo(targetCamPos) < 0.02) isCamTransitioning = false;
+  }
+
+  const targetExp = isExploded ? 1.0 : 0.0;
+  explodeProgress = THREE.MathUtils.lerp(explodeProgress, targetExp, delta * 4.0);
+  Object.values(subAssemblies).forEach((sub) => {
+    sub.obj.position.lerpVectors(sub.homePos, sub.explodePos, explodeProgress);
+    sub.obj.rotation.x = THREE.MathUtils.lerp(sub.homeRot.x, sub.explodeRot.x, explodeProgress);
+    sub.obj.rotation.y = THREE.MathUtils.lerp(sub.homeRot.y, sub.explodeRot.y, explodeProgress);
+    sub.obj.rotation.z = THREE.MathUtils.lerp(sub.homeRot.z, sub.explodeRot.z, explodeProgress);
+  });
+  updateAssemblyBlueprintLines(explodeProgress);
+
+  // Engine Rev — stationary on the brakes; S63 shake and a haze of unburnt fuel.
+  if (isRevving) {
+    revTimer += delta;
+    const shell = subAssemblies['BodyShellAssembly'];
+    if (shell?.obj) {
+      const throttle = Math.sin((revTimer / 1.4) * Math.PI);
+      shell.obj.position.y = shell.homePos.y + (Math.random() - 0.5) * 0.012 * throttle;
+      shell.obj.rotation.x = (Math.random() - 0.5) * 0.0035 * throttle;
+    }
+    emitExhaustSmoke(delta, 26);
+    if (revTimer > 1.4) {
+      isRevving = false;
+      const s = subAssemblies['BodyShellAssembly'];
+      if (s?.obj) s.obj.rotation.x = s.homeRot.x;
+      if (statusVal) statusVal.innerText = 'Idle';
+    }
+  }
+
+  // Drift Mode — M xDrive decouples the front axle, so only the rears break traction.
+  if (isDrift) {
+    driftTimer += delta;
+    const spool = Math.min(1, driftTimer / 0.35);
+    parts.rearWheels?.forEach((w) => { w.rotateX(delta * 52.0 * spool); });
+    emitTireSmoke(delta, 34 * spool);
+    emitExhaustSmoke(delta, 12);
+    const shell = subAssemblies['BodyShellAssembly'];
+    if (shell?.obj) shell.obj.rotation.x = -0.012 * spool + (Math.random() - 0.5) * 0.002;
+    if (driftTimer > 2.5) {
+      isDrift = false;
+      const s = subAssemblies['BodyShellAssembly'];
+      if (s?.obj) s.obj.rotation.x = s.homeRot.x;
+      if (statusVal) statusVal.innerText = 'Idle';
+    }
+  }
+
+  // Backfire Exhaust Flame FX — quad tips.
+  if (isFlames) {
+    flameTimer += delta;
+    const envelope = Math.max(0, 1 - flameTimer / 0.75) * (0.55 + 0.45 * Math.abs(Math.sin(flameTimer * 34)));
+    emitFlames(delta, 240 * envelope);
+    emitExhaustSmoke(delta, 30 * envelope);
+    flameLight.intensity = 22 * envelope * (0.7 + Math.random() * 0.3);
+    flameLight.color.setHSL(0.045 + Math.random() * 0.02, 1.0, 0.5);
+    if (flameTimer > 0.75) {
+      isFlames = false;
+      flameLight.intensity = 0;
+      if (statusVal) statusVal.innerText = 'Idle';
+    }
+  }
+
+  // Headlights (LED)
+  headlightMix = THREE.MathUtils.lerp(headlightMix, isHeadlightsOn ? 1 : 0, delta * 9);
+  if (headlightMix > 0.001 || isHeadlightsOn) {
+    parts.headlights?.forEach((light) => { light.intensity = 90 * headlightMix; });
+    parts.headlightGlows?.forEach((glow) => {
+      (glow.material as THREE.SpriteMaterial).opacity = headlightMix;
+      glow.visible = headlightMix > 0.01;
+    });
+    parts.headlightBeams?.forEach((beam) => {
+      const mat = beam.material as THREE.ShaderMaterial;
+      mat.uniforms.uOpacity.value = 0.5 * headlightMix;
+      beam.visible = headlightMix > 0.01;
+    });
+    if (parts.taillightMaterial) {
+      parts.taillightMaterial.emissiveIntensity = 0.45 + 1.1 * headlightMix;
+    }
+  }
+
+  updateParticles(delta);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+animate();

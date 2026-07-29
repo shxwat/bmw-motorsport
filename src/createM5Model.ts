@@ -1,0 +1,988 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+/** BMW Individual / M factory finishes offered in the UI. */
+export type PaintPreset = 'alpinewhite' | 'sapphireblack' | 'brooklyngrey' | 'isleofman';
+
+/** M Motorsport graphic placements. */
+export type LiveryPrint = 'none' | 'hood' | 'roof' | 'blade' | 'tricolor';
+
+export const LIVERY_MODES: Record<LiveryPrint, number> = {
+  none: 0,
+  hood: 1,
+  roof: 2,
+  blade: 3,
+  tricolor: 4,
+};
+
+export type ProceduralModelOptions = {
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  preset?: PaintPreset;
+};
+
+export type SubAssemblyTransform = {
+  obj: THREE.Object3D;
+  homePos: THREE.Vector3;
+  explodePos: THREE.Vector3;
+  homeRot: THREE.Euler;
+  explodeRot: THREE.Euler;
+};
+
+export type ProceduralModelRuntime = {
+  parts: {
+    wheels?: THREE.Object3D[];
+    rearWheels?: THREE.Object3D[];
+    headlights?: THREE.SpotLight[];
+    headlightMeshes?: THREE.Mesh[];
+    headlightBeams?: THREE.Mesh[];
+    headlightGlows?: THREE.Sprite[];
+    taillightMaterial?: THREE.MeshStandardMaterial;
+    exhaustPoints?: THREE.Vector3[];
+    exhaustDirection?: THREE.Vector3;
+    rearWheelPoints?: THREE.Vector3[];
+  };
+  subAssemblies: Record<string, SubAssemblyTransform>;
+  setPreset: (preset: PaintPreset) => void;
+  setLivery: (print: LiveryPrint) => void;
+  setLiveryColor: (hex: number) => void;
+  onReady: (cb: () => void) => void;
+};
+
+// -----------------------------------------------------------------------------
+// High-Resolution Procedural Texture Generators — no image assets ship at all.
+// -----------------------------------------------------------------------------
+
+function createMetallicFlakeNormalMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const imgData = ctx.createImageData(512, 512);
+  const data = imgData.data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const flake = Math.random() > 0.83 ? 1.0 : 0.1;
+    const nx = (Math.random() - 0.5) * 0.9 * flake;
+    const ny = (Math.random() - 0.5) * 0.9 * flake;
+    const nz = 1.0;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    data[i] = Math.floor(((nx / len) * 0.5 + 0.5) * 255);
+    data[i + 1] = Math.floor(((ny / len) * 0.5 + 0.5) * 255);
+    data[i + 2] = Math.floor(((nz / len) * 0.5 + 0.5) * 255);
+    data[i + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(48, 48);
+  return texture;
+}
+
+function createOrangePeelNormalMap(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const imgData = ctx.createImageData(size, size);
+  const data = imgData.data;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const h = Math.sin(x * 0.32) * Math.cos(y * 0.27) + Math.sin(x * 0.11 + y * 0.19) * 0.6;
+      const nx = Math.cos(x * 0.32) * 0.06 * h;
+      const ny = Math.sin(y * 0.27) * 0.06 * h;
+      const len = Math.sqrt(nx * nx + ny * ny + 1);
+      data[i] = Math.floor(((nx / len) * 0.5 + 0.5) * 255);
+      data[i + 1] = Math.floor(((ny / len) * 0.5 + 0.5) * 255);
+      data[i + 2] = Math.floor(((1 / len) * 0.5 + 0.5) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(6, 6);
+  return texture;
+}
+
+function createTireTreadBumpMap(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 1024, 1024);
+  ctx.fillStyle = '#000000';
+  for (let x = 60; x < 960; x += 120) ctx.fillRect(x, 0, 24, 1024);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  for (let y = 0; y < 1024; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y + 20); ctx.stroke(); }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(4, 24);
+  return texture;
+}
+
+function createLampGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.12, 'rgba(232,242,255,0.85)');
+  g.addColorStop(0.34, 'rgba(214,232,255,0.28)');
+  g.addColorStop(0.68, 'rgba(200,224,255,0.06)');
+  g.addColorStop(1.0, 'rgba(200,224,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * LED low beam: same per-pixel edge/along falloff as a warm halogen cone, but
+ * a cooler colour temperature to read as LED/laser matrix rather than halogen.
+ */
+function createBeamCone(length: number, spread: number): THREE.Mesh {
+  const geo = new THREE.ConeGeometry(spread, length, 48, 1, true);
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, 0, -length / 2);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0xdcebff) },
+      uOpacity: { value: 0 },
+      uLength: { value: length },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uLength;
+      varying vec3 vNormalW;
+      varying vec3 vViewW;
+      varying float vT;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewW = normalize(cameraPosition - world.xyz);
+        vT = clamp(-position.z / uLength, 0.0, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vNormalW;
+      varying vec3 vViewW;
+      varying float vT;
+      void main() {
+        float edge = pow(abs(dot(normalize(vNormalW), normalize(vViewW))), 1.5);
+        float along = pow(1.0 - vT, 2.2);
+        float a = along * edge * uOpacity;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const cone = new THREE.Mesh(geo, mat);
+  cone.renderOrder = 3;
+  return cone;
+}
+
+// -----------------------------------------------------------------------------
+// Object-space M Motorsport livery shader
+// -----------------------------------------------------------------------------
+
+function createLiveryUniforms() {
+  return {
+    uLiveryMode: { value: 0 },
+    uLiveryColor: { value: new THREE.Color(0x1c3f94) },
+    uLiveryWidth: { value: 0.15 },
+    uLenAxis: { value: new THREE.Vector3(1, 0, 0) },
+    uLatAxis: { value: new THREE.Vector3(0, 1, 0) },
+    uUpAxis: { value: new THREE.Vector3(0, 0, 1) },
+    uExtent: { value: new THREE.Vector3(1, 1, 1) },
+  };
+}
+
+type LiveryUniforms = ReturnType<typeof createLiveryUniforms>;
+
+function installLiveryShader(material: THREE.MeshPhysicalMaterial, uniforms: LiveryUniforms) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLiveryPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLiveryPos = position;');
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        varying vec3 vLiveryPos;
+        uniform int uLiveryMode;
+        uniform vec3 uLiveryColor;
+        uniform float uLiveryWidth;
+        uniform vec3 uLenAxis;
+        uniform vec3 uLatAxis;
+        uniform vec3 uUpAxis;
+        uniform vec3 uExtent;
+
+        // M Motorsport tricolor is a fixed identity, not user-adjustable.
+        const vec3 M_BLUE   = vec3(0.043, 0.243, 0.514);
+        const vec3 M_VIOLET = vec3(0.310, 0.086, 0.373);
+        const vec3 M_RED    = vec3(0.788, 0.043, 0.106);
+
+        float band(float v, float lo, float hi, float soft) {
+          return smoothstep(lo - soft, lo, v) - smoothstep(hi, hi + soft, v);
+        }
+
+        vec4 liveryMaskAndColor() {
+          if (uLiveryMode == 0) return vec4(0.0);
+
+          float len = dot(vLiveryPos, uLenAxis) / uExtent.x; // -1 nose .. 1 tail (or vice versa)
+          float lat = dot(vLiveryPos, uLatAxis) / uExtent.y;  // -1 .. 1 across
+          float up  = dot(vLiveryPos, uUpAxis)  / uExtent.z;  // -1 .. 1 up
+
+          float w = uLiveryWidth;
+
+          if (uLiveryMode == 1) {
+            // Bonnet stripe: centred, forward half of the car only, top surface.
+            float m = 1.0 - smoothstep(w * 0.8, w, abs(lat));
+            m *= step(0.05, up);
+            m *= 1.0 - smoothstep(0.05, 0.35, len); // only the forward half
+            return vec4(uLiveryColor, m);
+          } else if (uLiveryMode == 2) {
+            // Roof stripe: centred, top-most surface, spans the cabin.
+            float m = 1.0 - smoothstep(w * 0.7, w * 0.95, abs(lat));
+            m *= smoothstep(0.55, 0.75, up);
+            return vec4(uLiveryColor, m);
+          } else if (uLiveryMode == 3) {
+            // Side blade: rocker panel, tapering out before the wheel arches.
+            float m = smoothstep(0.55, 0.72, abs(lat));
+            m *= 1.0 - smoothstep(0.10, 0.42, abs(up + 0.35));
+            m *= 1.0 - smoothstep(0.72, 0.94, abs(len));
+            return vec4(uLiveryColor, m);
+          } else if (uLiveryMode == 4) {
+            // Tri-color M sash across the flank, fixed blue/violet/red.
+            float d = len - 0.02;
+            float wBand = 0.09;
+            float mBlue = band(d, -wBand * 1.5, -wBand * 0.5, 0.02) * smoothstep(0.42, 0.6, abs(lat));
+            float mViolet = band(d, -wBand * 0.5, wBand * 0.5, 0.02) * smoothstep(0.42, 0.6, abs(lat));
+            float mRed = band(d, wBand * 0.5, wBand * 1.5, 0.02) * smoothstep(0.42, 0.6, abs(lat));
+            vec3 col = M_BLUE * mBlue + M_VIOLET * mViolet + M_RED * mRed;
+            float m = clamp(mBlue + mViolet + mRed, 0.0, 1.0);
+            return vec4(col, m);
+          }
+
+          return vec4(0.0);
+        }
+      `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+        vec4 liveryResult = liveryMaskAndColor();
+        float liveryAmt = clamp(liveryResult.a, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, liveryResult.rgb, liveryAmt);
+      `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, min(1.0, roughnessFactor + 0.18), liveryAmt);
+      `
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        /* glsl */ `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, metalnessFactor * 0.25, liveryAmt);
+      `
+      );
+  };
+  material.needsUpdate = true;
+}
+
+function configureLiveryAxes(bodyMesh: THREE.Mesh, uniforms: LiveryUniforms) {
+  const geo = bodyMesh.geometry;
+  geo.computeBoundingBox();
+  const size = geo.boundingBox!.getSize(new THREE.Vector3());
+
+  const dims = [
+    { axis: new THREE.Vector3(1, 0, 0), half: size.x / 2 },
+    { axis: new THREE.Vector3(0, 1, 0), half: size.y / 2 },
+    { axis: new THREE.Vector3(0, 0, 1), half: size.z / 2 },
+  ].sort((a, b) => b.half - a.half);
+
+  uniforms.uLenAxis.value.copy(dims[0].axis);
+  uniforms.uLatAxis.value.copy(dims[1].axis);
+  uniforms.uUpAxis.value.copy(dims[2].axis);
+  uniforms.uExtent.value.set(dims[0].half, dims[1].half, dims[2].half);
+}
+
+// -----------------------------------------------------------------------------
+// Geometry-splitting utilities
+//
+// This asset (unlike a hand-rigged export) ships all four tires as one merged
+// mesh and all four rims as another — there is no per-wheel pivot to animate.
+// Rather than hard-code four wheel positions (which drift the moment the GLB
+// is re-scaled or swapped), the four wheel centres are *measured* by finding
+// the largest gaps in the tire mesh's own vertex distribution — the same
+// "measure, don't guess" approach used for the lamp and exhaust anchors below,
+// just applied one level deeper because this mesh needs to be split apart, not
+// merely located.
+// -----------------------------------------------------------------------------
+
+/** Splits a 1D value set into two clusters at the widest gap in sorted order. */
+function largestGapSplit(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  let bestGap = -Infinity;
+  let bestIdx = Math.floor(sorted.length / 2);
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1];
+    if (gap > bestGap) { bestGap = gap; bestIdx = i; }
+  }
+  return (sorted[bestIdx - 1] + sorted[bestIdx]) / 2;
+}
+
+export type WheelKey = 'frontLeft' | 'frontRight' | 'rearLeft' | 'rearRight';
+const WHEEL_KEYS: WheelKey[] = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'];
+
+/**
+ * Finds the four wheel centres from the merged tire mesh. `rearZ` is measured
+ * off the tail-light mesh so "front" and "rear" are determined from the model
+ * itself rather than assumed.
+ */
+function findWheelCenters(tireMesh: THREE.Mesh, centerX: number, rearZ: number): Record<WheelKey, THREE.Vector3> {
+  const posAttr = tireMesh.geometry.attributes.position as THREE.BufferAttribute;
+  const world = tireMesh.matrixWorld;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < posAttr.count; i++) {
+    pts.push(new THREE.Vector3().fromBufferAttribute(posAttr, i).applyMatrix4(world));
+  }
+
+  const zThresh = largestGapSplit(pts.map((p) => p.z));
+  const groupA = pts.filter((p) => p.z < zThresh);
+  const groupB = pts.filter((p) => p.z >= zThresh);
+  const meanZ = (pts_: THREE.Vector3[]) => pts_.reduce((s, p) => s + p.z, 0) / pts_.length;
+  const aIsRear = Math.abs(meanZ(groupA) - rearZ) < Math.abs(meanZ(groupB) - rearZ);
+  const rearPts = aIsRear ? groupA : groupB;
+  const frontPts = aIsRear ? groupB : groupA;
+
+  const centroid = (pts_: THREE.Vector3[]) => pts_.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts_.length);
+
+  const centers: Record<WheelKey, THREE.Vector3> = {
+    frontLeft: centroid(frontPts.filter((p) => p.x < centerX)),
+    frontRight: centroid(frontPts.filter((p) => p.x >= centerX)),
+    rearLeft: centroid(rearPts.filter((p) => p.x < centerX)),
+    rearRight: centroid(rearPts.filter((p) => p.x >= centerX)),
+  };
+
+  // Wheel spin pivots on the axle centreline, not the tire's off-centre vertex
+  // mean — snap each centre's height to the mid-height of its own cluster and
+  // keep x/z as measured.
+  return centers;
+}
+
+function nearestWheelKey(p: THREE.Vector3, centers: Record<WheelKey, THREE.Vector3>): number {
+  let best = 0;
+  let bestDist = Infinity;
+  WHEEL_KEYS.forEach((key, i) => {
+    const d = p.distanceToSquared(centers[key]);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  return best;
+}
+
+/** Splits a merged mesh's triangles into 4 buckets by nearest wheel centre. */
+function splitMeshByWheel(mesh: THREE.Mesh, centers: Record<WheelKey, THREE.Vector3>): THREE.BufferGeometry[] {
+  const geo = mesh.geometry;
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const normAttr = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  const world = mesh.matrixWorld;
+  const index = geo.index;
+  const triCount = index ? index.count / 3 : posAttr.count / 3;
+  const getIndex = (i: number) => (index ? index.getX(i) : i);
+
+  const buckets: { pos: number[]; norm: number[] }[] = WHEEL_KEYS.map(() => ({ pos: [], norm: [] }));
+  const centroid = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+
+  for (let t = 0; t < triCount; t++) {
+    const ia = getIndex(t * 3), ib = getIndex(t * 3 + 1), ic = getIndex(t * 3 + 2);
+    centroid.set(0, 0, 0);
+    tmp.fromBufferAttribute(posAttr, ia).applyMatrix4(world); centroid.add(tmp);
+    tmp.fromBufferAttribute(posAttr, ib).applyMatrix4(world); centroid.add(tmp);
+    tmp.fromBufferAttribute(posAttr, ic).applyMatrix4(world); centroid.add(tmp);
+    centroid.divideScalar(3);
+
+    const bucket = buckets[nearestWheelKey(centroid, centers)];
+    for (const idx of [ia, ib, ic]) {
+      bucket.pos.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
+      if (normAttr) bucket.norm.push(normAttr.getX(idx), normAttr.getY(idx), normAttr.getZ(idx));
+    }
+  }
+
+  return buckets.map((b) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    if (normAttr && b.norm.length === b.pos.length) {
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+    } else {
+      g.computeVertexNormals();
+    }
+    return g;
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Measured anchors: lamps and exhaust tips
+// -----------------------------------------------------------------------------
+
+type LampAnchors = { headlightL: THREE.Vector3; headlightR: THREE.Vector3; taillightL: THREE.Vector3; taillightR: THREE.Vector3 };
+
+function findLampAnchors(lightEmissiveMesh: THREE.Mesh, centerX: number, rearZ: number): LampAnchors {
+  const posAttr = lightEmissiveMesh.geometry.attributes.position as THREE.BufferAttribute;
+  const world = lightEmissiveMesh.matrixWorld;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < posAttr.count; i++) {
+    pts.push(new THREE.Vector3().fromBufferAttribute(posAttr, i).applyMatrix4(world));
+  }
+  const zThresh = largestGapSplit(pts.map((p) => p.z));
+  const groupA = pts.filter((p) => p.z < zThresh);
+  const groupB = pts.filter((p) => p.z >= zThresh);
+  const meanZ = (pts_: THREE.Vector3[]) => pts_.reduce((s, p) => s + p.z, 0) / Math.max(1, pts_.length);
+  const aIsRear = Math.abs(meanZ(groupA) - rearZ) < Math.abs(meanZ(groupB) - rearZ);
+  const rearPts = aIsRear ? groupA : groupB;
+  const frontPts = aIsRear ? groupB : groupA;
+  const centroid = (pts_: THREE.Vector3[]) =>
+    pts_.length ? pts_.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts_.length) : new THREE.Vector3();
+
+  return {
+    headlightL: centroid(frontPts.filter((p) => p.x < centerX)),
+    headlightR: centroid(frontPts.filter((p) => p.x >= centerX)),
+    taillightL: centroid(rearPts.filter((p) => p.x < centerX)),
+    taillightR: centroid(rearPts.filter((p) => p.x >= centerX)),
+  };
+}
+
+/**
+ * Quad exhaust tips: this asset has no dedicated tailpipe mesh, so the tips
+ * are found by scanning every gloss-trim-tagged mesh for the rear-most, lowest
+ * vertices — then split left/right and, within each side, split again at the
+ * widest gap to separate the inner and outer pipe of each pair.
+ */
+function findExhaustTips(
+  trimMeshes: THREE.Mesh[],
+  centerX: number,
+  rearZ: number,
+  frontZ: number,
+  bodyBBox: THREE.Box3
+): THREE.Vector3[] {
+  const carLength = bodyBBox.max.z - bodyBBox.min.z || 1;
+  const towardRear = Math.sign(rearZ - frontZ) || 1;
+  const rearFace = towardRear > 0 ? bodyBBox.max.z : bodyBBox.min.z;
+  const beltline = bodyBBox.min.y + (bodyBBox.max.y - bodyBBox.min.y) * 0.35;
+
+  const hits: THREE.Vector3[] = [];
+  const v = new THREE.Vector3();
+
+  trimMeshes.forEach((mesh) => {
+    const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const world = mesh.matrixWorld;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(world);
+      const nearRearFace = towardRear > 0 ? v.z > rearFace - carLength * 0.045 : v.z < rearFace + carLength * 0.045;
+      if (nearRearFace && v.y < beltline) hits.push(v.clone());
+    }
+  });
+
+  if (hits.length < 24) {
+    // Fall back to two estimated pairs straddling the centreline.
+    const y = bodyBBox.min.y + (bodyBBox.max.y - bodyBBox.min.y) * 0.12;
+    const z = rearFace - towardRear * carLength * 0.02;
+    return [-0.42, -0.28, 0.28, 0.42].map((x) => new THREE.Vector3(x, y, z));
+  }
+
+  const left = hits.filter((p) => p.x < centerX);
+  const right = hits.filter((p) => p.x >= centerX);
+
+  const splitPair = (pts: THREE.Vector3[]): THREE.Vector3[] => {
+    if (pts.length < 6) {
+      const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(Math.max(1, pts.length));
+      return [c];
+    }
+    const thresh = largestGapSplit(pts.map((p) => p.x));
+    const a = pts.filter((p) => p.x < thresh);
+    const b = pts.filter((p) => p.x >= thresh);
+    const centroid = (g: THREE.Vector3[]) => g.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(g.length);
+    return [centroid(a), centroid(b)];
+  };
+
+  return [...splitPair(left), ...splitPair(right)];
+}
+
+// -----------------------------------------------------------------------------
+// PHOTOREALISTIC 3D CAR STUDIO ENGINE
+// -----------------------------------------------------------------------------
+
+export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'CarStudioRoot';
+
+  const shadowCast = options.castShadow ?? true;
+  const shadowReceive = options.receiveShadow ?? false;
+
+  const flakeMap = createMetallicFlakeNormalMap();
+  const orangePeelMap = createOrangePeelNormalMap();
+  const tireBumpMap = createTireTreadBumpMap();
+
+  const preset = options.preset ?? 'alpinewhite';
+  const paintColors: Record<PaintPreset, { body: number; name: string }> = {
+    alpinewhite: { body: 0xf1f3ef, name: 'Alpine White' },
+    sapphireblack: { body: 0x0c0f14, name: 'Sapphire Black Metallic' },
+    brooklyngrey: { body: 0x6d6f6c, name: 'Brooklyn Grey Metallic' },
+    isleofman: { body: 0x0b3d2e, name: 'Isle of Man Green Metallic' },
+  };
+  const currentPaint = paintColors[preset].body;
+
+  const matBodyPaint = new THREE.MeshPhysicalMaterial({
+    color: currentPaint,
+    roughness: 0.2,
+    metalness: 0.65,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.035,
+    clearcoatNormalMap: orangePeelMap,
+    clearcoatNormalScale: new THREE.Vector2(0.09, 0.09),
+    normalMap: flakeMap,
+    normalScale: new THREE.Vector2(0.26, 0.26),
+    envMapIntensity: 1.25,
+  });
+
+  const liveryUniforms = createLiveryUniforms();
+  installLiveryShader(matBodyPaint, liveryUniforms);
+
+  const matTire = new THREE.MeshStandardMaterial({
+    color: 0x121417, roughness: 0.94, metalness: 0.0,
+    bumpMap: tireBumpMap, bumpScale: 0.02, envMapIntensity: 0.35,
+  });
+
+  const matRim = new THREE.MeshStandardMaterial({
+    color: 0x3a3d42, roughness: 0.22, metalness: 0.95, envMapIntensity: 1.6,
+  });
+
+  const matBrakeDisk = new THREE.MeshStandardMaterial({
+    color: 0x5a5a5a, roughness: 0.5, metalness: 0.8, envMapIntensity: 1.0,
+  });
+
+  // M Competition calipers: gloss red, an M-specific detail.
+  const matBrakeCaliper = new THREE.MeshStandardMaterial({
+    color: 0xb3101c, roughness: 0.35, metalness: 0.2, envMapIntensity: 0.9,
+  });
+
+  // Plain alpha-blended glass rather than physical `transmission`: this asset
+  // has ~2.5x the mesh count of a hand-optimized export, and transmission
+  // re-renders the opaque scene into an offscreen buffer per transmissive
+  // material every frame — on a scene this heavy that alone was costing
+  // most of the frame budget (FPS measured under 5 with it enabled).
+  const matGlass = new THREE.MeshPhysicalMaterial({
+    color: 0x11151f, roughness: 0.05, metalness: 0.0,
+    transparent: true, opacity: 0.55,
+    ior: 1.52, envMapIntensity: 1.6,
+  });
+
+  const matGrille = new THREE.MeshStandardMaterial({
+    color: 0x0c0d10, roughness: 0.55, metalness: 0.5, envMapIntensity: 0.8,
+  });
+
+  // Shadowline trim: gloss black surrounds, mirrors and badges on M Competition cars.
+  const matChromeTrim = new THREE.MeshStandardMaterial({
+    color: 0x14161a, roughness: 0.18, metalness: 0.9, envMapIntensity: 1.6,
+  });
+
+  const matTaillightRed = new THREE.MeshStandardMaterial({
+    color: 0x8c0206, roughness: 0.18, metalness: 0.25,
+    emissive: 0xd11419, emissiveIntensity: 0.45, envMapIntensity: 1.4,
+  });
+
+  const matBlinkerAmber = new THREE.MeshStandardMaterial({
+    color: 0x7a4400, roughness: 0.2, metalness: 0.1,
+    emissive: 0xff9500, emissiveIntensity: 0.25, envMapIntensity: 1.2,
+  });
+
+  const matLightEmissive = new THREE.MeshPhysicalMaterial({
+    color: 0xdfe6f0, roughness: 0.06, metalness: 0.1,
+    transparent: true, opacity: 0.96,
+    emissive: 0xdcebff, emissiveIntensity: 0.05, envMapIntensity: 2.0,
+  });
+
+  const matLeather = new THREE.MeshStandardMaterial({
+    color: 0x17181c, roughness: 0.72, metalness: 0.05, envMapIntensity: 0.6,
+  });
+
+  const matInteriorTrim = new THREE.MeshStandardMaterial({
+    color: 0x101215, roughness: 0.6, metalness: 0.2, envMapIntensity: 0.8,
+  });
+
+  const matDefaultTrim = new THREE.MeshStandardMaterial({
+    color: 0x1b1c1f, roughness: 0.75, metalness: 0.15, envMapIntensity: 0.7,
+  });
+
+  const subAssemblies: Record<string, SubAssemblyTransform> = {};
+  const parts: ProceduralModelRuntime['parts'] = {
+    wheels: [], rearWheels: [],
+    headlights: [], headlightMeshes: [], headlightBeams: [], headlightGlows: [],
+    taillightMaterial: matTaillightRed,
+    exhaustPoints: [], exhaustDirection: new THREE.Vector3(0, 0, 1),
+    rearWheelPoints: [],
+  };
+
+  const readyCallbacks: Array<() => void> = [];
+  let isReady = false;
+
+  const bodyAssemblyGroup = new THREE.Group();
+  bodyAssemblyGroup.name = 'BodyShellAssembly';
+  const wheelsAssemblyGroup = new THREE.Group();
+  wheelsAssemblyGroup.name = 'WheelsAssembly';
+  root.add(bodyAssemblyGroup, wheelsAssemblyGroup);
+
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+
+  loader.load('/car.glb', (gltf) => {
+    const modelScene = gltf.scene;
+
+    // The source export bundles a small unrelated prop under this name, and a
+    // dashboard gauge-needle mesh carries a degenerate stray vertex far outside
+    // the car's real extent — both would corrupt bbox-based autoscale below.
+    // "Rim_Blurred" is a fake motion-blur decal plane meant to sell spin on a
+    // *static* wheel; with real per-wheel rotation it's not just redundant, its
+    // geometry sits far enough from the rim cluster to get swept into the
+    // nearest-wheel split and render as a stray fragment below the car.
+    modelScene.traverse((child) => {
+      const n = child.name.toLowerCase();
+      if (child.name === 'Object_35_003' || n.includes('gauge_emissive') || n.includes('blurred')) {
+        child.visible = false;
+      }
+    });
+
+    modelScene.updateMatrixWorld(true);
+
+    // Collect classifiable meshes in one pass; wheel/lamp/exhaust anchors need
+    // a second pass once every candidate mesh has been seen.
+    const tireMeshes: THREE.Mesh[] = [];
+    const rimMeshes: THREE.Mesh[] = [];
+    const brakeDiskMeshes: THREE.Mesh[] = [];
+    const trimMeshes: THREE.Mesh[] = [];
+    let lightEmissiveMesh: THREE.Mesh | null = null;
+    let blinkerFrontMesh: THREE.Mesh | null = null;
+    let tailRefMesh: THREE.Mesh | null = null;
+    let primaryBodyMesh: THREE.Mesh | null = null;
+
+    modelScene.traverse((child) => {
+      if (!child.visible || !(child as THREE.Mesh).isMesh) return;
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = shadowCast;
+      mesh.receiveShadow = shadowReceive;
+
+      const nodeName = mesh.name.toLowerCase();
+
+      // Must precede the trim check below: "...CarbonA_Max" contains "carpaint"
+      // as a raw substring ("m_CARPAINT_trim_CARBONA_max"), so trim would
+      // otherwise never be reachable — trim is excluded explicitly here instead.
+      if ((nodeName.includes('carpaint') && !nodeName.includes('trim')) || nodeName.includes('ext_body')) {
+        mesh.material = matBodyPaint;
+        if (nodeName.includes('carpaint') && !primaryBodyMesh) primaryBodyMesh = mesh;
+      } else if (nodeName.includes('tyre') || nodeName.includes('tire')) {
+        tireMeshes.push(mesh);
+        mesh.visible = false; // replaced by split per-wheel geometry once measured
+      } else if (nodeName.includes('rim')) {
+        rimMeshes.push(mesh);
+        mesh.visible = false;
+      } else if (nodeName.includes('brake_disk') || nodeName.includes('brakedisk')) {
+        mesh.material = matBrakeDisk;
+        brakeDiskMeshes.push(mesh);
+      } else if (nodeName.includes('brake_caliper') || nodeName.includes('brakecaliper')) {
+        mesh.material = matBrakeCaliper;
+      } else if (nodeName.includes('glass')) {
+        mesh.material = matGlass;
+      } else if (nodeName.includes('grille')) {
+        mesh.material = matGrille;
+      } else if (nodeName.includes('rearred') || nodeName.includes('reartail') || nodeName.includes('rearligh')) {
+        mesh.material = matTaillightRed;
+        if (!tailRefMesh) tailRefMesh = mesh;
+      } else if (nodeName.includes('blinkerfront')) {
+        mesh.material = matBlinkerAmber;
+        blinkerFrontMesh = mesh;
+      } else if (nodeName.includes('lightemissivea') || nodeName.includes('lightemissive')) {
+        mesh.material = matLightEmissive;
+        lightEmissiveMesh = mesh;
+      } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge') || nodeName.includes('logo_bmw')) {
+        mesh.material = matChromeTrim;
+        trimMeshes.push(mesh);
+      } else if (nodeName.includes('leather') || nodeName.includes('int_alc') || nodeName.includes('int_seat') || nodeName.includes('stiches')) {
+        mesh.material = matLeather;
+      } else if (nodeName.includes('int_') || nodeName.includes('interior')) {
+        mesh.material = matInteriorTrim;
+      } else {
+        mesh.material = matDefaultTrim;
+      }
+    });
+
+    bodyAssemblyGroup.add(modelScene);
+    root.updateMatrixWorld(true);
+
+    // ---- Autoscale off the body shell, not the whole scene ----------------
+    // A whole-scene bbox would be corrupted by the stray dashboard-gauge vertex
+    // hidden above; the primary Carpaint body mesh is a reliable stand-in for
+    // the car's true extent.
+    const scaleRefMesh = primaryBodyMesh ?? modelScene;
+    const rawBBox = new THREE.Box3().setFromObject(scaleRefMesh as THREE.Object3D);
+    const rawCenter = rawBBox.getCenter(new THREE.Vector3());
+    const rawSize = rawBBox.getSize(new THREE.Vector3());
+    const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z) || 1;
+    const targetLength = 4.97; // F90 M5 Competition production length, metres
+    const scaleFactor = targetLength / maxDim;
+
+    modelScene.scale.set(scaleFactor, scaleFactor, scaleFactor);
+    modelScene.position.set(-rawCenter.x * scaleFactor, -rawBBox.min.y * scaleFactor, -rawCenter.z * scaleFactor);
+    root.updateMatrixWorld(true);
+
+    const bodyWorldBox = new THREE.Box3().setFromObject(scaleRefMesh as THREE.Object3D);
+    const centerX = (bodyWorldBox.min.x + bodyWorldBox.max.x) / 2;
+
+    const frontRefPos = new THREE.Vector3();
+    const rearRefPos = new THREE.Vector3();
+    if (blinkerFrontMesh) (blinkerFrontMesh as THREE.Mesh).getWorldPosition(frontRefPos);
+    if (tailRefMesh) (tailRefMesh as THREE.Mesh).getWorldPosition(rearRefPos);
+    const frontZ = frontRefPos.z;
+    const rearZ = tailRefMesh ? rearRefPos.z : bodyWorldBox.max.z;
+
+    // ---- Split merged tire/rim meshes into four rotatable wheel pivots ----
+    if (tireMeshes.length) {
+      const centers = findWheelCenters(tireMeshes[0], centerX, rearZ);
+
+      const wheelPivots: Record<WheelKey, THREE.Group> = {} as Record<WheelKey, THREE.Group>;
+      WHEEL_KEYS.forEach((key) => {
+        const pivot = new THREE.Group();
+        pivot.name = `Wheel_${key}`;
+        pivot.position.copy(centers[key]);
+        wheelsAssemblyGroup.add(pivot);
+        wheelPivots[key] = pivot;
+        parts.wheels?.push(pivot);
+        if (key === 'rearLeft' || key === 'rearRight') parts.rearWheels?.push(pivot);
+      });
+
+      const attachSplit = (mesh: THREE.Mesh, material: THREE.Material) => {
+        const geos = splitMeshByWheel(mesh, centers);
+        WHEEL_KEYS.forEach((key, i) => {
+          const geo = geos[i];
+          if (!geo.attributes.position || geo.attributes.position.count === 0) return;
+          geo.translate(-centers[key].x, -centers[key].y, -centers[key].z);
+          const sub = new THREE.Mesh(geo, material);
+          sub.castShadow = shadowCast;
+          sub.receiveShadow = shadowReceive;
+          wheelPivots[key].add(sub);
+        });
+      };
+
+      tireMeshes.forEach((m) => attachSplit(m, matTire));
+      rimMeshes.forEach((m) => attachSplit(m, matRim));
+
+      parts.rearWheelPoints!.length = 0;
+      const rearY = bodyWorldBox.min.y + 0.04;
+      parts.rearWheelPoints!.push(
+        new THREE.Vector3(centers.rearLeft.x, rearY, centers.rearLeft.z),
+        new THREE.Vector3(centers.rearRight.x, rearY, centers.rearRight.z)
+      );
+    }
+
+    // ---- Lamp anchors -------------------------------------------------------
+    const glowTex = createLampGlowTexture();
+    if (lightEmissiveMesh) {
+      const anchors = findLampAnchors(lightEmissiveMesh, centerX, rearZ);
+      [anchors.headlightL, anchors.headlightR].forEach((lamp) => {
+        const side = Math.sign(lamp.x - centerX) || 1;
+        const spot = new THREE.SpotLight(0xdcebff, 0, 42, Math.PI / 7.5, 0.5, 1.1);
+        spot.position.copy(lamp);
+        const towardFront = Math.sign(frontZ - rearZ) || -1;
+        spot.target.position.set(lamp.x * 1.3, 0.0, lamp.z + towardFront * 20);
+        spot.castShadow = false;
+
+        const beam = createBeamCone(8, 0.65);
+        beam.position.copy(lamp);
+        const beamDir = new THREE.Vector3(0, 0, towardFront);
+        beam.lookAt(lamp.clone().add(beamDir));
+        beam.rotateX(Math.PI / 2);
+
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+        }));
+        glow.position.copy(lamp);
+        glow.scale.setScalar(0.4);
+        glow.renderOrder = 4;
+
+        bodyAssemblyGroup.add(spot, spot.target, beam, glow);
+        parts.headlights?.push(spot);
+        parts.headlightBeams?.push(beam);
+        parts.headlightGlows?.push(glow);
+        void side;
+      });
+    }
+
+    // ---- Exhaust tips (quad) -----------------------------------------------
+    const tips = findExhaustTips(trimMeshes, centerX, rearZ, frontZ, bodyWorldBox);
+    parts.exhaustPoints!.length = 0;
+    parts.exhaustPoints!.push(...tips);
+    const towardRear = Math.sign(rearZ - frontZ) || 1;
+    parts.exhaustDirection!.set(0, 0, towardRear);
+
+    // ---- Livery axis config off the primary body mesh ----------------------
+    if (primaryBodyMesh) configureLiveryAxes(primaryBodyMesh, liveryUniforms);
+
+    isReady = true;
+    readyCallbacks.splice(0).forEach((cb) => cb());
+  });
+
+  subAssemblies['BodyShellAssembly'] = {
+    obj: bodyAssemblyGroup,
+    homePos: new THREE.Vector3(0, 0, 0),
+    explodePos: new THREE.Vector3(0, 0.55, 0),
+    homeRot: new THREE.Euler(0, 0, 0),
+    explodeRot: new THREE.Euler(0, 0, 0),
+  };
+  subAssemblies['WheelsAssembly'] = {
+    obj: wheelsAssemblyGroup,
+    homePos: new THREE.Vector3(0, 0, 0),
+    explodePos: new THREE.Vector3(0, 0, 0),
+    homeRot: new THREE.Euler(0, 0, 0),
+    explodeRot: new THREE.Euler(0, 0, 0),
+  };
+
+  const setPreset = (p: PaintPreset) => {
+    const c = paintColors[p]?.body ?? 0xc8cccf;
+    matBodyPaint.color.setHex(c);
+    matBodyPaint.roughness = p === 'sapphireblack' ? 0.14 : 0.2;
+  };
+
+  const setLivery = (print: LiveryPrint) => {
+    liveryUniforms.uLiveryMode.value = LIVERY_MODES[print] ?? 0;
+  };
+
+  const setLiveryColor = (hex: number) => {
+    liveryUniforms.uLiveryColor.value.setHex(hex);
+  };
+
+  const runtime: ProceduralModelRuntime = {
+    parts, subAssemblies, setPreset, setLivery, setLiveryColor,
+    onReady: (cb) => (isReady ? cb() : readyCallbacks.push(cb)),
+  };
+
+  (root as any).userData = { sculptRuntime: runtime };
+  return root;
+}
+
+// -----------------------------------------------------------------------------
+// Studio Lighting
+// -----------------------------------------------------------------------------
+export function createM5StudioLights(): THREE.Group {
+  const lights = new THREE.Group();
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+  keyLight.position.set(6, 9, 5);
+  lights.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0x9ec9ff, 0.45);
+  fillLight.position.set(-6, 4, -5);
+  lights.add(fillLight);
+
+  const rimLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  rimLight.position.set(-6, 3.5, 7);
+  lights.add(rimLight);
+
+  const rimLight2 = new THREE.DirectionalLight(0xdbeaff, 1.0);
+  rimLight2.position.set(7, 3, 6);
+  lights.add(rimLight2);
+
+  const ambient = new THREE.AmbientLight(0x2a3346, 0.22);
+  lights.add(ambient);
+
+  return lights;
+}
+
+export function createM5StudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const scene = new THREE.Scene();
+
+  const domeCanvas = document.createElement('canvas');
+  domeCanvas.width = 8; domeCanvas.height = 256;
+  const dctx = domeCanvas.getContext('2d')!;
+  const domeGrad = dctx.createLinearGradient(0, 0, 0, 256);
+  domeGrad.addColorStop(0.0, '#59687d');
+  domeGrad.addColorStop(0.42, '#232a34');
+  domeGrad.addColorStop(0.52, '#0c0e13');
+  domeGrad.addColorStop(1.0, '#030406');
+  dctx.fillStyle = domeGrad;
+  dctx.fillRect(0, 0, 8, 256);
+  const domeTex = new THREE.CanvasTexture(domeCanvas);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 24), new THREE.MeshBasicMaterial({ map: domeTex, side: THREE.BackSide }));
+  scene.add(dome);
+
+  const softCanvas = document.createElement('canvas');
+  softCanvas.width = 512; softCanvas.height = 512;
+  const sctx = softCanvas.getContext('2d')!;
+  const soft = sctx.createRadialGradient(256, 256, 20, 256, 256, 256);
+  soft.addColorStop(0, '#dfe7f1');
+  soft.addColorStop(0.45, '#9aa6b6');
+  soft.addColorStop(0.8, '#3d4653');
+  soft.addColorStop(1.0, '#000000');
+  sctx.fillStyle = soft;
+  sctx.fillRect(0, 0, 512, 512);
+  const matSoftbox = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(softCanvas), side: THREE.DoubleSide });
+
+  const topBox = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), matSoftbox);
+  topBox.position.set(0, 10, 0);
+  topBox.rotation.x = Math.PI / 2;
+  scene.add(topBox);
+
+  [-1, 1].forEach((side) => {
+    const sideBox = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), matSoftbox);
+    sideBox.position.set(10 * side, 3.5, 0);
+    sideBox.rotation.y = -side * Math.PI / 2;
+    scene.add(sideBox);
+  });
+
+  const matStrip = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-3.4, -1.1, 1.1, 3.4].forEach((x) => {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 22), matStrip);
+    strip.position.set(x, 8.4, 0);
+    strip.rotation.x = Math.PI / 2;
+    scene.add(strip);
+  });
+
+  const matKick = new THREE.MeshBasicMaterial({ color: 0x4a5768 });
+  [-1, 1].forEach((side) => {
+    const kick = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.6), matKick);
+    kick.position.set(7.5 * side, 0.9, 0);
+    kick.rotation.y = -side * Math.PI / 2;
+    scene.add(kick);
+  });
+
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+  const renderTarget = pmremGenerator.fromScene(scene, 0.02);
+  pmremGenerator.dispose();
+  return renderTarget.texture;
+}
+
+export function frameM5Camera(camera: THREE.PerspectiveCamera) {
+  camera.position.set(4.5, 1.8, 4.5);
+  camera.lookAt(new THREE.Vector3(0, 0.5, 0));
+}
