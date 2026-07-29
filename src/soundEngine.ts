@@ -6,6 +6,18 @@
 /** Length of the synthesised rev blip, in seconds. */
 const SYNTH_REV_DURATION = 1.6;
 
+/**
+ * How much of a supplied recording to use, from its start.
+ *
+ * Clips are often a whole engine-start sequence — crank, catch, then a long
+ * settle to idle — and the button is a rev, not a startup. Playing only the
+ * opening keeps the part that has the event in it.
+ */
+const REV_SAMPLE_SECONDS = 5;
+
+/** Fade at the cut, since ending a waveform mid-cycle clicks. */
+const REV_SAMPLE_FADE = 0.25;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isInitialized = false;
@@ -91,18 +103,29 @@ class SoundEngine {
     // stretches the clip, so the reported length accounts for it.
     const rate = 0.96 + Math.random() * 0.08;
     src.playbackRate.setValueAtTime(rate, now);
+    // Take the opening of the clip rather than all of it. The third argument
+    // is measured in buffer time, so the wall-clock length is that divided by
+    // the playback rate.
+    const bufferPortion = Math.min(REV_SAMPLE_SECONDS, this.revSample.duration);
+    const wallDuration = bufferPortion / rate;
+
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.9, now);
+    // Ramp down into the cut instead of stopping dead on it.
+    const fade = Math.min(REV_SAMPLE_FADE, wallDuration * 0.4);
+    g.gain.setValueAtTime(0.9, now + wallDuration - fade);
+    g.gain.linearRampToValueAtTime(0.0001, now + wallDuration);
+
     src.connect(g);
     g.connect(this.ctx.destination);
-    src.start(now);
+    src.start(now, 0, bufferPortion);
 
     const voice = { src, gain: g };
     this.revVoice = voice;
     // Clear the handle when it ends on its own, so a later press isn't trying
     // to fade out a node that has already stopped.
     src.onended = () => { if (this.revVoice === voice) this.revVoice = null; };
-    return this.revSample.duration / rate;
+    return wallDuration;
   }
 
   /**
