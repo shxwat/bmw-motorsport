@@ -829,18 +829,45 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     roughness: 0.22, metalness: 0.15, envMapIntensity: 1.3,
   });
 
+  // The lit LED signature strip. Emissive is a pure saturated red rather
+  // than the orange-leaning tone this had: at the intensities it now runs at
+  // an orange emissive tone-maps toward white and stops reading as a tail
+  // light at all.
   const matTaillightRed = new THREE.MeshPhysicalMaterial({
-    color: 0x8c0206, roughness: 0.2, metalness: 0.1,
+    color: 0x5c0104, roughness: 0.18, metalness: 0.0,
     clearcoat: 1.0, clearcoatRoughness: 0.05,
-    emissive: 0xd11419, emissiveIntensity: 0.45, envMapIntensity: 1.8,
+    emissive: 0xff0a16, emissiveIntensity: 1.5, envMapIntensity: 1.4,
   });
 
   // Tinted outer tail lens — the LED bars behind it supply the glow.
+  // Tail lamp is built in layers, and they must NOT all be lit the same way —
+  // giving every layer one bright red material is what rendered the whole
+  // lamp as a flat red blob with no signature. Measured off the geometry:
+  // "redg" and "rearligh3" have near-identical extents (a double-wall lens:
+  // outer cover + inner lens surface), "reartail" sits inset behind them,
+  // and "reargfs" is a thin 0.088-tall band across the full lamp width —
+  // that strip is the LED signature.
+  //
+  // Both lens layers stay translucent with depthWrite off, so the lit strip
+  // behind them isn't depth-culled — the same thing that was hiding the
+  // headlight corona.
   const matTailLensCover = new THREE.MeshPhysicalMaterial({
-    color: 0x4a0509, roughness: 0.12, metalness: 0.0,
-    clearcoat: 1.0, clearcoatRoughness: 0.06,
-    transparent: true, opacity: 0.62, depthWrite: false,
-    emissive: 0x5c0207, emissiveIntensity: 0.25, envMapIntensity: 1.6,
+    color: 0x3d0407, roughness: 0.1, metalness: 0.0,
+    clearcoat: 1.0, clearcoatRoughness: 0.05,
+    transparent: true, opacity: 0.5, depthWrite: false,
+    emissive: 0x2a0104, emissiveIntensity: 0.12, envMapIntensity: 1.8,
+  });
+
+  // Inner lens surface — darker still, so the strip reads against it.
+  const matTailInnerLens = new THREE.MeshPhysicalMaterial({
+    color: 0x2a0205, roughness: 0.14, metalness: 0.0,
+    transparent: true, opacity: 0.55, depthWrite: false,
+    emissive: 0x1e0103, emissiveIntensity: 0.1, envMapIntensity: 1.2,
+  });
+
+  // Housing behind the lens: near-black, purely a backdrop.
+  const matTailHousing = new THREE.MeshStandardMaterial({
+    color: 0x120206, roughness: 0.5, metalness: 0.2, envMapIntensity: 0.5,
   });
 
   const matBlinkerAmber = new THREE.MeshStandardMaterial({
@@ -978,24 +1005,17 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matBrakeCaliper;
         brakeCaliperMeshes.push(mesh);
         mesh.visible = false;
-      } else if (nodeName.includes('redg')) {
-        // Outer tail lens cover. Kept tinted and translucent rather than
-        // fully lit: giving the cover and the LED bars behind it the same
-        // bright material rendered the whole tail as one flat red blob,
-        // with no signature visible. The contrast is what reads as a BMW
-        // tail light.
-        mesh.material = matTailLensCover;
-        if (!tailRefMesh) tailRefMesh = mesh;
-      } else if (
-        nodeName.includes('rearred') ||
-        nodeName.includes('reartail') ||
-        nodeName.includes('rearligh') ||
-        nodeName.includes('redplas') ||
-        nodeName.includes('reargfs')
-      ) {
-        // The LED bars inside the housing — these carry the lit signature.
+      } else if (nodeName.includes('reargfs') || nodeName.includes('rearred') || nodeName.includes('redplas')) {
+        // The lit LED signature strip — the only tail layer that gets the
+        // bright, brake-ramped material.
         mesh.material = matTaillightRed;
         if (!tailRefMesh) tailRefMesh = mesh;
+      } else if (nodeName.includes('redg')) {
+        mesh.material = matTailLensCover;          // outer lens cover
+      } else if (nodeName.includes('rearligh')) {
+        mesh.material = matTailInnerLens;          // inner lens surface
+      } else if (nodeName.includes('reartail')) {
+        mesh.material = matTailHousing;            // housing behind the lens
       } else if (nodeName.includes('glass')) {
         mesh.material = matGlass;
       } else if (nodeName.includes('grille') || nodeName.includes('_gr2_')) {

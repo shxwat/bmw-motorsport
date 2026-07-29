@@ -689,11 +689,13 @@ function animate() {
   // by the paint finish (see setPreset), so only brightness is driven here.
   if (parts.headlightRim) parts.headlightRim.amount.value = headlightMix;
 
-  // Brake lights (Taillights glow intensely during Drift/Braking)
+  // Brake lights. This material is now only the thin LED signature strip
+  // (the lens layers around it are separate and stay dark), so it can sit
+  // brighter at rest without washing the whole lamp out — that's what keeps
+  // the signature shape readable rather than a flat red panel.
   brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
-  if (parts.taillightMaterial && (headlightMix > 0.001 || brakeMix > 0.001 || isHeadlightsOn || isDrift)) {
-    // Base taillight emissive (0.45) + Headlights ON (+1.1) + Braking/Drifting (+3.5)
-    parts.taillightMaterial.emissiveIntensity = 0.45 + (1.1 * headlightMix) + (3.5 * brakeMix);
+  if (parts.taillightMaterial) {
+    parts.taillightMaterial.emissiveIntensity = 1.5 + (1.6 * headlightMix) + (4.0 * brakeMix);
   }
   // Taillight housings keep a faint outline always, brightening with the
   // lights and again under braking, like a real LED signature.
