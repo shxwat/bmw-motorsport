@@ -685,8 +685,9 @@ function animate() {
       (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.05 + 0.45 * headlightMix;
     });
   }
-  // Neon outline around the headlight housings themselves.
-  if (parts.headlightRim) parts.headlightRim.value = headlightMix;
+  // Neon outline around the headlight housings themselves. Its tint is set
+  // by the paint finish (see setPreset), so only brightness is driven here.
+  if (parts.headlightRim) parts.headlightRim.amount.value = headlightMix;
 
   // Brake lights (Taillights glow intensely during Drift/Braking)
   brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
@@ -697,7 +698,7 @@ function animate() {
   // Taillight housings keep a faint outline always, brightening with the
   // lights and again under braking, like a real LED signature.
   if (parts.taillightRim) {
-    parts.taillightRim.value = 0.25 + 0.45 * headlightMix + 0.6 * brakeMix;
+    parts.taillightRim.amount.value = 0.25 + 0.45 * headlightMix + 0.6 * brakeMix;
   }
 
   updateParticles(delta);

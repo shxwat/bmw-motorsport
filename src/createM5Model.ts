@@ -48,9 +48,13 @@ export type ProceduralModelRuntime = {
     headlightMeshes?: THREE.Mesh[];
     headlightBeams?: THREE.Mesh[];
     headlightGlows?: THREE.Sprite[];
-    /** Drives the neon outline glow on the head/tail lamp silhouettes. */
-    headlightRim?: { value: number };
-    taillightRim?: { value: number };
+    /**
+     * Drives the neon outline glow on the head/tail lamp silhouettes —
+     * `amount` is the brightness ramp, `color` the tint (headlight tint
+     * follows the selected paint finish).
+     */
+    headlightRim?: { amount: { value: number }; color: { value: THREE.Color } };
+    taillightRim?: { amount: { value: number }; color: { value: THREE.Color } };
     taillightMaterial?: THREE.MeshStandardMaterial;
     exhaustPoints?: THREE.Vector3[];
     exhaustDirection?: THREE.Vector3;
@@ -167,12 +171,16 @@ function createLampGlowTexture(): THREE.CanvasTexture {
  * lamp's own material, so the glow traces the real geometry's edges exactly
  * and can't drift out of the housing.
  *
- * Returns the uniform driving it, so brightness can be ramped at runtime.
+ * Returns the uniforms driving it, so both brightness and colour can change
+ * at runtime — the colour is a uniform rather than a baked-in constant so the
+ * outline can be re-tinted per paint finish without recompiling the shader.
  */
-function installRimGlow(material: THREE.Material, rgb: [number, number, number], strength = 3.0) {
-  const uniform = { value: 0 };
+function installRimGlow(material: THREE.Material, color: THREE.Color, strength = 3.0) {
+  const amount = { value: 0 };
+  const rimColor = { value: color };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimAmount = uniform;
+    shader.uniforms.uRimAmount = amount;
+    shader.uniforms.uRimColor = rimColor;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRimN;\nvarying vec3 vRimV;')
       .replace(
@@ -187,6 +195,7 @@ function installRimGlow(material: THREE.Material, rgb: [number, number, number],
         '#include <common>',
         `#include <common>
         uniform float uRimAmount;
+        uniform vec3 uRimColor;
         varying vec3 vRimN;
         varying vec3 vRimV;`
       )
@@ -195,12 +204,11 @@ function installRimGlow(material: THREE.Material, rgb: [number, number, number],
         `#include <dithering_fragment>
         float rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));
         rim = pow(clamp(rim, 0.0, 1.0), 2.6);
-        gl_FragColor.rgb += vec3(${rgb[0].toFixed(3)}, ${rgb[1].toFixed(3)}, ${rgb[2].toFixed(3)})
-          * rim * uRimAmount * ${strength.toFixed(2)};`
+        gl_FragColor.rgb += uRimColor * rim * uRimAmount * ${strength.toFixed(2)};`
       );
   };
   material.needsUpdate = true;
-  return uniform;
+  return { amount, color: rimColor };
 }
 
 /**
@@ -635,17 +643,21 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   const tireBumpMap = createTireTreadBumpMap();
 
   const preset = options.preset ?? 'alpinewhite';
-  const paintColors: Record<PaintPreset, { body: number; name: string }> = {
-    alpinewhite: { body: 0xf1f3ef, name: 'Alpine White' },
-    sapphireblack: { body: 0x0c0f14, name: 'Sapphire Black Metallic' },
-    brooklyngrey: { body: 0x6d6f6c, name: 'Brooklyn Grey Metallic' },
-    isleofman: { body: 0x0b3d2e, name: 'Isle of Man Green Metallic' },
-    marinabayblue: { body: 0x001d4a, name: 'Marina Bay Blue Metallic' },
-    tanzaniteblue: { body: 0x0a1128, name: 'Tanzanite Blue II Metallic' },
-    torontored: { body: 0x7a0914, name: 'Toronto Red Metallic' },
-    doningtongrey: { body: 0x4a4d4f, name: 'Donington Grey Metallic' },
-    motegired: { body: 0x6a1215, name: 'Motegi Red Metallic' },
-    snapperrocks: { body: 0x004c5e, name: 'Snapper Rocks Blue Metallic' },
+  // `accent` tints the headlight outline. Each is picked to contrast with its
+  // own paint rather than blend into it — a blue outline vanishes on a blue
+  // car, so blues get warm/magenta accents, reds get cool ones, and the
+  // neutrals get the most saturated colours since anything reads on them.
+  const paintColors: Record<PaintPreset, { body: number; name: string; accent: number }> = {
+    alpinewhite: { body: 0xf1f3ef, name: 'Alpine White', accent: 0x8b3dff },
+    sapphireblack: { body: 0x0c0f14, name: 'Sapphire Black Metallic', accent: 0xff1f2e },
+    brooklyngrey: { body: 0x6d6f6c, name: 'Brooklyn Grey Metallic', accent: 0x35d6ff },
+    isleofman: { body: 0x0b3d2e, name: 'Isle of Man Green Metallic', accent: 0xffb01f },
+    marinabayblue: { body: 0x001d4a, name: 'Marina Bay Blue Metallic', accent: 0xff2fa8 },
+    tanzaniteblue: { body: 0x0a1128, name: 'Tanzanite Blue II Metallic', accent: 0xffc23d },
+    torontored: { body: 0x7a0914, name: 'Toronto Red Metallic', accent: 0x25e0ff },
+    doningtongrey: { body: 0x4a4d4f, name: 'Donington Grey Metallic', accent: 0xff7a1f },
+    motegired: { body: 0x6a1215, name: 'Motegi Red Metallic', accent: 0xbfe6ff },
+    snapperrocks: { body: 0x004c5e, name: 'Snapper Rocks Blue Metallic', accent: 0xff3d7a },
   };
   const currentPaint = paintColors[preset].body;
 
@@ -743,8 +755,12 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   // red at the rear — ramped at runtime with the light state. Being a
   // Fresnel term it only brightens edges, so it reads as an outline rather
   // than flooding the housing.
-  const headlightRim = installRimGlow(matLightEmissive, [0.20, 0.58, 1.0], 5.0);
-  const taillightRim = installRimGlow(matTaillightRed, [1.0, 0.13, 0.16], 2.6);
+  // Headlight outline is tinted per paint finish (see paintColors.accent);
+  // the tail outline stays red, as it would be on any real car.
+  const headlightRim = installRimGlow(
+    matLightEmissive, new THREE.Color(paintColors[preset].accent), 5.0
+  );
+  const taillightRim = installRimGlow(matTaillightRed, new THREE.Color(0xff2128), 2.6);
 
   const matLeather = new THREE.MeshStandardMaterial({
     color: 0x17181c, roughness: 0.72, metalness: 0.05, envMapIntensity: 0.6,
@@ -1038,9 +1054,11 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   };
 
   const setPreset = (p: PaintPreset) => {
-    const c = paintColors[p]?.body ?? 0xc8cccf;
-    matBodyPaint.color.setHex(c);
+    const entry = paintColors[p];
+    matBodyPaint.color.setHex(entry?.body ?? 0xc8cccf);
     matBodyPaint.roughness = p === 'sapphireblack' ? 0.14 : 0.2;
+    // Re-tint the headlight outline to this finish's accent.
+    if (entry) headlightRim.color.value.setHex(entry.accent);
   };
 
   const setLivery = (print: LiveryPrint) => {
