@@ -23,65 +23,209 @@ class SoundEngine {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Optional recorded engine sample.
+  //
+  // If a real engine recording is present it's used for the rev instead of the
+  // synth. Nothing is bundled: recordings of a specific car are somebody's
+  // copyrighted work, so this only picks up a file that has been deliberately
+  // added, and the project's own asset licensing note in the README applies to
+  // it the same way it does to the car model.
+  //
+  // Drop a permissively-licensed clip (CC0 or similar — Freesound has them) at
+  // public/audio/engine-rev.mp3 and it will be preferred automatically. If the
+  // file isn't there, the fetch fails quietly and the synth is used.
+  // ---------------------------------------------------------------------------
+  private revSample: AudioBuffer | null = null;
+  private revSampleTried = false;
+
+  public async loadEngineSample(url = '/audio/engine-rev.mp3'): Promise<boolean> {
+    if (this.revSampleTried) return this.revSample !== null;
+    this.revSampleTried = true;
+    this.init();
+    if (!this.ctx) return false;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return false;
+      this.revSample = await this.ctx.decodeAudioData(await res.arrayBuffer());
+      return true;
+    } catch {
+      // Absent or undecodable file is the normal case, not an error.
+      return false;
+    }
+  }
+
+  private playRevSample(): boolean {
+    if (!this.ctx || !this.revSample) return false;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.revSample;
+    // Slight random pitch so repeat presses don't sound identical.
+    src.playbackRate.setValueAtTime(0.96 + Math.random() * 0.08, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.9, now);
+    src.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now);
+    return true;
+  }
+
   /**
-   * Synthesizes a deep S63 4.4L Twin-Turbo V8 engine rev with turbo spool.
+   * S63 rev blip.
+   *
+   * The earlier version summed a few plain oscillators, which gives a smooth
+   * tone — but a V8's character isn't a tone, it's a train of discrete
+   * exhaust pulses. Three things here produce that instead:
+   *
+   * - A custom PeriodicWave with a full harmonic series, rather than a
+   *   sawtooth. The relative harmonic weights are what make it read as an
+   *   exhaust rather than a synth lead.
+   * - Amplitude modulation at the firing frequency (4 pulses per revolution
+   *   on a V8), which is the actual source of the "burble".
+   * - Slight detune between two banks. The S63 is a cross-plane V8, so the
+   *   banks don't fire evenly — that unevenness is exactly what separates a
+   *   BMW/Mercedes burble from a flat-plane Ferrari scream.
+   *
+   * Then an overrun crackle on the way down, because a hot-vee turbo motor
+   * pops on a closed throttle and that's half of what the car sounds like.
    */
   public playV8Rev() {
     this.ensureAudio();
     if (!this.ctx) return;
+    // A real recording wins over the synth when one has been supplied.
+    if (this.playRevSample()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const duration = 1.6;
 
-    const now = this.ctx.currentTime;
-    const duration = 1.4;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.5, now + 0.16);
+    master.gain.setValueAtTime(0.5, now + 0.62);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-    // Sub rumble + fundamental V8 order harmonics
-    const masterGain = this.ctx.createGain();
-    masterGain.gain.setValueAtTime(0.01, now);
-    masterGain.gain.linearRampToValueAtTime(0.45, now + 0.4);
-    masterGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    // Exhaust body resonance, plus a lowpass that opens as it revs — a real
+    // engine gets brighter under load, not just louder.
+    const bodyRes = ctx.createBiquadFilter();
+    bodyRes.type = 'peaking';
+    bodyRes.frequency.setValueAtTime(230, now);
+    bodyRes.Q.setValueAtTime(1.6, now);
+    bodyRes.gain.setValueAtTime(9, now);
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(180, now);
-    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.45);
-    filter.frequency.exponentialRampToValueAtTime(140, now + duration);
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.setValueAtTime(340, now);
+    tone.frequency.exponentialRampToValueAtTime(4200, now + 0.5);
+    tone.frequency.exponentialRampToValueAtTime(500, now + duration);
+    tone.Q.setValueAtTime(0.8, now);
 
-    masterGain.connect(filter);
-    filter.connect(this.ctx.destination);
+    master.connect(bodyRes);
+    bodyRes.connect(tone);
+    tone.connect(ctx.destination);
 
-    // V8 firing order frequencies (4 pulses per revolution)
-    const baseFreqs = [52, 104, 156, 208, 312];
-    baseFreqs.forEach((freq, idx) => {
-      const osc = this.ctx!.createOscillator();
-      osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 3.2, now + 0.42);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.85, now + duration);
+    // Harmonic weights for the exhaust note. Strong low orders with a long
+    // tail of upper harmonics is what gives it grain instead of purity.
+    const real = new Float32Array(17);
+    const imag = new Float32Array(17);
+    const weights = [0, 1.0, 0.82, 0.66, 0.72, 0.44, 0.5, 0.3, 0.34,
+                     0.22, 0.24, 0.16, 0.17, 0.11, 0.12, 0.08, 0.09];
+    for (let i = 0; i < weights.length; i++) imag[i] = weights[i];
+    const wave = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
 
-      const oscGain = this.ctx!.createGain();
-      oscGain.gain.value = 1 / (idx + 1);
-      osc.connect(oscGain);
-      oscGain.connect(masterGain);
+    // Rev sweep: idle, hard pull to the limiter, then fall back.
+    const idleHz = 58;
+    const peakHz = 232;
+    ([0, 1] as const).forEach((bank) => {
+      const osc = ctx.createOscillator();
+      osc.setPeriodicWave(wave);
+      // The two banks sit a few cents apart. Identical banks phase-lock and
+      // the burble disappears.
+      const detune = bank === 0 ? -7 : 9;
+      osc.detune.setValueAtTime(detune, now);
+      osc.frequency.setValueAtTime(idleHz, now);
+      osc.frequency.exponentialRampToValueAtTime(peakHz, now + 0.46);
+      osc.frequency.setValueAtTime(peakHz, now + 0.62);
+      osc.frequency.exponentialRampToValueAtTime(idleHz * 1.15, now + duration);
 
+      const bankGain = ctx.createGain();
+      bankGain.gain.setValueAtTime(0.5, now);
+      osc.connect(bankGain);
+      bankGain.connect(master);
       osc.start(now);
       osc.stop(now + duration);
     });
 
-    // Twin-Turbo spool whistle
-    const turboOsc = this.ctx.createOscillator();
-    turboOsc.type = 'sine';
-    turboOsc.frequency.setValueAtTime(1200, now);
-    turboOsc.frequency.exponentialRampToValueAtTime(5400, now + 0.5);
-    turboOsc.frequency.exponentialRampToValueAtTime(800, now + duration);
+    // Sub-octave rumble, felt more than heard.
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(idleHz / 2, now);
+    sub.frequency.exponentialRampToValueAtTime(peakHz / 2, now + 0.46);
+    sub.frequency.exponentialRampToValueAtTime(idleHz / 2, now + duration);
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.34, now);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + duration);
 
-    const turboGain = this.ctx.createGain();
-    turboGain.gain.setValueAtTime(0.001, now);
-    turboGain.gain.linearRampToValueAtTime(0.06, now + 0.45);
-    turboGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    // Firing-pulse modulation — the burble itself. A V8 fires four times per
+    // revolution, so this tracks the rev sweep at 4x.
+    const pulse = ctx.createOscillator();
+    pulse.type = 'sawtooth';
+    pulse.frequency.setValueAtTime(idleHz * 4, now);
+    pulse.frequency.exponentialRampToValueAtTime(peakHz * 4, now + 0.46);
+    pulse.frequency.exponentialRampToValueAtTime(idleHz * 4, now + duration);
+    const pulseDepth = ctx.createGain();
+    // Deep at idle, shallower at high rpm as the pulses blur together.
+    pulseDepth.gain.setValueAtTime(0.5, now);
+    pulseDepth.gain.linearRampToValueAtTime(0.22, now + 0.46);
+    pulse.connect(pulseDepth);
+    pulseDepth.connect(master.gain);
+    pulse.start(now);
+    pulse.stop(now + duration);
 
-    turboOsc.connect(turboGain);
-    turboGain.connect(this.ctx.destination);
-    turboOsc.start(now);
-    turboOsc.stop(now + duration);
+    // Induction/turbo spool.
+    const turbo = ctx.createOscillator();
+    turbo.type = 'sine';
+    turbo.frequency.setValueAtTime(1300, now);
+    turbo.frequency.exponentialRampToValueAtTime(6200, now + 0.55);
+    turbo.frequency.exponentialRampToValueAtTime(900, now + duration);
+    const turboGain = ctx.createGain();
+    turboGain.gain.setValueAtTime(0.0001, now);
+    turboGain.gain.linearRampToValueAtTime(0.05, now + 0.5);
+    turboGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    turbo.connect(turboGain);
+    turboGain.connect(ctx.destination);
+    turbo.start(now);
+    turbo.stop(now + duration);
+
+    // Overrun crackle as the revs drop.
+    const crackleStart = now + 0.72;
+    for (let i = 0; i < 9; i++) {
+      const t = crackleStart + i * 0.055 + Math.random() * 0.035;
+      if (t > now + duration) break;
+      const len = 0.05;
+      const frames = Math.floor(ctx.sampleRate * len);
+      const buf = ctx.createBuffer(1, frames, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let j = 0; j < frames; j++) {
+        d[j] = (Math.random() * 2 - 1) * Math.exp(-j / (frames * 0.16));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900 + Math.random() * 1500, t);
+      bp.Q.setValueAtTime(2.2, t);
+      const g = ctx.createGain();
+      // Crackles thin out as the revs fall away.
+      g.gain.setValueAtTime(0.34 * (1 - i / 10), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + len);
+    }
   }
 
   /**

@@ -484,7 +484,10 @@ runtime.onReady(() => {
 function triggerRevEngine() {
   if (isRevving) return;
   isRevving = true; revTimer = 0;
-  soundEngine.playV8Rev();
+  // Picks up public/audio/engine-rev.mp3 if it exists, otherwise synthesises.
+  // Kicked off here rather than at load because decoding needs an AudioContext,
+  // and browsers won't give one until a user gesture.
+  soundEngine.loadEngineSample().then(() => soundEngine.playV8Rev());
   if (statusVal) statusVal.innerText = 'Revving S63 Twin-Turbo V8';
 }
 
