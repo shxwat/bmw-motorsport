@@ -836,7 +836,9 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   const matTaillightRed = new THREE.MeshPhysicalMaterial({
     color: 0x5c0104, roughness: 0.18, metalness: 0.0,
     clearcoat: 1.0, clearcoatRoughness: 0.05,
-    emissive: 0xff0a16, emissiveIntensity: 1.5, envMapIntensity: 1.4,
+    // Matches the resting level the render loop drives it to, so the first
+    // frame doesn't flash at a different brightness.
+    emissive: 0xff0a16, emissiveIntensity: 5.5, envMapIntensity: 1.4,
   });
 
   // Tinted outer tail lens — the LED bars behind it supply the glow.

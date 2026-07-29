@@ -694,13 +694,14 @@ function animate() {
   // brighter at rest without washing the whole lamp out — that's what keeps
   // the signature shape readable rather than a flat red panel.
   brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
+  // The signature now sits at the brightness it used to only reach mid-drift
+  // (that lit look is the one worth having by default), and braking pushes a
+  // little beyond it so it still reads as a distinct brake flare.
   if (parts.taillightMaterial) {
-    parts.taillightMaterial.emissiveIntensity = 1.5 + (1.6 * headlightMix) + (4.0 * brakeMix);
+    parts.taillightMaterial.emissiveIntensity = 5.5 + (1.6 * headlightMix) + (1.8 * brakeMix);
   }
-  // Taillight housings keep a faint outline always, brightening with the
-  // lights and again under braking, like a real LED signature.
   if (parts.taillightRim) {
-    parts.taillightRim.amount.value = 0.25 + 0.45 * headlightMix + 0.6 * brakeMix;
+    parts.taillightRim.amount.value = 0.85 + 0.3 * headlightMix + 0.35 * brakeMix;
   }
 
   updateParticles(delta);
