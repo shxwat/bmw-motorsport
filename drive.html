@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>BMW F90 M5 Competition — Drive</title>
+    <style>
+      :root {
+        --bg: #06070a;
+        --panel: rgba(13, 16, 22, 0.94);
+        --border: rgba(255, 255, 255, 0.12);
+        --text: #f6f8fb;
+        --muted: #94a3b8;
+        --m-blue: #0653d9;
+        --m-violet: #6a1f7a;
+        --m-red: #d6001c;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; width: 100vw; height: 100vh;
+        background: var(--bg); color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        overflow: hidden; user-select: none;
+      }
+      #stage { width: 100vw; height: 100vh; }
+      canvas { display: block; width: 100%; height: 100%; }
+
+      /* ---------- Colour select ---------- */
+      #setup {
+        position: fixed; inset: 0; z-index: 50;
+        background: radial-gradient(circle at 50% 40%, #131822 0%, #06070a 70%);
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 26px; transition: opacity 0.5s ease;
+      }
+      #setup.hidden { opacity: 0; pointer-events: none; }
+      .m-stripe {
+        width: 190px; height: 5px; border-radius: 3px;
+        background: linear-gradient(90deg, var(--m-blue) 0 33%, var(--m-violet) 33% 66%, var(--m-red) 66% 100%);
+      }
+      .setup-title { font-size: 30px; font-weight: 800; letter-spacing: 1.4px; }
+      .setup-sub { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 2px; margin-top: -14px; }
+      .swatches {
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+        max-width: 640px; padding: 0 20px;
+      }
+      .paint {
+        width: 108px; padding: 10px 8px 12px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid var(--border); border-radius: 10px;
+        cursor: pointer; transition: all 0.16s ease;
+        display: flex; flex-direction: column; align-items: center; gap: 8px;
+      }
+      .paint:hover { background: rgba(255,255,255,0.1); transform: translateY(-2px); }
+      .paint.active { border-color: #7ea6ff; background: rgba(28,63,148,0.3); }
+      .chip {
+        width: 44px; height: 44px; border-radius: 50%;
+        border: 1px solid rgba(255,255,255,0.25);
+        box-shadow: inset -3px -4px 8px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.5);
+      }
+      .paint span { font-size: 9.5px; line-height: 1.25; text-align: center; color: var(--muted); }
+      .paint.active span { color: var(--text); }
+
+      #start-btn {
+        margin-top: 6px; padding: 13px 46px;
+        background: linear-gradient(90deg, var(--m-blue), var(--m-violet), var(--m-red));
+        border: none; border-radius: 8px; color: #fff;
+        font-size: 14px; font-weight: 800; letter-spacing: 1.2px;
+        cursor: pointer; transition: transform 0.15s ease, filter 0.15s ease;
+      }
+      #start-btn:hover { transform: translateY(-2px); filter: brightness(1.14); }
+      .controls-hint { font-size: 11px; color: var(--muted); line-height: 1.7; text-align: center; }
+      .key { background: rgba(255,255,255,0.13); padding: 1px 6px; border-radius: 3px; font-family: monospace; color: var(--text); }
+
+      /* ---------- Driving HUD ---------- */
+      #hud {
+        position: fixed; left: 50%; transform: translateX(-50%); bottom: 26px;
+        z-index: 20; display: none; align-items: flex-end; gap: 26px;
+        background: var(--panel); border: 1px solid var(--border);
+        border-radius: 14px; padding: 14px 26px;
+        backdrop-filter: blur(14px);
+        box-shadow: 0 14px 40px rgba(0,0,0,0.75);
+      }
+      #hud.on { display: flex; }
+      .speed-block { display: flex; align-items: baseline; gap: 7px; }
+      #speed { font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+      .unit { font-size: 12px; color: var(--muted); letter-spacing: 1px; }
+      .divider { width: 1px; align-self: stretch; background: var(--border); }
+      .stat { display: flex; flex-direction: column; gap: 3px; }
+      .stat-label { font-size: 8.5px; text-transform: uppercase; letter-spacing: 1.3px; color: var(--muted); }
+      .stat-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      #gear { font-size: 26px; font-weight: 800; min-width: 30px; text-align: center; }
+      #drift-flag {
+        position: fixed; left: 50%; transform: translateX(-50%); bottom: 120px;
+        z-index: 20; font-size: 13px; font-weight: 800; letter-spacing: 3px;
+        color: #ffb01f; opacity: 0; transition: opacity 0.15s ease;
+        text-shadow: 0 0 18px rgba(255,176,31,0.65);
+      }
+      #drift-flag.on { opacity: 1; }
+      #offtrack {
+        position: fixed; left: 50%; transform: translateX(-50%); top: 24px;
+        z-index: 20; font-size: 11px; font-weight: 700; letter-spacing: 2px;
+        color: #ff6b6b; opacity: 0; transition: opacity 0.2s ease;
+      }
+      #offtrack.on { opacity: 1; }
+      #back-link {
+        position: fixed; left: 18px; top: 16px; z-index: 20;
+        font-size: 11px; color: var(--muted); text-decoration: none;
+        border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px;
+        background: rgba(10,12,16,0.7); display: none;
+      }
+      #back-link.on { display: block; }
+      #back-link:hover { color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <a id="back-link" href="/index.html">← Studio</a>
+
+    <div id="offtrack">OFF TRACK</div>
+    <div id="drift-flag">DRIFT</div>
+
+    <div id="hud">
+      <div class="speed-block">
+        <div id="speed">0</div>
+        <div class="unit">KM/H</div>
+      </div>
+      <div class="divider"></div>
+      <div class="stat">
+        <div class="stat-label">Gear</div>
+        <div id="gear">N</div>
+      </div>
+      <div class="divider"></div>
+      <div class="stat">
+        <div class="stat-label">Lap</div>
+        <div class="stat-value" id="lap-time">--:--.-</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Best</div>
+        <div class="stat-value" id="best-time">--:--.-</div>
+      </div>
+      <div class="divider"></div>
+      <div class="stat">
+        <div class="stat-label">Laps</div>
+        <div class="stat-value" id="lap-count">0</div>
+      </div>
+    </div>
+
+    <div id="setup">
+      <div class="m-stripe"></div>
+      <div class="setup-title">BMW F90 M5 COMPETITION</div>
+      <div class="setup-sub">Choose your finish</div>
+
+      <div class="swatches" id="swatches"></div>
+
+      <button id="start-btn">START DRIVING</button>
+
+      <div class="controls-hint">
+        <span class="key">W</span> / <span class="key">↑</span> throttle &nbsp;
+        <span class="key">S</span> / <span class="key">↓</span> brake &amp; reverse &nbsp;
+        <span class="key">A</span> <span class="key">D</span> steer<br />
+        <span class="key">Space</span> handbrake — flick it into a drift &nbsp;
+        <span class="key">R</span> reset to track
+      </div>
+    </div>
+
+    <script type="module" src="/viewer/drive.ts"></script>
+  </body>
+</html>
