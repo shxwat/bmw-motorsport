@@ -1089,6 +1089,12 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       WHEEL_KEYS.forEach((key) => {
         const pivot = new THREE.Group();
         pivot.name = `Wheel_${key}`;
+        // YXZ so steering (Y) is applied before roll (X), which means roll
+        // happens about the *steered* axle. With the default XYZ order a
+        // steered front wheel rolls about the unsteered axis and visibly
+        // skews. It also lets callers drive both from Euler angles instead of
+        // mixing rotation.y assignment with rotateX(), which fight each other.
+        pivot.rotation.order = 'YXZ';
         pivot.position.copy(centers[key]);
         wheelsAssemblyGroup.add(pivot);
         wheelPivots[key] = pivot;
@@ -1233,19 +1239,29 @@ export function createM5StudioLights(): THREE.Group {
   keyLight.position.set(6, 9, 5);
   lights.add(keyLight);
 
-  // The rim lights carry the M tri-colour instead of being plain white —
-  // M blue raking one flank, M red the other, violet lifting the roofline.
-  // Coloured rims (rather than a coloured key) tint the highlights along the
-  // car's edges while leaving the paint colour itself honest.
-  const rimBlue = new THREE.DirectionalLight(M_BLUE, 2.6);
-  rimBlue.position.set(-7, 3.2, 6);
+  // White rim light does the actual silhouette separation.
+  const rimWhite = new THREE.DirectionalLight(0xffffff, 1.5);
+  rimWhite.position.set(-6, 3.5, 7);
+  lights.add(rimWhite);
+
+  const rimWhite2 = new THREE.DirectionalLight(0xdbeaff, 1.0);
+  rimWhite2.position.set(7, 3, 6);
+  lights.add(rimWhite2);
+
+  // The M tri-colour is deliberately kept very low here and carried mainly by
+  // the environment strips instead. Coloured *direct* light at any real
+  // strength tints the diffuse paint itself — driven hard it turned Alpine
+  // White pink. Reflections tint the highlights without lying about the
+  // body colour, so these are only a faint wash on the extreme edges.
+  const rimBlue = new THREE.DirectionalLight(M_BLUE, 0.5);
+  rimBlue.position.set(-7.5, 2.4, 6);
   lights.add(rimBlue);
 
-  const rimRed = new THREE.DirectionalLight(M_RED, 2.2);
-  rimRed.position.set(7, 3.0, 6.5);
+  const rimRed = new THREE.DirectionalLight(M_RED, 0.4);
+  rimRed.position.set(7.5, 2.2, 6.5);
   lights.add(rimRed);
 
-  const rimViolet = new THREE.DirectionalLight(M_VIOLET, 1.6);
+  const rimViolet = new THREE.DirectionalLight(M_VIOLET, 0.3);
   rimViolet.position.set(0, 6.5, -7);
   lights.add(rimViolet);
 
@@ -1305,11 +1321,14 @@ export function createM5StudioEnvironment(renderer: THREE.WebGLRenderer): THREE.
   // whole "shot in a studio" cue and a coloured strip muddies it. The outer
   // pair carry M blue and M red, so the reflections pick up the tri-colour
   // toward the shoulders without lying about the paint.
+  // Colours are mid-tone, not full saturation: these feed the reflection
+  // probe, and at full strength the tint bleeds into the paint's diffuse
+  // response instead of just its highlights.
   ([
-    [-4.6, M_BLUE, 0.7],
+    [-4.6, 0x0a2f6b, 0.7],
     [-1.5, 0xffffff, 0.55],
     [1.5, 0xffffff, 0.55],
-    [4.6, M_RED, 0.7],
+    [4.6, 0x6b0a14, 0.7],
   ] as const).forEach(([x, color, width]) => {
     const strip = new THREE.Mesh(
       new THREE.PlaneGeometry(width, 22),
@@ -1324,13 +1343,14 @@ export function createM5StudioEnvironment(renderer: THREE.WebGLRenderer): THREE.
   // glass catch the third M colour.
   const violetStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 0.8),
-    new THREE.MeshBasicMaterial({ color: M_VIOLET })
+    new THREE.MeshBasicMaterial({ color: 0x381040 })
   );
   violetStrip.position.set(0, 7.6, -9);
   scene.add(violetStrip);
 
-  // Low kickers pick out the sills — M blue down one side, M red the other.
-  ([[-1, M_BLUE], [1, M_RED]] as const).forEach(([side, color]) => {
+  // Low kickers pick out the sills — muted M blue one side, muted red the
+  // other, for the same reason the overhead strips are mid-tone.
+  ([[-1, 0x0a2450], [1, 0x50070f]] as const).forEach(([side, color]) => {
     const kick = new THREE.Mesh(
       new THREE.PlaneGeometry(18, 1.4),
       new THREE.MeshBasicMaterial({ color })

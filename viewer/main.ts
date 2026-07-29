@@ -680,12 +680,16 @@ function animate() {
 
     // Rears spinning hard; fronts on opposite lock and rolling as they're
     // dragged around the circle.
-    parts.rearWheels?.forEach((w) => { w.rotateX(delta * 60.0 * intensity); });
+    parts.rearWheels?.forEach((w) => { w.rotation.x += delta * 60.0 * intensity; });
+    // Steer and roll both go through Euler angles on a YXZ pivot. Setting
+    // rotation.y while also calling rotateX() mixes Euler assignment with
+    // quaternion composition, and the two overwrite each other's work every
+    // frame — which skewed the front wheels out of the arch.
     const steerAngle = THREE.MathUtils.degToRad(-32) * intensity;
     parts.wheels?.forEach((w) => {
       if (!w.name.includes('front')) return;
       w.rotation.y = steerAngle;
-      w.rotateX(delta * 9.0 * intensity);
+      w.rotation.x += delta * 9.0 * intensity;
     });
 
     // Body leans out of the turn and squats on the rear axle.
