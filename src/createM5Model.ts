@@ -339,6 +339,25 @@ function configureLiveryAxes(bodyMesh: THREE.Mesh, uniforms: LiveryUniforms) {
 // merely located.
 // -----------------------------------------------------------------------------
 
+/**
+ * True world-space vertex centroid of a mesh — not `Object3D.getWorldPosition()`,
+ * which only reads a node's own translation. This asset bakes all geometry
+ * directly into vertex data with every node's local transform left at
+ * identity, so every mesh's `getWorldPosition()` returns the same coordinate
+ * (its shared parent's origin) regardless of where its geometry actually sits.
+ */
+function meshCentroidWorld(mesh: THREE.Mesh): THREE.Vector3 {
+  const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+  const world = mesh.matrixWorld;
+  const centroid = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    tmp.fromBufferAttribute(pos, i).applyMatrix4(world);
+    centroid.add(tmp);
+  }
+  return centroid.divideScalar(Math.max(1, pos.count));
+}
+
 /** Splits a 1D value set into two clusters at the widest gap in sorted order. */
 function largestGapSplit(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -375,18 +394,25 @@ function findWheelCenters(tireMesh: THREE.Mesh, centerX: number, rearZ: number):
   const rearPts = aIsRear ? groupA : groupB;
   const frontPts = aIsRear ? groupB : groupA;
 
-  const centroid = (pts_: THREE.Vector3[]) => pts_.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts_.length);
-
-  const centers: Record<WheelKey, THREE.Vector3> = {
-    frontLeft: centroid(frontPts.filter((p) => p.x < centerX)),
-    frontRight: centroid(frontPts.filter((p) => p.x >= centerX)),
-    rearLeft: centroid(rearPts.filter((p) => p.x < centerX)),
-    rearRight: centroid(rearPts.filter((p) => p.x >= centerX)),
+  // Bounding-box centre, not vertex mean: this tire mesh is more densely
+  // tessellated on its visible outer face than its hidden inner face, so a
+  // plain average sits skewed toward the dense side — off from the true
+  // centre by nearly the tire's own radius. Rotating around that offset
+  // point made the wheel appear to swing away and shrink into the arch. The
+  // bounding-box midpoint only depends on the extremes, which for a round
+  // tire are reliable regardless of internal sampling density.
+  const bboxCenter = (pts_: THREE.Vector3[]) => {
+    const box = new THREE.Box3().setFromPoints(pts_);
+    return box.getCenter(new THREE.Vector3());
   };
 
-  // Wheel spin pivots on the axle centreline, not the tire's off-centre vertex
-  // mean — snap each centre's height to the mid-height of its own cluster and
-  // keep x/z as measured.
+  const centers: Record<WheelKey, THREE.Vector3> = {
+    frontLeft: bboxCenter(frontPts.filter((p) => p.x < centerX)),
+    frontRight: bboxCenter(frontPts.filter((p) => p.x >= centerX)),
+    rearLeft: bboxCenter(rearPts.filter((p) => p.x < centerX)),
+    rearRight: bboxCenter(rearPts.filter((p) => p.x >= centerX)),
+  };
+
   return centers;
 }
 
@@ -473,13 +499,20 @@ function findLampAnchors(lightEmissiveMesh: THREE.Mesh, centerX: number, rearZ: 
 }
 
 /**
- * Quad exhaust tips: this asset has no dedicated tailpipe mesh, so the tips
- * are found by scanning every gloss-trim-tagged mesh for the rear-most, lowest
- * vertices — then split left/right and, within each side, split again at the
- * widest gap to separate the inner and outer pipe of each pair.
+ * Quad exhaust tips: this asset has no dedicated tailpipe mesh — the rear
+ * bumper, diffuser and tips are one merged blob with a generic material name,
+ * so name-based mesh selection (the first approach here) picked up the
+ * diffuser's centre vane instead of the actual pipe openings, and every
+ * particle spawned from the middle of the bumper instead of the four tips.
+ *
+ * Position alone can't tell a pipe mouth from the surrounding panel — but the
+ * *normal* can: a tip's inner surface faces almost straight backward (toward
+ * the tailpipe exit), while the diffuser panel around it faces down and out.
+ * Filtering low, rear-most vertices by "normal points almost exactly toward
+ * the back of the car" isolates just the four pipe mouths.
  */
 function findExhaustTips(
-  trimMeshes: THREE.Mesh[],
+  candidateMeshes: THREE.Mesh[],
   centerX: number,
   rearZ: number,
   frontZ: number,
@@ -492,14 +525,22 @@ function findExhaustTips(
 
   const hits: THREE.Vector3[] = [];
   const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3();
 
-  trimMeshes.forEach((mesh) => {
+  candidateMeshes.forEach((mesh) => {
     const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const normAttr = mesh.geometry.attributes.normal as THREE.BufferAttribute | undefined;
+    if (!normAttr) return;
     const world = mesh.matrixWorld;
+    normalMat.getNormalMatrix(world);
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(world);
-      const nearRearFace = towardRear > 0 ? v.z > rearFace - carLength * 0.045 : v.z < rearFace + carLength * 0.045;
-      if (nearRearFace && v.y < beltline) hits.push(v.clone());
+      const nearRearFace = towardRear > 0 ? v.z > rearFace - carLength * 0.06 : v.z < rearFace + carLength * 0.06;
+      if (!nearRearFace || v.y >= beltline) continue;
+      n.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
+      // Facing (almost) straight toward the rear, like the inside of a pipe.
+      if (n.z * towardRear > 0.75) hits.push(v.clone());
     }
   });
 
@@ -510,20 +551,28 @@ function findExhaustTips(
     return [-0.42, -0.28, 0.28, 0.42].map((x) => new THREE.Vector3(x, y, z));
   }
 
+  const centroid = (g: THREE.Vector3[]) => g.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(g.length);
   const left = hits.filter((p) => p.x < centerX);
   const right = hits.filter((p) => p.x >= centerX);
 
   const splitPair = (pts: THREE.Vector3[]): THREE.Vector3[] => {
-    if (pts.length < 6) {
-      const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(Math.max(1, pts.length));
-      return [c];
-    }
+    if (pts.length < 6) return pts.length ? [centroid(pts)] : [];
     const thresh = largestGapSplit(pts.map((p) => p.x));
     const a = pts.filter((p) => p.x < thresh);
     const b = pts.filter((p) => p.x >= thresh);
-    const centroid = (g: THREE.Vector3[]) => g.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(g.length);
     return [centroid(a), centroid(b)];
   };
+
+  // The car is left-right symmetric and one side's split is often cleaner
+  // than the other (uneven vertex density near seams) — use whichever side
+  // has more hits and mirror it, rather than trust both sides independently.
+  const primary = left.length >= right.length ? left : right;
+  const primarySign = left.length >= right.length ? -1 : 1;
+  const primaryTips = splitPair(primary);
+  if (primaryTips.length === 2) {
+    const mirrored = primaryTips.map((p) => new THREE.Vector3(2 * centerX - p.x, p.y, p.z));
+    return primarySign < 0 ? [...primaryTips, ...mirrored] : [...mirrored, ...primaryTips];
+  }
 
   return [...splitPair(left), ...splitPair(right)];
 }
@@ -681,7 +730,11 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     const tireMeshes: THREE.Mesh[] = [];
     const rimMeshes: THREE.Mesh[] = [];
     const brakeDiskMeshes: THREE.Mesh[] = [];
-    const trimMeshes: THREE.Mesh[] = [];
+    // Broader net for the exhaust-tip search below: the tip geometry turned
+    // out to live inside an unlabelled bumper/diffuser mesh that doesn't match
+    // any name-based trim rule, so tip-finding scans every exterior mesh and
+    // relies on its own position+normal filter rather than a curated list.
+    const exteriorMeshes: THREE.Mesh[] = [];
     let lightEmissiveMesh: THREE.Mesh | null = null;
     let blinkerFrontMesh: THREE.Mesh | null = null;
     let tailRefMesh: THREE.Mesh | null = null;
@@ -704,7 +757,12 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       } else if (nodeName.includes('tyre') || nodeName.includes('tire')) {
         tireMeshes.push(mesh);
         mesh.visible = false; // replaced by split per-wheel geometry once measured
-      } else if (nodeName.includes('rim')) {
+      } else if (nodeName.includes('rim') && !nodeName.includes('trim')) {
+        // "trim" contains "rim" as a raw substring — without this exclusion,
+        // the (much larger) "CarPaint_Trim_CarbonA_Max" body panel mesh got
+        // swept into the wheel-rim group and split across all four wheel
+        // pivots by nearest-centre, ballooning each wheel's bounding box
+        // far past the tire's own extent and wrecking the rotation pivot.
         rimMeshes.push(mesh);
         mesh.visible = false;
       } else if (nodeName.includes('brake_disk') || nodeName.includes('brakedisk')) {
@@ -714,7 +772,11 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matBrakeCaliper;
       } else if (nodeName.includes('glass')) {
         mesh.material = matGlass;
-      } else if (nodeName.includes('grille')) {
+      } else if (nodeName.includes('grille') || nodeName.includes('_gr2_')) {
+        // "gr2" is an unlabelled secondary vent/grille insert (vertical vanes,
+        // low, ahead of the front axle) — its only material is a generic
+        // "material_10", so it fell through to the dark default trim and read
+        // as a disconnected floating panel with no surrounding grille to blend into.
         mesh.material = matGrille;
       } else if (nodeName.includes('rearred') || nodeName.includes('reartail') || nodeName.includes('rearligh')) {
         mesh.material = matTaillightRed;
@@ -727,7 +789,6 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         lightEmissiveMesh = mesh;
       } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge') || nodeName.includes('logo_bmw')) {
         mesh.material = matChromeTrim;
-        trimMeshes.push(mesh);
       } else if (nodeName.includes('leather') || nodeName.includes('int_alc') || nodeName.includes('int_seat') || nodeName.includes('stiches')) {
         mesh.material = matLeather;
       } else if (nodeName.includes('int_') || nodeName.includes('interior')) {
@@ -735,6 +796,9 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       } else {
         mesh.material = matDefaultTrim;
       }
+
+      const isInteriorOrGlass = nodeName.includes('glass') || nodeName.includes('leather') || nodeName.includes('int_') || nodeName.includes('interior');
+      if (mesh.visible && !isInteriorOrGlass) exteriorMeshes.push(mesh);
     });
 
     bodyAssemblyGroup.add(modelScene);
@@ -759,12 +823,8 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     const bodyWorldBox = new THREE.Box3().setFromObject(scaleRefMesh as THREE.Object3D);
     const centerX = (bodyWorldBox.min.x + bodyWorldBox.max.x) / 2;
 
-    const frontRefPos = new THREE.Vector3();
-    const rearRefPos = new THREE.Vector3();
-    if (blinkerFrontMesh) (blinkerFrontMesh as THREE.Mesh).getWorldPosition(frontRefPos);
-    if (tailRefMesh) (tailRefMesh as THREE.Mesh).getWorldPosition(rearRefPos);
-    const frontZ = frontRefPos.z;
-    const rearZ = tailRefMesh ? rearRefPos.z : bodyWorldBox.max.z;
+    const frontZ = blinkerFrontMesh ? meshCentroidWorld(blinkerFrontMesh).z : bodyWorldBox.min.z;
+    const rearZ = tailRefMesh ? meshCentroidWorld(tailRefMesh).z : bodyWorldBox.max.z;
 
     // ---- Split merged tire/rim meshes into four rotatable wheel pivots ----
     if (tireMeshes.length) {
@@ -797,6 +857,31 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
       tireMeshes.forEach((m) => attachSplit(m, matTire));
       rimMeshes.forEach((m) => attachSplit(m, matRim));
 
+      // Final recentring pass: the tire alone gives a clean bounding-box
+      // centre, but individual rim sub-parts (badge, secondary layer, etc.)
+      // aren't perfectly symmetric around that same point — one may reach
+      // further up than the tire's own edge, for instance. Rather than chase
+      // each sub-part's own bias, recompute the *combined* bbox of everything
+      // now attached to each pivot and shift it to sit exactly on that centre,
+      // so the rotation axis is guaranteed correct regardless of which piece
+      // was responsible for the residual offset.
+      WHEEL_KEYS.forEach((key) => {
+        const pivot = wheelPivots[key];
+        const box = new THREE.Box3();
+        pivot.children.forEach((child) => {
+          const mesh = child as THREE.Mesh;
+          mesh.geometry.computeBoundingBox();
+          box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix));
+        });
+        if (box.isEmpty()) return;
+        const residual = box.getCenter(new THREE.Vector3());
+        pivot.children.forEach((child) => {
+          (child as THREE.Mesh).geometry.translate(-residual.x, -residual.y, -residual.z);
+        });
+        pivot.position.add(residual);
+        centers[key].add(residual);
+      });
+
       parts.rearWheelPoints!.length = 0;
       const rearY = bodyWorldBox.min.y + 0.04;
       parts.rearWheelPoints!.push(
@@ -817,11 +902,16 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         spot.target.position.set(lamp.x * 1.3, 0.0, lamp.z + towardFront * 20);
         spot.castShadow = false;
 
+        // createBeamCone's mouth flares toward local -Z. For a Camera or Light,
+        // Object3D.lookAt() aims local -Z at the target — but `beam` is a plain
+        // Mesh, and lookAt's underlying matrix construction is flipped for
+        // non-camera/light objects: it aims local +Z at the target instead.
+        // So the target must be the point *behind* the lamp, not in front of
+        // it, for the mouth (-Z) to end up facing forward.
         const beam = createBeamCone(8, 0.65);
         beam.position.copy(lamp);
         const beamDir = new THREE.Vector3(0, 0, towardFront);
-        beam.lookAt(lamp.clone().add(beamDir));
-        beam.rotateX(Math.PI / 2);
+        beam.lookAt(lamp.clone().sub(beamDir));
 
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({
           map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -839,7 +929,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     }
 
     // ---- Exhaust tips (quad) -----------------------------------------------
-    const tips = findExhaustTips(trimMeshes, centerX, rearZ, frontZ, bodyWorldBox);
+    const tips = findExhaustTips(exteriorMeshes, centerX, rearZ, frontZ, bodyWorldBox);
     parts.exhaustPoints!.length = 0;
     parts.exhaustPoints!.push(...tips);
     const towardRear = Math.sign(rearZ - frontZ) || 1;
