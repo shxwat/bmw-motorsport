@@ -130,12 +130,11 @@ class SoundEngine {
   /**
    * Synthesizes tire screeching / skidding sound for drift mode.
    */
-  public playTireScreech() {
+  public playTireScreech(duration = 2.4) {
     this.ensureAudio();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-    const duration = 2.4;
 
     const bufferSize = this.ctx.sampleRate * duration;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -154,10 +153,13 @@ class SoundEngine {
     filter1.frequency.linearRampToValueAtTime(950, now + duration);
     filter1.Q.setValueAtTime(6.0, now);
 
+    // Sustain scales with the requested duration rather than the old fixed
+    // 1.8s hold, so a long donut screeches for its whole length instead of
+    // fading out a third of the way through.
     const screechGain = this.ctx.createGain();
     screechGain.gain.setValueAtTime(0.01, now);
     screechGain.gain.linearRampToValueAtTime(0.35, now + 0.2);
-    screechGain.gain.linearRampToValueAtTime(0.35, now + 1.8);
+    screechGain.gain.linearRampToValueAtTime(0.32, now + Math.max(0.4, duration - 0.5));
     screechGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     screechNoise.connect(filter1);

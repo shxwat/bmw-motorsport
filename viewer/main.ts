@@ -56,12 +56,37 @@ const groundY = 0;
 // -----------------------------------------------------------------------------
 // Studio Floor
 // -----------------------------------------------------------------------------
-const ringGeo = new THREE.RingGeometry(3.6, 3.65, 64);
-const ringMat = new THREE.MeshBasicMaterial({ color: 0x0653d9, side: THREE.DoubleSide, transparent: true, opacity: 0.28 });
-const floorRing = new THREE.Mesh(ringGeo, ringMat);
+// Floor ring, swept through the M tri-colour rather than a single flat blue.
+// Built as three arcs so the colours are actual geometry — a gradient would
+// need a texture, and this reads cleaner at a glancing viewing angle.
+const M_TRI = [0x0653d9, 0x6a1f7a, 0xd6001c];
+const floorRing = new THREE.Group();
+M_TRI.forEach((color, i) => {
+  const arc = new THREE.Mesh(
+    new THREE.RingGeometry(3.58, 3.68, 64, 1, (i * Math.PI * 2) / 3, (Math.PI * 2) / 3),
+    new THREE.MeshBasicMaterial({
+      color, side: THREE.DoubleSide, transparent: true, opacity: 0.42, toneMapped: false,
+    })
+  );
+  floorRing.add(arc);
+});
 floorRing.rotation.x = -Math.PI / 2;
 floorRing.position.set(0, groundY + 0.01, 0);
 scene.add(floorRing);
+
+// Concentric guide rings, faint — gives the floor some depth instead of the
+// single lonely ring, and reads as a turntable pad.
+[2.2, 4.9].forEach((r) => {
+  const guide = new THREE.Mesh(
+    new THREE.RingGeometry(r, r + 0.02, 96),
+    new THREE.MeshBasicMaterial({
+      color: 0x8fa4c4, side: THREE.DoubleSide, transparent: true, opacity: 0.12,
+    })
+  );
+  guide.rotation.x = -Math.PI / 2;
+  guide.position.set(0, groundY + 0.008, 0);
+  scene.add(guide);
+});
 
 // -----------------------------------------------------------------------------
 // DRIFT SKID MARKS SYSTEM
@@ -72,17 +97,20 @@ const matSkidMark = new THREE.MeshBasicMaterial({
   color: 0x0a0a0c, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide,
 });
 
-function spawnSkidMarks(rearWheelPoints: THREE.Vector3[]) {
+// Marks are aligned to the direction of travel and the cap is high enough to
+// hold a complete donut ring — at 90 the start of the circle was being
+// recycled away before the car came back around to close it.
+function spawnSkidMarks(rearWheelPoints: THREE.Vector3[], heading: number) {
   if (!rearWheelPoints || rearWheelPoints.length === 0) return;
   rearWheelPoints.forEach((pt) => {
-    const geo = new THREE.PlaneGeometry(0.24, 0.32);
+    const geo = new THREE.PlaneGeometry(0.26, 0.34);
     geo.rotateX(-Math.PI / 2);
     const mark = new THREE.Mesh(geo, matSkidMark);
-    mark.position.set(pt.x, 0.012, pt.z + (Math.random() - 0.5) * 0.08);
-    mark.rotation.y = (Math.random() - 0.5) * 0.18;
+    mark.position.set(pt.x, 0.012, pt.z);
+    mark.rotation.y = heading + (Math.random() - 0.5) * 0.12;
     skidGroup.add(mark);
 
-    if (skidGroup.children.length > 90) {
+    if (skidGroup.children.length > 420) {
       const oldest = skidGroup.children.shift();
       if (oldest) skidGroup.remove(oldest);
     }
@@ -302,14 +330,25 @@ function emitExhaustSmoke(delta: number, rate: number) {
   }
 }
 
-function emitTireSmoke(delta: number, rate: number) {
-  const points = parts.rearWheelPoints;
-  if (!points?.length) return;
+// Takes explicit points because during a donut the car is moving, so the
+// contact patches have to be the car's *current* world positions — the
+// stored ones are in the model's own space and would leave the smoke
+// trailing behind at the origin.
+function emitTireSmoke(delta: number, rate: number, points: THREE.Vector3[]) {
+  if (!points.length) return;
   emitAccumulators.tire += rate * delta;
   while (emitAccumulators.tire >= 1) {
     emitAccumulators.tire -= 1;
     points.forEach((pt) => spawnTireSmoke(pt, Math.sign(pt.x) || 1));
   }
+}
+
+/** Rear contact patches in world space, following the car as it moves. */
+function rearWheelWorldPoints(): THREE.Vector3[] {
+  const src = parts.rearWheelPoints;
+  if (!src?.length) return [];
+  model.updateMatrixWorld();
+  return src.map((p) => p.clone().applyMatrix4(model.matrixWorld));
 }
 
 function updateParticles(delta: number) {
@@ -372,6 +411,14 @@ let isRevving = false;
 let revTimer = 0;
 let isDrift = false;
 let driftTimer = 0;
+// Donut: how long it runs, how wide the circle is, and how fast the car goes
+// around. Angle is integrated rather than derived from the timer so the spin
+// can ease in and out without the car jumping position.
+const DONUT_DURATION = 7.0;
+const DONUT_RADIUS = 1.75;
+const DONUT_REVS = 2.4;
+const DONUT_OMEGA = (Math.PI * 2 * DONUT_REVS) / DONUT_DURATION;
+let donutAngle = 0;
 let isFlames = false;
 let flameTimer = 0;
 let isHeadlightsOn = false;
@@ -404,13 +451,15 @@ function startDriftCamera() {
   preDriftCamLook.copy(controls.target);
   driftCameraActive = true;
 
-  const rearPts = parts.rearWheelPoints;
-  const dir = parts.exhaustDirection ?? new THREE.Vector3(0, 0, 1);
-  const rearMid = rearPts?.length === 2
-    ? rearPts[0].clone().add(rearPts[1]).multiplyScalar(0.5)
-    : center.clone();
-  const chasePos = rearMid.clone().addScaledVector(dir, 4.0).add(new THREE.Vector3(2.1, 0.8, 0));
-  transitionCameraTo(chasePos, rearMid);
+  // Frame the whole donut, not the car. A tight chase shot on a car that's
+  // circling just swings it in and out of frame — pulling back to the centre
+  // of the circle keeps both the car and the ring of skid marks in view.
+  const donutCentre = new THREE.Vector3(0, 0.4, -DONUT_RADIUS);
+  const wide = DONUT_RADIUS + 6.4;
+  transitionCameraTo(
+    new THREE.Vector3(wide * 0.62, 4.2, donutCentre.z + wide * 0.78),
+    donutCentre
+  );
 }
 
 function endDriftCamera() {
@@ -441,10 +490,10 @@ function triggerRevEngine() {
 
 function triggerDrift() {
   if (isDrift) return;
-  isDrift = true; driftTimer = 0;
-  soundEngine.playTireScreech();
+  isDrift = true; driftTimer = 0; donutAngle = 0;
+  soundEngine.playTireScreech(DONUT_DURATION);
   startDriftCamera();
-  if (statusVal) statusVal.innerText = 'M xDrive — 2WD Drift Mode';
+  if (statusVal) statusVal.innerText = 'M xDrive 2WD — Donut';
 }
 
 function triggerExhaustFlame() {
@@ -601,46 +650,69 @@ function animate() {
     }
   }
 
-  // Drift Mode — M xDrive decouples the front axle, so only the rears break traction.
+  // Donut — M xDrive's 2WD mode decouples the front axle, so the rears break
+  // traction and the car pivots around a fixed point rather than just sitting
+  // and spinning its wheels. The car is driven around a circle while yawed
+  // tail-out, which is what actually reads as a donut.
   if (isDrift) {
     driftTimer += delta;
-    const spool = Math.min(1, driftTimer / 0.35);
-    parts.rearWheels?.forEach((w) => { w.rotateX(delta * 52.0 * spool); });
-    emitTireSmoke(delta, 34 * spool);
-    emitExhaustSmoke(delta, 12);
-    if (parts.rearWheelPoints) spawnSkidMarks(parts.rearWheelPoints);
-    const shell = subAssemblies['BodyShellAssembly'];
-    if (shell?.obj) shell.obj.rotation.x = -0.012 * spool + (Math.random() - 0.5) * 0.002;
 
-    // The car slides into an angled pose (a burnout in place doesn't read as
-    // "drift" — a drift is the whole body yawed sideways). Slides in over the
-    // first half second, holds with a small correction wobble like a driver
-    // catching the slide, then straightens out as the burnout ends.
-    const yawIn = Math.min(1, driftTimer / 0.5);
-    const yawOut = driftTimer > 1.9 ? THREE.MathUtils.clamp((2.5 - driftTimer) / 0.6, 0, 1) : 1;
-    const peakYaw = THREE.MathUtils.degToRad(24);
-    const wobble = Math.sin(driftTimer * 3.2) * THREE.MathUtils.degToRad(2.5) * spool * yawOut;
-    model.rotation.y = peakYaw * yawIn * yawOut + wobble;
+    // Spin rate eases in and out so it doesn't snap to full speed or stop
+    // dead — the ramps are what make it look driven rather than animated.
+    const rampIn = Math.min(1, driftTimer / 1.0);
+    const rampOut = THREE.MathUtils.clamp((DONUT_DURATION - driftTimer) / 1.3, 0, 1);
+    const intensity = rampIn * rampOut;
 
-    // Front wheels countersteer into the slide, same as a real driver
-    // catching a drift with opposite lock.
-    const steerAngle = -18 * (Math.PI / 180) * yawIn * yawOut;
+    donutAngle += DONUT_OMEGA * intensity * delta;
+
+    // Circle offset so angle 0 is the car's start position, not the centre.
+    model.position.set(
+      Math.sin(donutAngle) * DONUT_RADIUS,
+      0,
+      Math.cos(donutAngle) * DONUT_RADIUS - DONUT_RADIUS
+    );
+
+    // Heading is tangent to the circle (+90° from the radius) plus a big slip
+    // angle, so the nose points into the turn with the tail hung out.
+    const slip = THREE.MathUtils.degToRad(38) * intensity;
+    const wobble = Math.sin(driftTimer * 5.5) * THREE.MathUtils.degToRad(2.2) * intensity;
+    model.rotation.y = donutAngle + Math.PI / 2 + slip + wobble;
+
+    // Rears spinning hard; fronts on opposite lock and rolling as they're
+    // dragged around the circle.
+    parts.rearWheels?.forEach((w) => { w.rotateX(delta * 60.0 * intensity); });
+    const steerAngle = THREE.MathUtils.degToRad(-32) * intensity;
     parts.wheels?.forEach((w) => {
-      if (w.name.includes('front')) w.rotation.y = steerAngle;
+      if (!w.name.includes('front')) return;
+      w.rotation.y = steerAngle;
+      w.rotateX(delta * 9.0 * intensity);
     });
 
-    // Handheld-style camera shake while the chase cam is settled on the burnout.
+    // Body leans out of the turn and squats on the rear axle.
+    const shell = subAssemblies['BodyShellAssembly'];
+    if (shell?.obj) {
+      shell.obj.rotation.x = -0.016 * intensity + (Math.random() - 0.5) * 0.002;
+      shell.obj.rotation.z = 0.035 * intensity;
+    }
+
+    const contactPatches = rearWheelWorldPoints();
+    emitTireSmoke(delta, 46 * intensity, contactPatches);
+    emitExhaustSmoke(delta, 14);
+    spawnSkidMarks(contactPatches, model.rotation.y);
+
     if (driftCameraActive && !isCamTransitioning) {
-      const shake = spool * 0.02;
+      const shake = intensity * 0.022;
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake * 0.6;
     }
 
-    if (driftTimer > 2.5) {
+    if (driftTimer > DONUT_DURATION) {
       isDrift = false;
       const s = subAssemblies['BodyShellAssembly'];
-      if (s?.obj) s.obj.rotation.x = s.homeRot.x;
+      if (s?.obj) { s.obj.rotation.x = s.homeRot.x; s.obj.rotation.z = s.homeRot.z; }
+      model.position.set(0, 0, 0);
       model.rotation.y = 0;
+      donutAngle = 0;
       parts.wheels?.forEach((w) => { if (w.name.includes('front')) w.rotation.y = 0; });
       if (statusVal) statusVal.innerText = 'Idle';
       endDriftCamera();
@@ -694,11 +766,11 @@ function animate() {
   // brighter at rest without washing the whole lamp out — that's what keeps
   // the signature shape readable rather than a flat red panel.
   brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
-  // The signature now sits at the brightness it used to only reach mid-drift
-  // (that lit look is the one worth having by default), and braking pushes a
-  // little beyond it so it still reads as a distinct brake flare.
+  // Kept in a modest range: the material bypasses tone mapping to stay a
+  // clean red, so it doesn't need to be driven hard to read as lit — and
+  // driving it hard is what turned it orange before.
   if (parts.taillightMaterial) {
-    parts.taillightMaterial.emissiveIntensity = 5.5 + (1.6 * headlightMix) + (1.8 * brakeMix);
+    parts.taillightMaterial.emissiveIntensity = 1.6 + (0.5 * headlightMix) + (1.1 * brakeMix);
   }
   if (parts.taillightRim) {
     parts.taillightRim.amount.value = 0.85 + 0.3 * headlightMix + 0.35 * brakeMix;

@@ -833,12 +833,15 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   // than the orange-leaning tone this had: at the intensities it now runs at
   // an orange emissive tone-maps toward white and stops reading as a tail
   // light at all.
+  // toneMapped is off deliberately. ACES rolls bright saturated colour off
+  // toward white, so a red emissive driven hard came out orange/tan — not a
+  // tail light colour at all. Bypassing tone mapping keeps it a clean red no
+  // matter how hard it's driven. (Same trap the blue corona hit earlier.)
   const matTaillightRed = new THREE.MeshPhysicalMaterial({
-    color: 0x5c0104, roughness: 0.18, metalness: 0.0,
+    color: 0x4d0104, roughness: 0.18, metalness: 0.0,
     clearcoat: 1.0, clearcoatRoughness: 0.05,
-    // Matches the resting level the render loop drives it to, so the first
-    // frame doesn't flash at a different brightness.
-    emissive: 0xff0a16, emissiveIntensity: 5.5, envMapIntensity: 1.4,
+    emissive: 0xe00512, emissiveIntensity: 1.6, envMapIntensity: 1.0,
+    toneMapped: false,
   });
 
   // Tinted outer tail lens — the LED bars behind it supply the glow.
@@ -1217,26 +1220,40 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
 // -----------------------------------------------------------------------------
 // Studio Lighting
 // -----------------------------------------------------------------------------
+/** BMW M Motorsport livery colours, used to theme the studio. */
+const M_BLUE = 0x0653d9;
+const M_VIOLET = 0x6a1f7a;
+const M_RED = 0xd6001c;
+
 export function createM5StudioLights(): THREE.Group {
   const lights = new THREE.Group();
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+  // Neutral key so the bodywork's own colour still reads true.
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
   keyLight.position.set(6, 9, 5);
   lights.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0x9ec9ff, 0.45);
+  // The rim lights carry the M tri-colour instead of being plain white —
+  // M blue raking one flank, M red the other, violet lifting the roofline.
+  // Coloured rims (rather than a coloured key) tint the highlights along the
+  // car's edges while leaving the paint colour itself honest.
+  const rimBlue = new THREE.DirectionalLight(M_BLUE, 2.6);
+  rimBlue.position.set(-7, 3.2, 6);
+  lights.add(rimBlue);
+
+  const rimRed = new THREE.DirectionalLight(M_RED, 2.2);
+  rimRed.position.set(7, 3.0, 6.5);
+  lights.add(rimRed);
+
+  const rimViolet = new THREE.DirectionalLight(M_VIOLET, 1.6);
+  rimViolet.position.set(0, 6.5, -7);
+  lights.add(rimViolet);
+
+  const fillLight = new THREE.DirectionalLight(0x9ec9ff, 0.35);
   fillLight.position.set(-6, 4, -5);
   lights.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0xffffff, 1.5);
-  rimLight.position.set(-6, 3.5, 7);
-  lights.add(rimLight);
-
-  const rimLight2 = new THREE.DirectionalLight(0xdbeaff, 1.0);
-  rimLight2.position.set(7, 3, 6);
-  lights.add(rimLight2);
-
-  const ambient = new THREE.AmbientLight(0x2a3346, 0.22);
+  const ambient = new THREE.AmbientLight(0x1b2233, 0.2);
   lights.add(ambient);
 
   return lights;
@@ -1283,18 +1300,42 @@ export function createM5StudioEnvironment(renderer: THREE.WebGLRenderer): THREE.
     scene.add(sideBox);
   });
 
-  const matStrip = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  [-3.4, -1.1, 1.1, 3.4].forEach((x) => {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 22), matStrip);
+  // Overhead strips. The two inner ones stay white because they're what draw
+  // the long unbroken highlight down the car's flank — that streak is the
+  // whole "shot in a studio" cue and a coloured strip muddies it. The outer
+  // pair carry M blue and M red, so the reflections pick up the tri-colour
+  // toward the shoulders without lying about the paint.
+  ([
+    [-4.6, M_BLUE, 0.7],
+    [-1.5, 0xffffff, 0.55],
+    [1.5, 0xffffff, 0.55],
+    [4.6, M_RED, 0.7],
+  ] as const).forEach(([x, color, width]) => {
+    const strip = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, 22),
+      new THREE.MeshBasicMaterial({ color })
+    );
     strip.position.set(x, 8.4, 0);
     strip.rotation.x = Math.PI / 2;
     scene.add(strip);
   });
 
-  const matKick = new THREE.MeshBasicMaterial({ color: 0x4a5768 });
-  [-1, 1].forEach((side) => {
-    const kick = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.6), matKick);
-    kick.position.set(7.5 * side, 0.9, 0);
+  // A violet strip across the back of the rig, so the roofline and rear
+  // glass catch the third M colour.
+  const violetStrip = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 0.8),
+    new THREE.MeshBasicMaterial({ color: M_VIOLET })
+  );
+  violetStrip.position.set(0, 7.6, -9);
+  scene.add(violetStrip);
+
+  // Low kickers pick out the sills — M blue down one side, M red the other.
+  ([[-1, M_BLUE], [1, M_RED]] as const).forEach(([side, color]) => {
+    const kick = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 1.4),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    kick.position.set(7.5 * side, 0.85, 0);
     kick.rotation.y = -side * Math.PI / 2;
     scene.add(kick);
   });
