@@ -409,6 +409,9 @@ let isExploded = false;
 let explodeProgress = 0;
 let isRevving = false;
 let revTimer = 0;
+// Overwritten with the sound's real length once it starts; this is just the
+// synth blip's length, used until then.
+let revDuration = 1.6;
 let isDrift = false;
 let driftTimer = 0;
 // Donut: how long it runs, how wide the circle is, and how fast the car goes
@@ -482,12 +485,22 @@ runtime.onReady(() => {
 // Action Triggers
 // -----------------------------------------------------------------------------
 function triggerRevEngine() {
-  if (isRevving) return;
+  // Pressing again restarts rather than being ignored. Ignoring it was fine
+  // for a 1.6 s blip, but with a ~15 s recording it locks the button out for
+  // the whole clip and reads as broken. The sound's own retrigger handling
+  // fades the previous take out, so restarting is clean.
   isRevving = true; revTimer = 0;
   // Picks up public/audio/engine-rev.mp3 if it exists, otherwise synthesises.
   // Kicked off here rather than at load because decoding needs an AudioContext,
   // and browsers won't give one until a user gesture.
-  soundEngine.loadEngineSample().then(() => soundEngine.playV8Rev());
+  //
+  // The animation runs for however long the sound actually lasts. A recording
+  // can be far longer than the synth blip it replaces — the supplied one is
+  // ~15 s against 1.6 s — so with a fixed visual length the smoke and shake
+  // stopped while the engine was still audibly running.
+  soundEngine.loadEngineSample().then(() => {
+    revDuration = soundEngine.playV8Rev();
+  });
   if (statusVal) statusVal.innerText = 'Revving S63 Twin-Turbo V8';
 }
 
@@ -638,14 +651,21 @@ function animate() {
   // Engine Rev — stationary on the brakes; S63 shake and a haze of unburnt fuel.
   if (isRevving) {
     revTimer += delta;
+    // Shaped rather than a single arch across the whole duration: a hard
+    // shake as it catches, settling into a steady idle vibration. Over a long
+    // recording a single arch would swell to a peak halfway through, which
+    // reads as nothing the engine is doing.
+    const catchPhase = Math.exp(-(revTimer / revDuration) * 5);
+    const shake = 0.2 + 0.8 * catchPhase;
     const shell = subAssemblies['BodyShellAssembly'];
     if (shell?.obj) {
-      const throttle = Math.sin((revTimer / 1.4) * Math.PI);
-      shell.obj.position.y = shell.homePos.y + (Math.random() - 0.5) * 0.012 * throttle;
-      shell.obj.rotation.x = (Math.random() - 0.5) * 0.0035 * throttle;
+      shell.obj.position.y = shell.homePos.y + (Math.random() - 0.5) * 0.012 * shake;
+      shell.obj.rotation.x = (Math.random() - 0.5) * 0.0035 * shake;
     }
-    emitExhaustSmoke(delta, 26);
-    if (revTimer > 1.4) {
+    // Likewise the exhaust: a puff as it fires, then a thin idle haze. Holding
+    // the startup rate for fifteen seconds buries the car in smoke.
+    emitExhaustSmoke(delta, 26 * (0.22 + 0.78 * catchPhase));
+    if (revTimer > revDuration) {
       isRevving = false;
       const s = subAssemblies['BodyShellAssembly'];
       if (s?.obj) s.obj.rotation.x = s.homeRot.x;

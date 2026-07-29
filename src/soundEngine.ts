@@ -3,6 +3,9 @@
  * Generates V8 engine revs, exhaust backfire pops, and tire screeching sounds
  * without needing external audio file assets.
  */
+/** Length of the synthesised rev blip, in seconds. */
+const SYNTH_REV_DURATION = 1.6;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private isInitialized = false;
@@ -63,8 +66,9 @@ class SoundEngine {
 
   private revVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 
-  private playRevSample(): boolean {
-    if (!this.ctx || !this.revSample) return false;
+  /** @returns the clip's play length, or null when no recording is loaded. */
+  private playRevSample(): number | null {
+    if (!this.ctx || !this.revSample) return null;
     const now = this.ctx.currentTime;
 
     // Retrigger replaces the previous take rather than layering on top of it.
@@ -83,8 +87,10 @@ class SoundEngine {
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.revSample;
-    // Slight random pitch so repeat presses don't sound identical.
-    src.playbackRate.setValueAtTime(0.96 + Math.random() * 0.08, now);
+    // Slight random pitch so repeat presses don't sound identical. It also
+    // stretches the clip, so the reported length accounts for it.
+    const rate = 0.96 + Math.random() * 0.08;
+    src.playbackRate.setValueAtTime(rate, now);
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.9, now);
     src.connect(g);
@@ -96,7 +102,7 @@ class SoundEngine {
     // Clear the handle when it ends on its own, so a later press isn't trying
     // to fade out a node that has already stopped.
     src.onended = () => { if (this.revVoice === voice) this.revVoice = null; };
-    return true;
+    return this.revSample.duration / rate;
   }
 
   /**
@@ -117,15 +123,18 @@ class SoundEngine {
    *
    * Then an overrun crackle on the way down, because a hot-vee turbo motor
    * pops on a closed throttle and that's half of what the car sounds like.
+   *
+   * @returns how long the rev will sound for, so visuals can be matched to it.
    */
-  public playV8Rev() {
+  public playV8Rev(): number {
     this.ensureAudio();
-    if (!this.ctx) return;
+    if (!this.ctx) return SYNTH_REV_DURATION;
     // A real recording wins over the synth when one has been supplied.
-    if (this.playRevSample()) return;
+    const sampled = this.playRevSample();
+    if (sampled !== null) return sampled;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const duration = 1.6;
+    const duration = SYNTH_REV_DURATION;
 
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.0001, now);
@@ -255,6 +264,8 @@ class SoundEngine {
       src.start(t);
       src.stop(t + len);
     }
+
+    return duration;
   }
 
   /**
