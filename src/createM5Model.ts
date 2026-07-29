@@ -48,7 +48,9 @@ export type ProceduralModelRuntime = {
     headlightMeshes?: THREE.Mesh[];
     headlightBeams?: THREE.Mesh[];
     headlightGlows?: THREE.Sprite[];
-    headlightCoronas?: THREE.Mesh[];
+    /** Drives the neon outline glow on the head/tail lamp silhouettes. */
+    headlightRim?: { value: number };
+    taillightRim?: { value: number };
     taillightMaterial?: THREE.MeshStandardMaterial;
     exhaustPoints?: THREE.Vector3[];
     exhaustDirection?: THREE.Vector3;
@@ -155,60 +157,50 @@ function createLampGlowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * BMW "corona ring" halo — the twin glowing rings inside the headlight
- * housing itself, distinct from the outward beam/glow. Drawn as a standalone
- * texture on its own forward-facing plane rather than mapped onto the
- * existing lamp lens mesh: that mesh's UVs come from the sourced asset's
- * baked-texture atlas, with no guarantee they'd land a ring shape anywhere
- * sane, so this rides alongside the lens instead of texturing it.
+ * Neon rim glow along a lamp's own silhouette.
+ *
+ * The lamp housings are already modelled — what was missing was the lit
+ * outline around them. Earlier attempts drew ring shapes onto a flat plane
+ * floating in front of the lens, which never lined up: the shapes were
+ * guesses at the housing's outline rather than the outline itself, and the
+ * plane spilled past the bodywork. This instead adds a Fresnel term to the
+ * lamp's own material, so the glow traces the real geometry's edges exactly
+ * and can't drift out of the housing.
+ *
+ * Returns the uniform driving it, so brightness can be ramped at runtime.
  */
-function createBmwCoronaTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-
-  // Real BMW LED coronas are a pair of angular icon loops filling most of
-  // the lens — not one small ring off to one side — and read as saturated
-  // blue rather than white. Two overlapping hexagonal loops, close enough
-  // together that their glows merge, approximates the twin-corona look.
-  const hexPoints = (cx: number, cy: number, r: number): [number, number][] => {
-    const pts: [number, number][] = [];
-    for (let i = 0; i < 6; i++) {
-      const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
-      pts.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.9]);
-    }
-    return pts;
+function installRimGlow(material: THREE.Material, rgb: [number, number, number], strength = 3.0) {
+  const uniform = { value: 0 };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimAmount = uniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRimN;\nvarying vec3 vRimV;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec4 rimWorld = modelMatrix * vec4(position, 1.0);
+        vRimN = normalize(mat3(modelMatrix) * normal);
+        vRimV = normalize(cameraPosition - rimWorld.xyz);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uRimAmount;
+        varying vec3 vRimN;
+        varying vec3 vRimV;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>
+        float rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));
+        rim = pow(clamp(rim, 0.0, 1.0), 2.6);
+        gl_FragColor.rgb += vec3(${rgb[0].toFixed(3)}, ${rgb[1].toFixed(3)}, ${rgb[2].toFixed(3)})
+          * rim * uRimAmount * ${strength.toFixed(2)};`
+      );
   };
-
-  const drawLoop = (pts: [number, number][], width: number, color: string, blur: number) => {
-    ctx.save();
-    ctx.shadowColor = color;
-    ctx.shadowBlur = blur;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  const r = size * 0.235;
-  const loops = [hexPoints(size * 0.36, size * 0.5, r), hexPoints(size * 0.64, size * 0.5, r)];
-
-  // A wide, low-alpha blue glow plus a thin blue (not pure-white) core reads
-  // as saturated blue once composited — layering in a bright white core here
-  // washes the whole thing out toward white under additive blending + ACES
-  // tone mapping, which is what a plain angel-eye ring did before.
-  loops.forEach((pts) => drawLoop(pts, 13, 'rgba(35,110,255,0.55)', 30));
-  loops.forEach((pts) => drawLoop(pts, 7, 'rgba(55,140,255,0.85)', 16));
-  loops.forEach((pts) => drawLoop(pts, 2.5, 'rgba(130,190,255,0.95)', 5));
-
-  const texture = new THREE.CanvasTexture(canvas);
-  return texture;
+  material.needsUpdate = true;
+  return uniform;
 }
 
 /**
@@ -546,7 +538,13 @@ function splitMeshByWheel(mesh: THREE.Mesh, centers: Record<WheelKey, THREE.Vect
 // Measured anchors: lamps and exhaust tips
 // -----------------------------------------------------------------------------
 
-type LampAnchors = { headlightL: THREE.Vector3; headlightR: THREE.Vector3; taillightL: THREE.Vector3; taillightR: THREE.Vector3 };
+type LampAnchors = {
+  headlightL: THREE.Vector3; headlightR: THREE.Vector3;
+  taillightL: THREE.Vector3; taillightR: THREE.Vector3;
+  /** Extent of each lamp's own lens cluster, for fitting overlays to it. */
+  headlightBoxL: THREE.Box3; headlightBoxR: THREE.Box3;
+  taillightBoxL: THREE.Box3; taillightBoxR: THREE.Box3;
+};
 
 function findLampAnchors(lightEmissiveMesh: THREE.Mesh, centerX: number, rearZ: number): LampAnchors {
   const posAttr = lightEmissiveMesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -565,11 +563,22 @@ function findLampAnchors(lightEmissiveMesh: THREE.Mesh, centerX: number, rearZ: 
   const centroid = (pts_: THREE.Vector3[]) =>
     pts_.length ? pts_.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts_.length) : new THREE.Vector3();
 
+  const frontL = frontPts.filter((p) => p.x < centerX);
+  const frontR = frontPts.filter((p) => p.x >= centerX);
+  const rearL = rearPts.filter((p) => p.x < centerX);
+  const rearR = rearPts.filter((p) => p.x >= centerX);
+  const boxOf = (pts_: THREE.Vector3[]) =>
+    pts_.length ? new THREE.Box3().setFromPoints(pts_) : new THREE.Box3();
+
   return {
-    headlightL: centroid(frontPts.filter((p) => p.x < centerX)),
-    headlightR: centroid(frontPts.filter((p) => p.x >= centerX)),
-    taillightL: centroid(rearPts.filter((p) => p.x < centerX)),
-    taillightR: centroid(rearPts.filter((p) => p.x >= centerX)),
+    headlightL: centroid(frontL),
+    headlightR: centroid(frontR),
+    taillightL: centroid(rearL),
+    taillightR: centroid(rearR),
+    headlightBoxL: boxOf(frontL),
+    headlightBoxR: boxOf(frontR),
+    taillightBoxL: boxOf(rearL),
+    taillightBoxR: boxOf(rearR),
   };
 }
 
@@ -683,6 +692,12 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     color: 0xffffff, roughness: 0.0, metalness: 0.1,
     transparent: true, opacity: 0.25,
     ior: 1.52, envMapIntensity: 2.5,
+    // The headlight cover is part of this shared glass mesh. With depth
+    // writing on it, the lit corona geometry *behind* the cover failed the
+    // depth test and was discarded entirely — the headlight signature was
+    // being modelled and lit correctly the whole time, just never drawn.
+    // Transparent surfaces shouldn't write depth anyway.
+    depthWrite: false,
   });
 
   const matGrille = new THREE.MeshStandardMaterial({
@@ -700,16 +715,32 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     emissive: 0xd11419, emissiveIntensity: 0.45, envMapIntensity: 1.8,
   });
 
+  // Tinted outer tail lens — the LED bars behind it supply the glow.
+  const matTailLensCover = new THREE.MeshPhysicalMaterial({
+    color: 0x4a0509, roughness: 0.12, metalness: 0.0,
+    clearcoat: 1.0, clearcoatRoughness: 0.06,
+    transparent: true, opacity: 0.62, depthWrite: false,
+    emissive: 0x5c0207, emissiveIntensity: 0.25, envMapIntensity: 1.6,
+  });
+
   const matBlinkerAmber = new THREE.MeshStandardMaterial({
     color: 0x7a4400, roughness: 0.2, metalness: 0.1,
     emissive: 0xff9500, emissiveIntensity: 0.25, envMapIntensity: 1.2,
   });
 
+  // BMW-blue emissive: the corona rings modelled into this mesh light up
+  // blue-white on the real car, so the tint lives here rather than in an
+  // overlay.
   const matLightEmissive = new THREE.MeshPhysicalMaterial({
-    color: 0xdfe6f0, roughness: 0.06, metalness: 0.1,
+    color: 0x8fb4e8, roughness: 0.06, metalness: 0.1,
     transparent: true, opacity: 0.96,
-    emissive: 0xdcebff, emissiveIntensity: 0.05, envMapIntensity: 2.0,
+    emissive: 0x2f7bff, emissiveIntensity: 0.06, envMapIntensity: 2.0,
   });
+
+  // Neon outline around each lamp's own silhouette — BMW blue at the front,
+  // red at the rear — ramped at runtime with the light state.
+  const headlightRim = installRimGlow(matLightEmissive, [0.24, 0.62, 1.0], 3.4);
+  const taillightRim = installRimGlow(matTaillightRed, [1.0, 0.13, 0.16], 2.6);
 
   const matLeather = new THREE.MeshStandardMaterial({
     color: 0x17181c, roughness: 0.72, metalness: 0.05, envMapIntensity: 0.6,
@@ -726,7 +757,8 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   const subAssemblies: Record<string, SubAssemblyTransform> = {};
   const parts: ProceduralModelRuntime['parts'] = {
     wheels: [], rearWheels: [],
-    headlights: [], headlightMeshes: [], headlightBeams: [], headlightGlows: [], headlightCoronas: [],
+    headlights: [], headlightMeshes: [], headlightBeams: [], headlightGlows: [],
+    headlightRim, taillightRim,
     taillightMaterial: matTaillightRed,
     exhaustPoints: [], exhaustDirection: new THREE.Vector3(0, 0, 1),
     rearWheelPoints: [],
@@ -814,14 +846,22 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matBrakeCaliper;
         brakeCaliperMeshes.push(mesh);
         mesh.visible = false;
+      } else if (nodeName.includes('redg')) {
+        // Outer tail lens cover. Kept tinted and translucent rather than
+        // fully lit: giving the cover and the LED bars behind it the same
+        // bright material rendered the whole tail as one flat red blob,
+        // with no signature visible. The contrast is what reads as a BMW
+        // tail light.
+        mesh.material = matTailLensCover;
+        if (!tailRefMesh) tailRefMesh = mesh;
       } else if (
         nodeName.includes('rearred') ||
         nodeName.includes('reartail') ||
         nodeName.includes('rearligh') ||
-        nodeName.includes('redg') ||
         nodeName.includes('redplas') ||
         nodeName.includes('reargfs')
       ) {
+        // The LED bars inside the housing — these carry the lit signature.
         mesh.material = matTaillightRed;
         if (!tailRefMesh) tailRefMesh = mesh;
       } else if (nodeName.includes('glass')) {
@@ -836,8 +876,13 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matBlinkerAmber;
         blinkerFrontMesh = mesh;
       } else if (nodeName.includes('lightemissivea') || nodeName.includes('lightemissive')) {
+        // This mesh already contains the corona ring geometry inside each
+        // housing — the rings were modelled, they just weren't lit. So the
+        // signature comes from driving this material's emissive, not from
+        // overlaying invented ring shapes in front of the lens.
         mesh.material = matLightEmissive;
         lightEmissiveMesh = mesh;
+        parts.headlightMeshes?.push(mesh);
       } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge') || nodeName.includes('logo_bmw')) {
         mesh.material = matChromeTrim;
       } else if (nodeName.includes('leather') || nodeName.includes('int_alc') || nodeName.includes('int_seat') || nodeName.includes('stiches')) {
@@ -930,7 +975,6 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
 
     // ---- Lamp anchors & BMW Laserlight LED matrix optics ------------------
     const glowTex = createLampGlowTexture();
-    const coronaTex = createBmwCoronaTexture();
 
     if (lightEmissiveMesh) {
       const anchors = findLampAnchors(lightEmissiveMesh, centerX, rearZ);
@@ -953,36 +997,10 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         glow.scale.setScalar(0.45);
         glow.renderOrder = 4;
 
-        // BMW corona rings — a forward-facing plane sitting just inside the
-        // lens, not mapped onto the lens mesh itself (see createBmwCoronaTexture).
-        // Sized to fill most of the lens the way the real twin-corona units
-        // do, not a small ring off to one side.
-        const side = Math.sign(lamp.x - centerX) || 1;
-        const corona = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.34, 0.19),
-          new THREE.MeshBasicMaterial({
-            map: coronaTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
-            // MeshBasicMaterial runs through ACES tone mapping by default,
-            // which compresses bright additive colour toward white — exactly
-            // why the ring kept washing out pale instead of reading blue.
-            toneMapped: false,
-            depthWrite: false, side: THREE.DoubleSide,
-          })
-        );
-        // Sits proud of the lens surface — the anchor point is measured from
-        // the emissive glass mesh's own vertices (roughly its inner/rear
-        // face), and that dark, near-opaque lens glass would otherwise
-        // occlude an additive plane placed just behind it.
-        corona.position.copy(lamp).addScaledVector(beamDir, 0.09);
-        corona.lookAt(lamp.clone().sub(beamDir));
-        corona.scale.x = side;
-        corona.renderOrder = 4;
-
-        bodyAssemblyGroup.add(spot, spot.target, beam, glow, corona);
+        bodyAssemblyGroup.add(spot, spot.target, beam, glow);
         parts.headlights?.push(spot);
         parts.headlightBeams?.push(beam);
         parts.headlightGlows?.push(glow);
-        parts.headlightCoronas?.push(corona);
       });
     }
 

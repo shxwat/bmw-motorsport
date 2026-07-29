@@ -675,17 +675,26 @@ function animate() {
       mat.uniforms.uOpacity.value = 0.5 * headlightMix;
       beam.visible = headlightMix > 0.01;
     });
-    parts.headlightCoronas?.forEach((corona) => {
-      (corona.material as THREE.MeshBasicMaterial).opacity = headlightMix;
-      corona.visible = headlightMix > 0.01;
+    // The corona rings are part of the housing mesh's own geometry, so the
+    // signature is lit by ramping that mesh's emissive rather than by
+    // overlaying any extra shapes.
+    parts.headlightMeshes?.forEach((mesh) => {
+      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.06 + 1.15 * headlightMix;
     });
   }
+  // Neon outline around the headlight housings themselves.
+  if (parts.headlightRim) parts.headlightRim.value = headlightMix;
 
   // Brake lights (Taillights glow intensely during Drift/Braking)
   brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
   if (parts.taillightMaterial && (headlightMix > 0.001 || brakeMix > 0.001 || isHeadlightsOn || isDrift)) {
     // Base taillight emissive (0.45) + Headlights ON (+1.1) + Braking/Drifting (+3.5)
     parts.taillightMaterial.emissiveIntensity = 0.45 + (1.1 * headlightMix) + (3.5 * brakeMix);
+  }
+  // Taillight housings keep a faint outline always, brightening with the
+  // lights and again under braking, like a real LED signature.
+  if (parts.taillightRim) {
+    parts.taillightRim.value = 0.25 + 0.45 * headlightMix + 0.6 * brakeMix;
   }
 
   updateParticles(delta);
