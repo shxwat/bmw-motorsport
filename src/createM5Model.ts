@@ -169,19 +169,20 @@ function createBmwCoronaTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
 
-  // Real BMW LED coronas are an angular icon loop, not a plain circle, and
-  // read as saturated blue rather than white — a round white ring reads as
-  // a generic angel-eye, not specifically BMW. Hexagon-ish rounded loop
-  // approximates the icon shape closely enough at this scale.
-  const cx = size * 0.42, cy = size * 0.5, r = size * 0.22;
-  const sides = 6;
-  const points: [number, number][] = [];
-  for (let i = 0; i < sides; i++) {
-    const angle = (Math.PI * 2 * i) / sides - Math.PI / 2;
-    points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.88]);
-  }
+  // Real BMW LED coronas are a pair of angular icon loops filling most of
+  // the lens — not one small ring off to one side — and read as saturated
+  // blue rather than white. Two overlapping hexagonal loops, close enough
+  // together that their glows merge, approximates the twin-corona look.
+  const hexPoints = (cx: number, cy: number, r: number): [number, number][] => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
+      pts.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.9]);
+    }
+    return pts;
+  };
 
-  const drawLoop = (width: number, color: string, blur: number) => {
+  const drawLoop = (pts: [number, number][], width: number, color: string, blur: number) => {
     ctx.save();
     ctx.shadowColor = color;
     ctx.shadowBlur = blur;
@@ -189,19 +190,22 @@ function createBmwCoronaTexture(): THREE.CanvasTexture {
     ctx.lineWidth = width;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
   };
 
+  const r = size * 0.235;
+  const loops = [hexPoints(size * 0.36, size * 0.5, r), hexPoints(size * 0.64, size * 0.5, r)];
+
   // A wide, low-alpha blue glow plus a thin blue (not pure-white) core reads
   // as saturated blue once composited — layering in a bright white core here
   // washes the whole thing out toward white under additive blending + ACES
   // tone mapping, which is what a plain angel-eye ring did before.
-  drawLoop(13, 'rgba(35,110,255,0.55)', 30);
-  drawLoop(7, 'rgba(55,140,255,0.85)', 16);
-  drawLoop(2.5, 'rgba(130,190,255,0.95)', 5);
+  loops.forEach((pts) => drawLoop(pts, 13, 'rgba(35,110,255,0.55)', 30));
+  loops.forEach((pts) => drawLoop(pts, 7, 'rgba(55,140,255,0.85)', 16));
+  loops.forEach((pts) => drawLoop(pts, 2.5, 'rgba(130,190,255,0.95)', 5));
 
   const texture = new THREE.CanvasTexture(canvas);
   return texture;
@@ -676,8 +680,8 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   // material every frame — on a scene this heavy that alone was costing
   // most of the frame budget (FPS measured under 5 with it enabled).
   const matGlass = new THREE.MeshPhysicalMaterial({
-    color: 0x05070a, roughness: 0.02, metalness: 0.1,
-    transparent: true, opacity: 0.85,
+    color: 0xffffff, roughness: 0.0, metalness: 0.1,
+    transparent: true, opacity: 0.25,
     ior: 1.52, envMapIntensity: 2.5,
   });
 
@@ -810,7 +814,14 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matBrakeCaliper;
         brakeCaliperMeshes.push(mesh);
         mesh.visible = false;
-      } else if (nodeName.includes('rearred') || nodeName.includes('reartail') || nodeName.includes('rearligh')) {
+      } else if (
+        nodeName.includes('rearred') ||
+        nodeName.includes('reartail') ||
+        nodeName.includes('rearligh') ||
+        nodeName.includes('redg') ||
+        nodeName.includes('redplas') ||
+        nodeName.includes('reargfs')
+      ) {
         mesh.material = matTaillightRed;
         if (!tailRefMesh) tailRefMesh = mesh;
       } else if (nodeName.includes('glass')) {
@@ -944,11 +955,11 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
 
         // BMW corona rings — a forward-facing plane sitting just inside the
         // lens, not mapped onto the lens mesh itself (see createBmwCoronaTexture).
-        // Mirrored on the passenger side so both housings' rings are staggered
-        // the same way (outer-to-inner) they are on a real car.
+        // Sized to fill most of the lens the way the real twin-corona units
+        // do, not a small ring off to one side.
         const side = Math.sign(lamp.x - centerX) || 1;
         const corona = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.24, 0.16),
+          new THREE.PlaneGeometry(0.34, 0.19),
           new THREE.MeshBasicMaterial({
             map: coronaTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
             // MeshBasicMaterial runs through ACES tone mapping by default,

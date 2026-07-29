@@ -376,6 +376,7 @@ let isFlames = false;
 let flameTimer = 0;
 let isHeadlightsOn = false;
 let headlightMix = 0;
+let brakeMix = 0;
 let isSlowMo = false;
 
 let isCamTransitioning = false;
@@ -678,9 +679,13 @@ function animate() {
       (corona.material as THREE.MeshBasicMaterial).opacity = headlightMix;
       corona.visible = headlightMix > 0.01;
     });
-    if (parts.taillightMaterial) {
-      parts.taillightMaterial.emissiveIntensity = 0.45 + 1.1 * headlightMix;
-    }
+  }
+
+  // Brake lights (Taillights glow intensely during Drift/Braking)
+  brakeMix = THREE.MathUtils.lerp(brakeMix, isDrift ? 1 : 0, delta * 12);
+  if (parts.taillightMaterial && (headlightMix > 0.001 || brakeMix > 0.001 || isHeadlightsOn || isDrift)) {
+    // Base taillight emissive (0.45) + Headlights ON (+1.1) + Braking/Drifting (+3.5)
+    parts.taillightMaterial.emissiveIntensity = 0.45 + (1.1 * headlightMix) + (3.5 * brakeMix);
   }
 
   updateParticles(delta);
