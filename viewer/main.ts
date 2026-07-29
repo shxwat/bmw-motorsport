@@ -682,7 +682,7 @@ function animate() {
       // Kept modest: this material covers the whole housing interior, so a
       // big ramp here floods the entire lamp instead of reading as a lit
       // signature. The blue edge glow comes from the rim term instead.
-      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.05 + 0.45 * headlightMix;
+      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.05 + 0.22 * headlightMix;
     });
   }
   // Neon outline around the headlight housings themselves. Its tint is set

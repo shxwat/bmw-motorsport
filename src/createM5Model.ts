@@ -721,6 +721,16 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     color: 0x14161a, roughness: 0.18, metalness: 0.9, envMapIntensity: 1.6,
   });
 
+  // The roundel needs its own bright polished finish. It was falling through
+  // to the dark default trim (the mesh is named "bmwlogo", which the badge
+  // rule's "logo_bmw" check never matched), leaving it invisible on dark
+  // paint. Its UVs come from the source atlas so the blue/white quadrants
+  // can't be textured reliably — polished chrome reads correctly on any body
+  // colour, which matters more than the quadrants at this scale.
+  const matRoundel = new THREE.MeshStandardMaterial({
+    color: 0xeef2f7, roughness: 0.08, metalness: 1.0, envMapIntensity: 2.4,
+  });
+
   const matTaillightRed = new THREE.MeshPhysicalMaterial({
     color: 0x8c0206, roughness: 0.2, metalness: 0.1,
     clearcoat: 1.0, clearcoatRoughness: 0.05,
@@ -745,10 +755,14 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   // the *material* blue turned the entire housing into a blue blob, when on
   // the real car only the corona bands themselves read blue. The blue is
   // supplied by the rim term below, which is confined to silhouette edges.
+  // Deliberately dark: a real lit headlight is a dark housing with a bright
+  // signature in it. A near-white housing (what this was) blows out to white
+  // and swallows the accent colour entirely, so the accent has nothing to
+  // read against.
   const matLightEmissive = new THREE.MeshPhysicalMaterial({
-    color: 0xeef3fa, roughness: 0.06, metalness: 0.1,
+    color: 0x2b313a, roughness: 0.08, metalness: 0.25,
     transparent: true, opacity: 0.96,
-    emissive: 0xf2f7ff, emissiveIntensity: 0.05, envMapIntensity: 2.0,
+    emissive: 0x5d6b7d, emissiveIntensity: 0.05, envMapIntensity: 1.5,
   });
 
   // Neon edge glow on each lamp's own silhouette — BMW blue at the front,
@@ -758,7 +772,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
   // Headlight outline is tinted per paint finish (see paintColors.accent);
   // the tail outline stays red, as it would be on any real car.
   const headlightRim = installRimGlow(
-    matLightEmissive, new THREE.Color(paintColors[preset].accent), 5.0
+    matLightEmissive, new THREE.Color(paintColors[preset].accent), 9.0
   );
   const taillightRim = installRimGlow(matTaillightRed, new THREE.Color(0xff2128), 2.6);
 
@@ -903,7 +917,9 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
         mesh.material = matLightEmissive;
         lightEmissiveMesh = mesh;
         parts.headlightMeshes?.push(mesh);
-      } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge') || nodeName.includes('logo_bmw')) {
+      } else if (nodeName.includes('bmwlogo') || nodeName.includes('logo_bmw')) {
+        mesh.material = matRoundel;
+      } else if (nodeName.includes('carbona_max') || nodeName.includes('mirror') || nodeName.includes('badge')) {
         mesh.material = matChromeTrim;
       } else if (nodeName.includes('leather') || nodeName.includes('int_alc') || nodeName.includes('int_seat') || nodeName.includes('stiches')) {
         mesh.material = matLeather;
