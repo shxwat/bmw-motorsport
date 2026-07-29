@@ -47,6 +47,12 @@ class SoundEngine {
     try {
       const res = await fetch(url);
       if (!res.ok) return false;
+      // A dev server with SPA fallback answers a missing file with index.html
+      // and a 200, so status alone doesn't tell us the file exists. Checking
+      // the type avoids downloading and trying to decode a whole HTML page
+      // just to have it throw.
+      const type = res.headers.get('content-type') ?? '';
+      if (!type.startsWith('audio/') && !type.includes('octet-stream')) return false;
       this.revSample = await this.ctx.decodeAudioData(await res.arrayBuffer());
       return true;
     } catch {
