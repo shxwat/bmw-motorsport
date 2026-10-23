@@ -103,10 +103,11 @@ function updateRace(dt:number){
  cameraYaw=interpolateHeading(cameraYaw,yaw,1-Math.exp(-6*dt));cameraForward.set(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw));
  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),desired=car.position.clone(),look=car.position.clone();
  if(view===1){desired.addScaledVector(forward,1.05);desired.y+=1.22;look.addScaledVector(forward,32);look.y+=1;}
- else if(view===2){desired.addScaledVector(cameraForward,-6.7).addScaledVector(new THREE.Vector3(cameraForward.z,0,-cameraForward.x),4.5);desired.y+=1.65;look.addScaledVector(forward,2);look.y+=.65;}
+ else if(view===2){desired.addScaledVector(cameraForward,-6.7).addScaledVector(new THREE.Vector3(cameraForward.z,0,-cameraForward.x),4.5);desired.y+=2.25;look.addScaledVector(forward,2);look.y+=.65;}
  else{desired.addScaledVector(cameraForward,-6.8-Math.min(1.3,Math.abs(state.speed)*.02));desired.y+=2.15;look.addScaledVector(forward,3.5);look.y+=.75;}
+ if(view!==1){for(const r of rivals){if(!r.root.visible)continue;const dx=desired.x-r.root.position.x,dz=desired.z-r.root.position.z;const targetX=car.position.x-desired.x,targetZ=car.position.z-desired.z;const u=THREE.MathUtils.clamp(((r.root.position.x-desired.x)*targetX+(r.root.position.z-desired.z)*targetZ)/(targetX*targetX+targetZ*targetZ),0,.85);const lineDistance=Math.hypot(desired.x+targetX*u-r.root.position.x,desired.z+targetZ*u-r.root.position.z);if(Math.hypot(dx,dz)<4||lineDistance<1.9)desired.y=Math.max(desired.y,r.root.position.y+3.1);}}
  desired.y=Math.max(desired.y,track.heightAt(desired.x,desired.z,road.index)+.7);
- camera.position.lerp(desired,1-Math.exp(-(view===1?24:9)*dt));cameraLook.lerp(look,1-Math.exp(-(view===1?24:9)*dt));
+ camera.position.lerp(desired,1-Math.exp(-(view===1?24:9)*dt));cameraLook.lerp(look,1-Math.exp(-(view===1?24:9)*dt));if(view!==1){for(const r of rivals){if(r.root.visible&&Math.hypot(camera.position.x-r.root.position.x,camera.position.z-r.root.position.z)<3.3)camera.position.y=Math.max(camera.position.y,r.root.position.y+2.5);}}
  if(impact>.01){camera.position.x+=Math.sin(performance.now()*.06)*impact*.018;impact*=Math.exp(-8*dt);}camera.lookAt(cameraLook);
  camera.fov=THREE.MathUtils.damp(camera.fov,view===1?72:view===2?53:54+Math.min(12,Math.abs(state.speed)*.19),3,dt);camera.updateProjectionMatrix();
  const anchor=car.position.clone();anchor.x=Math.round(anchor.x*8)/8;anchor.z=Math.round(anchor.z*8)/8;world!.sun.position.copy(anchor).add(new THREE.Vector3(-140,180,-100));world!.sun.target.position.copy(anchor);world!.sun.target.updateMatrixWorld();
