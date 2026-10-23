@@ -57,3 +57,12 @@ test('nose contact uses full car length, and stops closing velocity',()=>{
  const s=makeVehicle(0,4,0);s.vz=-35;
  assert(resolveCarContact(s,{x:0,z:0,yaw:0,speed:20}));assert(s.z>4.72);assert(s.vz>=-20);
 });
+const {GRID,crowdLayout,CROWD_ROWS,CROWD_COLUMNS}=await import('../race/venue.ts');
+const {startLightCount,LIGHTS_SECONDS,INTRO_SECONDS,introShot}=await import('../race/start-sequence.ts');
+test('the starting grid has two separated rows and every car fits on the road',()=>{assert.equal(GRID.length,4);for(const [i,p] of GRID.entries()){assert(Math.abs(p.lane)+1<8.2);for(const q of GRID.slice(i+1)){assert(Math.abs(p.distance-q.distance)>5||Math.abs(p.lane-q.lane)>2);}}});
+test('grandstand population is deterministic and stays outside the racing footprint',()=>{const a=crowdLayout(),b=crowdLayout();assert.deepEqual(a,b);assert(a.length>1000&&a.length<CROWD_ROWS*CROWD_COLUMNS);for(const p of a){assert(p.x< -20);assert(p.y>1&&p.y<8);assert(Number.isFinite(p.z));}});
+test('all five lights build monotonically before the start',()=>{let old=0;const seen=new Set();for(let t=0;t<LIGHTS_SECONDS;t+=.025){const n=startLightCount(LIGHTS_SECONDS-t);assert(n>=old&&n<=5);seen.add(n);old=n;}assert.equal(seen.size,5);assert.equal(old,5);});
+test('every cinematic shot has a valid, separated camera and hands off at chase height',()=>{for(let t=0;t<=INTRO_SECONDS;t+=.05){const car=new THREE.Vector3(3,2,23),shot=introShot(t,car,0);assert(shot.position.distanceTo(shot.target)>1);assert(shot.position.y>car.y+.5);assert(shot.fov>=30&&shot.fov<=65);assert(shot.position.toArray().every(Number.isFinite));}const last=introShot(INTRO_SECONDS,new THREE.Vector3(0,2,0),0);assert(Math.abs(last.position.y-4.15)<.01);});
+const {planTraffic}=await import('../race/traffic.ts');
+test('front row stays in separate lanes when the player starts behind them',()=>{const cars=[{id:0,distance:-12,lane:-3,speed:0},{id:1,distance:-12,lane:3,speed:0}];const player={distance:-23,lane:3};const a=planTraffic(cars[0],cars,player),b=planTraffic(cars[1],cars,player);assert(a.targetLane< -2);assert(b.targetLane>2);});
+test('a following rival slows until its passing lane is clear',()=>{const a={id:1,distance:20,lane:2.5,speed:30},b={id:0,distance:24,lane:2.6,speed:22};const p=planTraffic(a,[a,b],{distance:-50,lane:0});assert(p.targetLane< -2);assert(p.speedLimit<22);});

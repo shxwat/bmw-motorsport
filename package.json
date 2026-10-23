@@ -19,5 +19,5 @@
     "typescript": "^5.6.0",
     "vite": "^5.4.10"
   },
-  "description": "Interactive Three.js 3D studio for a BMW F90 M5 Competition \u2014 runtime re-shading, M Motorsport liveries and quad-exhaust/AWD drift FX."
+  "description": "BMW M5 GP racing in Three.js with a crowded grandstand, a permanent circuit and cinematic standing starts."
 }

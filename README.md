@@ -1,16 +1,16 @@
-# M / DRIVE — BMW M5 Alpine Racing
+# M / DRIVE — BMW M5 Alpine GP
 
 A playable Three.js racing game built on the original M5 interactive studio. The studio remains at `/studio.html`.
 
 ## Race
 
-Choose one of three M5 setups and six factory paint finishes, then race three computer drivers over two laps of a procedural Alpine circuit. All selections use the same F90 model; Clubsport and Drift Works are fictional game tunes, not additional BMW production cars.
+Choose one of three M5 setups and six factory paint finishes, then race three computer drivers over two laps of a procedural GP circuit. All selections use the same F90 model; Clubsport and Drift Works are fictional game tunes, not additional BMW production cars.
 
 - Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause.
 - Touch: steering, brake, accelerator and handbrake buttons.
 - Speed-dependent steering/grip, momentum, braking, rear slip, road barriers and car contacts.
 - Animated wheel pivots, body pitch/roll, brake lights, tyre marks, continuous synthesised engine and road audio.
-- Chase, bonnet and wide cameras; race order, lap timer, local best laps and finish classification.
+- Chase, bonnet and cinematic cameras; race order, lap timer, local best laps and finish classification.
 - Seeded terrain, forest, mountain ridges, asphalt, kerbs and guardrails. Single-player, browser-local; no multiplayer backend.
 
 ```sh
@@ -31,9 +31,19 @@ The race now projects onto the exact road triangles continuously instead of snap
 
 Race-only batching combines body meshes by material, omits small hidden interior details and shares geometry with rivals. Distant rivals are culled, AI speed planning runs at 10 Hz, foliage uses cutout cards, shadows use a smaller map, and Auto graphics adjusts resolution under load. High and Performance graphics are selectable.
 
-**Watch Hot Lap** drives the actual car with the same physics; press a driving key or touch a driving control to take over. **C** cycles chase, bonnet and a low cinematic camera. A colour-changing guide marks upcoming corners. The high valley section is now a supported viaduct.
+**Watch Hot Lap** drives the actual car with the same physics; press a driving key or touch a driving control to take over. **C** cycles chase, bonnet and a low cinematic camera. A colour-changing guide marks upcoming corners. The main straight now has a permanent pit complex and a covered grandstand.
 
 `/?bench` exposes local frame timing, draw calls and triangle counts for development QA. It does not send telemetry. Tests cover continuous road seams, wheel contact on hills and sideways headings, heading-wrap interpolation, two-lap driving, batching bounds and car contacts.
+
+## GP venue and race-start sequence
+
+The fictional **Alpine Motorsport Park** is a 3.38 km permanent circuit with a long main straight, hairpins, esses, painted runoff, Armco and catch fencing. It is an original layout rather than a reconstruction of a named real-world circuit.
+
+A covered grandstand on one side holds **1,174 deterministic spectators**. The people, seats and structure are instanced, with crowd/flag movement in vertex shaders. Opposite it are pit garages, the pit apron and race control. The grid uses two staggered rows, matching the physical car spawn points.
+
+Starting a race plays a venue flyover, a low M5 hero shot and a rear-grid camera handoff. Five red start lights build up, hold, then release the race. **Enter / Skip Cinematic** skips the camera sequence while preserving the lights. Race timing begins at the green signal, and input cannot move cars before it.
+
+Car paint and glass use a single precomputed environment capture of the actual venue. It is prepared while the garage loads, not rendered again every frame. Small static minimap strokes are cached. Cinematic shots and moving gameplay are checked in the browser as well as with the automated driving/contact tests.
 
 ## Original studio and asset credits
 

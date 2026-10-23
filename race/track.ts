@@ -3,7 +3,7 @@ export const ROAD_HALF = 8.2;
 const UP = new THREE.Vector3(0, 1, 0);
 export interface RoadPoint { p: THREE.Vector3; t: THREE.Vector3; right: THREE.Vector3; distance: number; index: number }
 export function makeTrack() {
-  const points = [[0,8,0],[0,12,-190],[100,24,-310],[255,34,-290],[330,31,-180],[272,21,-62],[360,12,75],[295,7,220],[132,14,290],[-38,24,215],[-172,20,255],[-260,12,135],[-215,6,-20],[-125,6,-125],[-65,8,-80],[-65,8,100],[0,8,110]];
+  const points = [[0,2,0],[0,2,-320],[90,3,-460],[260,5,-430],[330,6,-270],[270,5,-170],[390,4,-75],[480,3,85],[400,2,250],[230,2,290],[130,3,205],[20,4,280],[-130,4,245],[-260,3,110],[-280,2,-80],[-190,2,-180],[-110,2,-90],[-110,2,190],[0,2,200]];
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p as [number,number,number])), true, 'catmullrom', .5);
   curve.arcLengthDivisions = 4000;
   const length = curve.getLength(), count = 1200, spacing = length / count;
