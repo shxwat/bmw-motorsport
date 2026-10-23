@@ -84,3 +84,38 @@ test('shipped M5 tyres keep their cambered axles and contact height through full
   advanceWheel(wheel,frame.radius*Math.PI*2,.2);assert(Math.abs(wheel.userData.rollAngle)<1e-8);resetWheel(wheel);assert(wheel.quaternion.angleTo(new THREE.Quaternion())<1e-8);
  }
 });
+const {carContact,solveCarContacts}=await import('../race/collision.ts');
+const {stepRaceField}=await import('../race/race-field.ts');
+test('AI-to-AI side contact separates both cars and preserves forward momentum',()=>{
+ const a={x:.9,z:0,yaw:0,vx:-4,vz:-30},b={x:-.9,z:0,yaw:0,vx:4,vz:-30};
+ assert(solveCarContacts([a,b])>0);assert.equal(carContact(a,b),null);
+ assert(a.x>.9&&b.x<-.9);assert(Math.abs(a.vx+b.vx)<1e-9);assert.equal(a.vz,-30);assert.equal(b.vz,-30);
+});
+test('multi-car contact against a track boundary does not push cars into each other',()=>{
+ const bodies=[{x:0,z:0,yaw:.1,vx:0,vz:-22},{x:1.5,z:0,yaw:0,vx:-2,vz:-22},{x:-1.5,z:0,yaw:0,vx:2,vz:-22},{x:0,z:3.7,yaw:-.1,vx:0,vz:-28}];
+ solveCarContacts(bodies,b=>{b.x=Math.max(-3.8,Math.min(3.8,b.x));});
+ for(let i=0;i<bodies.length;i++)for(const b of bodies.slice(i+1))assert((carContact(bodies[i],b)?.depth||0)<.002);
+});
+test('head-on cars at game top speed cannot pass through each other',()=>{
+ const a={x:0,z:10,yaw:0,vx:0,vz:-90},b={x:0,z:-10,yaw:Math.PI,vx:0,vz:90};
+ for(let i=0;i<120;i++){for(const body of [a,b]){body.x+=body.vx/120;body.z+=body.vz/120;}solveCarContacts([a,b]);assert(a.z>b.z);assert.equal(carContact(a,b),null);}
+});
+test('lapped traffic respects the same occupied lane across the finish-line seam',()=>{
+ const a={id:0,distance:998,lane:2.6,speed:30},b={id:1,distance:1003,lane:2.6,speed:20};
+ const lapped={...b,distance:3};assert.deepEqual(planTraffic(a,[a,b],{distance:500,lane:0},1000),planTraffic(a,[a,lapped],{distance:500,lane:0},1000));
+});
+test('all four cars and their interpolated render poses stay separated over two physical race laps',()=>{
+ const track=makeTrack(),rivals=GRID.slice(0,3).map(p=>{const q=track.at(p.distance),yaw=Math.atan2(-q.t.x,-q.t.z);return {distance:p.distance,lane:p.lane,speed:0,laneVelocity:0,headingOffset:0,yaw,previousYaw:yaw,previousDistance:p.distance,previousLane:p.lane,aiTimer:1,targetLane:p.lane,targetSpeed:0};});
+ const q=track.at(GRID[3].distance),s=makeVehicle(q.p.x+q.right.x*GRID[3].lane,q.p.z+q.right.z*GRID[3].lane,Math.atan2(-q.t.x,-q.t.z));
+ const progress=new LapProgress(track.length,q.distance);progress.progress=GRID[3].distance;let contacts=0,worst=0;
+ for(let frame=0;frame<120*320&&progress.laps<2;frame++){
+  const previous={...s};let road=track.nearest(s.x,s.z,track.at(progress.progress).index);
+  stepVehicle(s,showcaseInput(track,s,road.distance),TUNES[0],1/120);contacts+=stepRaceField(track,s,progress.progress,rivals,1/120);
+  road=track.nearest(s.x,s.z,road.index);progress.update(road.distance);
+  for(const alpha of [0,.5,1]){
+   const bodies=[{x:THREE.MathUtils.lerp(previous.x,s.x,alpha),z:THREE.MathUtils.lerp(previous.z,s.z,alpha),yaw:interpolateHeading(previous.yaw,s.yaw,alpha)},...rivals.map(r=>{const p=track.at(THREE.MathUtils.lerp(r.previousDistance,r.distance,alpha)),lane=THREE.MathUtils.lerp(r.previousLane,r.lane,alpha);return {x:p.p.x+p.right.x*lane,z:p.p.z+p.right.z*lane,yaw:interpolateHeading(r.previousYaw,r.yaw,alpha)};})];
+   for(let a=0;a<4;a++)for(let b=a+1;b<4;b++)worst=Math.max(worst,carContact(bodies[a],bodies[b])?.depth||0);
+  }
+ }
+ assert.equal(progress.laps,2);assert(contacts>0,'race must exercise real contacts');assert(worst<.002,`rendered cars overlap by ${worst}m`);assert(rivals.every(r=>r.distance>track.length),'all AI drivers must continue racing');
+});
