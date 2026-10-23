@@ -21,3 +21,39 @@ test('a driver can complete two physical laps without leaving the circuit',()=>{
  }
  assert.equal(laps.laps,2);assert(furthest<8.2,`driver left road by ${furthest.toFixed(2)}m`);
 });
+const {roadPose,interpolateHeading}=await import('../race/pose.ts');
+const contacts=[{x:-.82,y:-.15,z:1.47},{x:.82,y:-.15,z:1.47},{x:-.82,y:-.15,z:-1.47},{x:.82,y:-.15,z:-1.47}];
+test('road height is continuous through every sample, including the start line',()=>{
+ const track=makeTrack();let maxJump=0;
+ for(let i=0;i<track.samples.length;i++){const d=i/track.samples.length*track.length;for(const lane of [-6,0,6]){const a=track.at(d-.002),b=track.at(d+.002);const x=a.p.clone().addScaledVector(a.right,lane),y=b.p.clone().addScaledVector(b.right,lane);maxJump=Math.max(maxJump,Math.abs(track.heightAt(x.x,x.z)-track.heightAt(y.x,y.z)));}}
+ assert(maxJump<.008,`height discontinuity ${maxJump.toFixed(4)}m`);
+});
+test('four wheel contacts stay above the mesh on slopes and at sideways headings',()=>{
+ const track=makeTrack();let worst=Infinity,biggestGap=0;
+ for(let d=0;d<track.length;d+=9){const q=track.at(d);for(const turn of [-.65,0,.65]){const yaw=Math.atan2(-q.t.x,-q.t.z)+turn;const p=q.p.clone().addScaledVector(q.right,5);const pose=roadPose(track,p.x,p.z,yaw,contacts,q.index);for(const c of contacts){const v=q.p.clone().set(c.x,c.y,c.z).applyQuaternion(pose.quaternion).add(pose.position);const gap=v.y-track.heightAt(v.x,v.z,q.index);worst=Math.min(worst,gap);biggestGap=Math.max(biggestGap,gap);}}}
+ assert(worst>=.0079,`wheel penetrated road: ${worst}m`);assert(biggestGap<.16,`car floats ${biggestGap}m`);
+});
+test('render interpolation crosses the heading wrap without a spin',()=>{assert(Math.abs(interpolateHeading(Math.PI-.01,-Math.PI+.01,.5)-Math.PI)<1e-9);});
+const {showcaseInput}=await import('../race/driver.ts');
+test('the visible hot-lap driver completes two laps using the playable physics',()=>{
+ const track=makeTrack(),q=track.at(0),s=makeVehicle(q.p.x,q.p.z,Math.atan2(-q.t.x,-q.t.z)),laps=new LapProgress(track.length,0);let road=track.nearest(s.x,s.z),maxOffset=0;
+ for(let i=0;i<120*350&&laps.laps<2;i++){stepVehicle(s,showcaseInput(track,s,road.distance),TUNES[0],1/120);road=track.nearest(s.x,s.z,road.index);maxOffset=Math.max(maxOffset,Math.abs(road.offset));laps.update(road.distance);}assert.equal(laps.laps,2);assert(maxOffset<7.2,`showcase ran off track ${maxOffset.toFixed(2)}m`);
+});
+const THREE=await import('three');
+const {batchCarBody}=await import('../race/optimize.ts');
+test('race batching preserves exterior paint and transformed body bounds',()=>{
+ const root=new THREE.Group(),body=new THREE.Group();body.name='BodyShellAssembly';root.add(body);
+ const material=new THREE.MeshStandardMaterial();
+ for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(2,1,2),material);m.name=i===0?'f_bmw_119_Carpaint_0':'exterior_trim';m.position.set(i*1.2,.5,i*.7);m.rotation.y=i*.3;body.add(m);}
+ root.updateMatrixWorld(true);const before=new THREE.Box3().setFromObject(root);batchCarBody(root);const after=new THREE.Box3().setFromObject(root);assert(before.min.distanceTo(after.min)<1e-6);assert(before.max.distanceTo(after.max)<1e-6);let visibleMeshes=0;root.traverseVisible(o=>{if(o instanceof THREE.Mesh)visibleMeshes++;});assert.equal(visibleMeshes,1);
+});
+const {resolveCarContact}=await import('../race/collision.ts');
+test('side contact separates car bodies without destroying forward momentum',()=>{
+ const s=makeVehicle(1.5,0,0);s.vx=-3;s.vz=-30;
+ assert(resolveCarContact(s,{x:0,z:0,yaw:0,speed:30}));assert(s.x>1.88);assert.equal(s.vz,-30);
+ const velocity=s.vz;assert.equal(resolveCarContact(s,{x:0,z:0,yaw:0,speed:30}),false);assert.equal(s.vz,velocity);
+});
+test('nose contact uses full car length, and stops closing velocity',()=>{
+ const s=makeVehicle(0,4,0);s.vz=-35;
+ assert(resolveCarContact(s,{x:0,z:0,yaw:0,speed:20}));assert(s.z>4.72);assert(s.vz>=-20);
+});

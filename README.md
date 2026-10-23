@@ -25,6 +25,16 @@ The driving model is an approachable game simulation; it is not a validated vehi
 
 The car GLB and required Draco decoder ship locally. Optional Google Fonts fall back to system fonts when unavailable. Audio starts after a user gesture and is initially muted.
 
+## Driving and rendering update
+
+The race now projects onto the exact road triangles continuously instead of snapping elevation to sample points. Four tyre contact patches set the chassis position and orientation; fixed-step physics is interpolated for display, and both camera position and aim are damped. Tighter turns were rounded and keyboard steering now uses progressive corner drag and a smooth grip limit. Oriented car footprints resolve contacts without repeatedly erasing forward momentum.
+
+Race-only batching combines body meshes by material, omits small hidden interior details and shares geometry with rivals. Distant rivals are culled, AI speed planning runs at 10 Hz, foliage uses cutout cards, shadows use a smaller map, and Auto graphics adjusts resolution under load. High and Performance graphics are selectable.
+
+**Watch Hot Lap** drives the actual car with the same physics; press a driving key or touch a driving control to take over. **C** cycles chase, bonnet and a low cinematic camera. A colour-changing guide marks upcoming corners. The high valley section is now a supported viaduct.
+
+`/?bench` exposes local frame timing, draw calls and triangle counts for development QA. It does not send telemetry. Tests cover continuous road seams, wheel contact on hills and sideways headings, heading-wrap interpolation, two-lap driving, batching bounds and car contacts.
+
 ## Original studio and asset credits
 
 # BMW F90 M5 Competition — Interactive 3D Studio

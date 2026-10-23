@@ -3,43 +3,49 @@ export interface DriveInput { throttle: number; brake: number; steer: number; ha
 export interface VehicleState { x: number; z: number; yaw: number; vx: number; vz: number; steer: number; speed: number; slip: number; acceleration: number; rpm: number; gear: number }
 export interface Tune { id: string; name: string; power: string; drive: string; acceleration: number; topSpeed: number; grip: number; description: string }
 export const TUNES: Tune[] = [
-  { id:'competition', name:'M5 Competition', power:'617', drive:'M xDrive', acceleration:10.4, topSpeed:84, grip:10.8, description:'The all-rounder. Planted, precise, brutally quick.' },
-  { id:'clubsport', name:'M5 Clubsport', power:'680', drive:'Track setup', acceleration:11.3, topSpeed:88, grip:12.6, description:'A fictional circuit tune. More grip. Later braking.' },
-  { id:'drift', name:'M5 Drift Works', power:'720', drive:'Rear-drive tune', acceleration:11.8, topSpeed:90, grip:8.2, description:'A fictional drift tune. Loose rear. Big commitment.' },
+  { id:'competition', name:'M5 Competition', power:'617', drive:'M xDrive', acceleration:10.4, topSpeed:84, grip:18.5, description:'The all-rounder. Planted, precise, brutally quick.' },
+  { id:'clubsport', name:'M5 Clubsport', power:'680', drive:'Track setup', acceleration:11.3, topSpeed:88, grip:21, description:'A fictional circuit tune. More grip. Later braking.' },
+  { id:'drift', name:'M5 Drift Works', power:'720', drive:'Rear-drive tune', acceleration:11.8, topSpeed:90, grip:15, description:'A fictional drift tune. Loose rear. Big commitment.' },
 ];
 export function makeVehicle(x=0,z=0,yaw=0): VehicleState { return {x,z,yaw,vx:0,vz:0,steer:0,speed:0,slip:0,acceleration:0,rpm:850,gear:1}; }
 export function stepVehicle(s:VehicleState, input:DriveInput, tune:Tune, dt:number, offroad=false) {
-  const fx=-Math.sin(s.yaw), fz=-Math.cos(s.yaw), rx=Math.cos(s.yaw), rz=-Math.sin(s.yaw);
-  let forward=s.vx*fx+s.vz*fz, lateral=s.vx*rx+s.vz*rz;
-  const oldSpeed=forward;
-  const steeringLimit=0.48/(1+Math.abs(forward)*0.018);
-  s.steer+=(input.steer*steeringLimit-s.steer)*(1-Math.exp(-7*dt));
-  const braking=input.brake*(forward>0.5?15:0);
-  const reverse=input.brake && forward<0.5 && input.throttle===0 ? -3.5 : 0;
+  const fx=-Math.sin(s.yaw),fz=-Math.cos(s.yaw),rx=Math.cos(s.yaw),rz=-Math.sin(s.yaw);
+  let forward=s.vx*fx+s.vz*fz,lateral=s.vx*rx+s.vz*rz;
+  const oldSpeed=forward, speed=Math.abs(forward);
+  const steeringLimit=0.63/(1+speed*.014);
+  const requested=input.steer*steeringLimit;
+  const response=input.steer===0?12:9;
+  s.steer+=(requested-s.steer)*(1-Math.exp(-response*dt));
+  const braking=input.brake*(forward>.35?17:0);
+  const reverse=input.brake&&forward<=.35&&input.throttle===0?-4:0;
   const thrust=input.throttle*tune.acceleration*Math.max(0,1-Math.pow(Math.max(0,forward)/tune.topSpeed,1.8));
-  const resistance=(0.16+forward*forward*0.0011)*(Math.sign(forward)||0);
+  const resistance=(.2+forward*forward*.0011)*Math.sign(forward);
   forward+=(thrust-braking+reverse-resistance)*dt;
-  if (input.brake && oldSpeed>0 && forward<0) forward=0;
-  if (offroad) forward*=Math.exp(-0.65*dt);
+  if(input.brake&&oldSpeed>0&&forward<0)forward=0;
+  if(offroad)forward*=Math.exp(-.55*dt);
   forward=Math.max(-9,forward);
-  const grip=tune.grip*(offroad?0.55:1)*(input.handbrake?0.62:1);
-  let yawRate=forward/2.98*Math.tan(s.steer);
+  const grip=tune.grip*(offroad?.65:1)*(input.handbrake?.7:1);
+  const requestedYaw=forward/2.98*Math.tan(s.steer);
   const maxYaw=grip/Math.max(5,Math.abs(forward));
-  yawRate=Math.max(-maxYaw,Math.min(maxYaw,yawRate));
-  if(input.handbrake && Math.abs(forward)>6) { yawRate*=1.55; forward*=Math.exp(-0.35*dt); }
+  let yawRate=maxYaw*Math.tanh(requestedYaw/maxYaw);
+  // Progressive corner drag makes keyboard cornering forgiving instead of a sudden grip wall.
+  const demand=Math.abs(requestedYaw)*Math.abs(forward);
+  if(demand>grip)forward*=Math.exp(-Math.min(.7,(demand/grip-1)*.18)*dt);
+  if(input.handbrake&&speed>6){yawRate*=1.4;forward*=Math.exp(-.32*dt);}
   const dyaw=yawRate*dt;
-  // Preserve momentum while the body turns; grip progressively brings it back in line.
-  lateral+=forward*Math.sin(dyaw);
-  lateral*=Math.exp(-(input.handbrake?1.4:tune.id==='drift'?5.0:10)*dt);
+  // Rotate the existing momentum into the new body frame, then apply tyre grip.
+  const newLateral=lateral*Math.cos(dyaw)+forward*Math.sin(dyaw);
+  forward=forward*Math.cos(dyaw)-lateral*Math.sin(dyaw);
+  lateral=newLateral*Math.exp(-(input.handbrake?1.25:tune.id==='drift'?6:12)*dt);
   s.yaw+=dyaw;
-  const nfx=-Math.sin(s.yaw), nfz=-Math.cos(s.yaw), nrx=Math.cos(s.yaw), nrz=-Math.sin(s.yaw);
-  s.vx=nfx*forward+nrx*lateral; s.vz=nfz*forward+nrz*lateral;
-  s.x+=s.vx*dt; s.z+=s.vz*dt;
-  s.speed=forward; s.slip=Math.abs(lateral); s.acceleration=(forward-oldSpeed)/dt;
-  const gearSpeeds=[0,15,26,38,51,65,80,95];
-  const gear=Math.min(7,Math.max(1,gearSpeeds.findIndex(v=>v>Math.abs(forward))));
-  s.gear=forward<-.4?-1:gear;
-  s.rpm=850+Math.min(1,Math.abs(forward)/(gearSpeeds[gear]||95))*6000;
+  s.vx=-Math.sin(s.yaw)*forward+Math.cos(s.yaw)*lateral;
+  s.vz=-Math.cos(s.yaw)*forward-Math.sin(s.yaw)*lateral;
+  s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=forward;s.slip=Math.abs(lateral);
+  const rawAcceleration=(forward-oldSpeed)/dt;
+  s.acceleration+=(rawAcceleration-s.acceleration)*(1-Math.exp(-8*dt));
+  const thresholds=[0,15,26,38,51,65,80,95];
+  const gear=Math.min(7,Math.max(1,thresholds.findIndex(v=>v>Math.abs(forward))));
+  s.gear=forward<-.4?-1:gear;s.rpm=850+Math.min(1,Math.abs(forward)/(thresholds[gear]||95))*6000;
 }
 export function formatTime(seconds:number) { if(!Number.isFinite(seconds)) return '—'; const m=Math.floor(seconds/60); return `${String(m).padStart(2,'0')}:${(seconds%60).toFixed(2).padStart(5,'0')}`; }
 export class LapProgress {
