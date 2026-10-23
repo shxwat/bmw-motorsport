@@ -1,3 +1,32 @@
+# M / DRIVE — BMW M5 Alpine Racing
+
+A playable Three.js racing game built on the original M5 interactive studio. The studio remains at `/studio.html`.
+
+## Race
+
+Choose one of three M5 setups and six factory paint finishes, then race three computer drivers over two laps of a procedural Alpine circuit. All selections use the same F90 model; Clubsport and Drift Works are fictional game tunes, not additional BMW production cars.
+
+- Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause.
+- Touch: steering, brake, accelerator and handbrake buttons.
+- Speed-dependent steering/grip, momentum, braking, rear slip, road barriers and car contacts.
+- Animated wheel pivots, body pitch/roll, brake lights, tyre marks, continuous synthesised engine and road audio.
+- Chase, bonnet and wide cameras; race order, lap timer, local best laps and finish classification.
+- Seeded terrain, forest, mountain ridges, asphalt, kerbs and guardrails. Single-player, browser-local; no multiplayer backend.
+
+```sh
+npm install
+npm run dev
+npm run typecheck
+npm test              # Node 22.18+ / TypeScript stripping
+npm run build        # Includes racing and the original studio
+```
+
+The driving model is an approachable game simulation; it is not a validated vehicle dynamics model. Best laps stay on the current browser/device and setup.
+
+The car GLB and required Draco decoder ship locally. Optional Google Fonts fall back to system fonts when unavailable. Audio starts after a user gesture and is initially muted.
+
+## Original studio and asset credits
+
 # BMW F90 M5 Competition — Interactive 3D Studio
 
 A browser-based 3D car studio built with **Three.js**, **TypeScript** and **Vite** — the second car in the same procedural-studio pipeline as [ferrari-458-threejs](https://github.com/shxwat/ferrari-458-threejs).
