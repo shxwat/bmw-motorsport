@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {wheelFrame} from './wheel-motion.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
@@ -1087,17 +1088,25 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     // ---- Split merged tire/rim/brake meshes into four rotatable wheel pivots ----
     if (tireMeshes.length) {
       const centers = findWheelCenters(tireMeshes[0], centerX, rearZ);
+      const pointBuckets=(meshes:THREE.Mesh[])=>{
+        const buckets:THREE.Vector3[][]=WHEEL_KEYS.map(()=>[]);
+        for(const mesh of meshes){const pos=mesh.geometry.getAttribute('position');for(let i=0;i<pos.count;i++){const p=new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);buckets[nearestWheelKey(p,centers)].push(p);}}
+        return buckets;
+      };
+      const tyrePoints=pointBuckets(tireMeshes),discPoints=pointBuckets(brakeDiskMeshes);
+      const frames=WHEEL_KEYS.map((_key,i)=>wheelFrame(tyrePoints[i],discPoints[i]));
+      WHEEL_KEYS.forEach((key,i)=>centers[key].copy(frames[i].center));
 
       const wheelPivots: Record<WheelKey, THREE.Group> = {} as Record<WheelKey, THREE.Group>;
-      WHEEL_KEYS.forEach((key) => {
+      WHEEL_KEYS.forEach((key,i) => {
         const pivot = new THREE.Group();
         pivot.name = `Wheel_${key}`;
-        // YXZ so steering (Y) is applied before roll (X), which means roll
-        // happens about the *steered* axle. With the default XYZ order a
-        // steered front wheel rolls about the unsteered axis and visibly
-        // skews. It also lets callers drive both from Euler angles instead of
-        // mixing rotation.y assignment with rotateX(), which fight each other.
+        // The source wheels have baked camber. A world-X roll makes their
+        // axle precess every revolution, so retain the measured axle instead.
         pivot.rotation.order = 'YXZ';
+        pivot.userData.rollAxis=frames[i].axis.toArray();
+        pivot.userData.rollingRadius=frames[i].radius;
+        pivot.userData.rollAngle=0;
         pivot.position.copy(centers[key]);
         wheelsAssemblyGroup.add(pivot);
         wheelPivots[key] = pivot;

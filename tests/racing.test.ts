@@ -66,3 +66,21 @@ test('every cinematic shot has a valid, separated camera and hands off at chase 
 const {planTraffic}=await import('../race/traffic.ts');
 test('front row stays in separate lanes when the player starts behind them',()=>{const cars=[{id:0,distance:-12,lane:-3,speed:0},{id:1,distance:-12,lane:3,speed:0}];const player={distance:-23,lane:3};const a=planTraffic(cars[0],cars,player),b=planTraffic(cars[1],cars,player);assert(a.targetLane< -2);assert(b.targetLane>2);});
 test('a following rival slows until its passing lane is clear',()=>{const a={id:1,distance:20,lane:2.5,speed:30},b={id:0,distance:24,lane:2.6,speed:22};const p=planTraffic(a,[a,b],{distance:-50,lane:0});assert(p.targetLane< -2);assert(p.speedLimit<22);});
+const {wheelFrame,setWheelMotion,advanceWheel,resetWheel}=await import('../src/wheel-motion.ts');
+const {loadWheelAsset}=await import('./wheel-asset.ts');
+test('shipped M5 tyres keep their cambered axles and contact height through full revolutions and steering',async()=>{
+ const wheels=await loadWheelAsset();assert.equal(wheels.length,4);
+ for(const data of wheels){
+  const frame=wheelFrame(data.tyre,data.disc),wheel=new THREE.Group();wheel.userData.rollAxis=frame.axis.toArray();wheel.userData.rollingRadius=frame.radius;
+  assert(frame.radius>.34&&frame.radius<.36);assert(Math.abs(frame.axis.y)>.01,'fixture must retain authored camber');
+  let low=Infinity,high=-Infinity;
+  for(let angle=0;angle<Math.PI*2;angle+=.04){
+   setWheelMotion(wheel,angle,.35);
+   const axle=frame.axis.clone().applyQuaternion(wheel.quaternion),expected=frame.axis.clone().applyAxisAngle(new THREE.Vector3(0,1,0),.35);
+   assert(axle.distanceTo(expected)<1e-10,'spin must not precess the axle');
+   const bottom=Math.min(...data.tyre.map(p=>p.clone().sub(frame.center).applyQuaternion(wheel.quaternion).y));low=Math.min(low,bottom);high=Math.max(high,bottom);
+  }
+  assert(high-low<.001,`tyre changes contact height by ${(high-low)*1000}mm`);
+  advanceWheel(wheel,frame.radius*Math.PI*2,.2);assert(Math.abs(wheel.userData.rollAngle)<1e-8);resetWheel(wheel);assert(wheel.quaternion.angleTo(new THREE.Quaternion())<1e-8);
+ }
+});

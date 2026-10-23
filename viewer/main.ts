@@ -1,3 +1,4 @@
+import {advanceWheel,setWheelMotion} from '../src/wheel-motion.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -703,16 +704,11 @@ function animate() {
 
     // Rears spinning hard; fronts on opposite lock and rolling as they're
     // dragged around the circle.
-    parts.rearWheels?.forEach((w) => { w.rotation.x += delta * 60.0 * intensity; });
-    // Steer and roll both go through Euler angles on a YXZ pivot. Setting
-    // rotation.y while also calling rotateX() mixes Euler assignment with
-    // quaternion composition, and the two overwrite each other's work every
-    // frame — which skewed the front wheels out of the arch.
+    parts.rearWheels?.forEach((w) => { advanceWheel(w,delta * 60.0 * intensity*(w.userData.rollingRadius||.35)); });
     const steerAngle = THREE.MathUtils.degToRad(-32) * intensity;
     parts.wheels?.forEach((w) => {
       if (!w.name.includes('front')) return;
-      w.rotation.y = steerAngle;
-      w.rotation.x += delta * 9.0 * intensity;
+      advanceWheel(w,delta * 9.0 * intensity*(w.userData.rollingRadius||.35),steerAngle);
     });
 
     // Body leans out of the turn and squats on the rear axle.
@@ -740,7 +736,7 @@ function animate() {
       model.position.set(0, 0, 0);
       model.rotation.y = 0;
       donutAngle = 0;
-      parts.wheels?.forEach((w) => { if (w.name.includes('front')) w.rotation.y = 0; });
+      parts.wheels?.forEach((w) => { if (w.name.includes('front')) setWheelMotion(w,w.userData.rollAngle||0); });
       if (statusVal) statusVal.innerText = 'Idle';
       endDriftCamera();
     }
