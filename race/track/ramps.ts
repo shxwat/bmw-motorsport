@@ -112,7 +112,7 @@ export function createStuntFeatures(scene: THREE.Scene, track: Track) {
   underpass.position.copy(q.p);
   underpass.rotation.y = yaw;
   const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(34, 0.5, STUNT_GAP.end - STUNT_GAP.start + 8),
+    new THREE.BoxGeometry(64, 0.5, 64),
     new THREE.MeshStandardMaterial({ color: 0x101d25, roughness: 0.9 }),
   );
   floor.position.y = -6;

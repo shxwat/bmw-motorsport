@@ -68,3 +68,17 @@ Airtime and completed rotations earn points. Four wheel contacts within 15° of 
 The scripted driver limits its underpass approach speed so the landing zone ends before the following tight bend. The whole-circuit assertion allows lateral flight within the usable road width rather than demanding the earlier ground-only centreline tolerance; it still requires the entire car to fit on asphalt.
 
 Phase 3 browser gate: two laps finished P3 in **4:07.27**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors. All six required captures inspected. Live telemetry confirms zero wheel contacts during takeoff/flight and four contacts on a perfect landing; 1.98 s airtime earned 1,194 points. 50 tests pass.
+
+## Phase 4 implementation
+
+The local CC0 **Kloppenheim 06 (Pure Sky)** HDRI by Greg Zaal and Jarod Guest is loaded with RGBELoader, convolved with PMREM, and used for the sky and real-time material reflection sampling. Source/license/hash are bundled in `public/environments/LICENSE.md`; no external asset host is needed during gameplay. The race defaults to Marina Bay Blue, with restrained paint micro-normals, clearcoat 1, roughness 0.11 and tinted glass.
+
+`postprocessing` is pinned to **6.39.5**. The HDR pipeline has explicitly selected light/flame bloom, a radial-motion effect, AgX tone mapping, SMAA and subtle vignette/contrast. Paint meshes are not selected for bloom. The SMAA shader variant stays compiled while quality tiers change, avoiding quality-switch shader compilation. The player-following directional shadow snaps in light-space texels rather than a coarse world grid.
+
+The road is 24 m wide. Kerbs, painted edge lines, runoff, physical barriers, fencing and the venue gantry share the wider corridor dimensions. The asphalt repeats every 8 m and has separate tangent-space normal and roughness maps. High/medium/low settings adapt to sustained measured frame time, with a ceiling after a tier fails so the game does not repeatedly oscillate into an expensive tier.
+
+The long browser regression exposed an off-track failure that unit laps had missed: cars launched over a barrier could fall through the visual ground. Rendering and collision now share the physical terrain triangles, including the excavation for the underpass. A car thrown beyond the barrier has a dedicated terrain-landing regression. Genuine out-of-bounds cases use checkpoint recovery; this does not clamp normal driving poses to the road. The player receives a visible 3 s penalty; rivals use the same recovery boundary.
+
+The scripted driver uses speed-scaled pure-pursuit steering, instead of applying a fixed heading-error gain to the native suspension vehicle. Side-kicker air leveling waits for a complete roll (with a safety timeout) so wider-road surface variations do not prematurely cancel a barrel roll.
+
+Phase 4 browser gate: two laps finished in **4:10.72**, **60.00 average gameplay FPS**, **16.8 ms worst gameplay frame**, **16.7 ms p95**, no browser errors. The separate startup log records a **500 ms frame at race time 0**, before the two-second warm-up exclusion; it is not counted as smooth gameplay. Auto quality advanced from medium to high without an in-race spike. All six required screenshots inspected; 55 tests pass.

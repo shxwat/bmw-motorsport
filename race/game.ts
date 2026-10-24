@@ -34,21 +34,25 @@ import { createTyreFeedback } from './fx/tyre-feedback.ts';
 import { rewardNitro } from './vehicle/nitro.ts';
 import { createRaceEffects } from './fx/effects.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
-import { createFinishPass } from './fx/finish-pass.ts';
+import { createPostPipeline } from './fx/post-pipeline.ts';
+import { AutoQuality, QUALITY_SETTINGS, type QualityTier } from './fx/quality.ts';
+import { BARRIER_OFFSET } from './track/path.ts';
+import { loadCircuitEnvironment, followShadow } from './track/environment.ts';
 import { createStuntDirector } from './camera/stunt-director.ts';
 import { createRaceCamera } from './camera/chase.ts';
 import { createLegacyHud } from './ui/legacy-hud.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').appendChild(renderer.domElement);
-const finishPass = createFinishPass(renderer);
+const finishPass = createPostPipeline(renderer);
+renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 6000);
 camera.position.set(8, 3.2, 9);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -94,7 +98,7 @@ spot.position.set(2, 9, 2);
 spot.castShadow = true;
 spot.shadow.mapSize.set(1024, 1024);
 garageScene.add(spot, spot.target);
-const car = createM5BossModel({ preset: 'alpinewhite', castShadow: true, receiveShadow: false });
+const car = createM5BossModel({ preset: 'marinabayblue', castShadow: true, receiveShadow: false });
 garageScene.add(car);
 const runtime = car.userData.sculptRuntime as ProceduralModelRuntime;
 export const audio = new DrivingAudio();
@@ -103,6 +107,7 @@ $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
 let world: ReturnType<typeof createWorld> | undefined;
 let effects: ReturnType<typeof createRaceEffects> | undefined;
 let tyreFeedback: ReturnType<typeof createTyreFeedback>;
+let outOfBoundsTime = 0;
 let crashSlowMo = 0,
   scrapeCooldown = 0;
 const nearMissTimes = new Map<number, number>(),
@@ -116,7 +121,7 @@ let player: PhysicsCar;
 let ready = false,
   groundOffset = 0,
   selected = 0,
-  finish: PaintPreset = 'alpinewhite';
+  finish: PaintPreset = 'marinabayblue';
 let mode: 'garage' | 'intro' | 'countdown' | 'racing' | 'paused' | 'finished' = 'garage';
 let pausedFrom: 'intro' | 'countdown' | 'racing' = 'racing';
 let time = 0,
@@ -171,6 +176,7 @@ interface Rival {
   targetSpeed: number;
   aiTimer: number;
   spin: number;
+  offTrackTime?: number;
 }
 const rivals: Rival[] = [];
 const contactShadows = Array.from({ length: 4 }, () => contactShadow());
@@ -231,10 +237,22 @@ function applyRacePaint(p: PaintPreset) {
       o.material.clearcoat > 0
     ) {
       o.material.metalness = p === 'alpinewhite' ? 0.25 : 0.62;
-      o.material.envMapIntensity = 1.35;
+      o.material.envMapIntensity = 1;
+      o.material.roughness = 0.11;
+      o.material.clearcoat = 1;
       o.material.clearcoatRoughness = 0.09;
-      o.material.clearcoatNormalScale.set(0.015, 0.015);
-      o.material.normalScale.set(0.045, 0.045);
+      o.material.clearcoatNormalScale.set(0.003, 0.003);
+      o.material.normalScale.set(0.012, 0.012);
+    } else if (
+      o instanceof THREE.Mesh &&
+      o.material instanceof THREE.MeshPhysicalMaterial &&
+      o.material.transparent &&
+      o.material.opacity < 0.8
+    ) {
+      o.material.color.set(0x2d4151);
+      o.material.opacity = 0.52;
+      o.material.roughness = 0.045;
+      o.material.envMapIntensity = 1.1;
     }
   });
   if (runtime.parts.headlightRim) runtime.parts.headlightRim.color.value.set(0xc9e6ff);
@@ -256,6 +274,7 @@ runtime.onReady(() => {
   groundOffset = -min;
   batchCarBody(car);
   applyRacePaint(finish);
+  $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
   car.position.y = groundOffset;
   runtime.parts.headlightRim!.amount.value = 0.32;
   runtime.parts.taillightRim!.amount.value = 0.5;
@@ -315,7 +334,8 @@ runtime.onReady(() => {
   $('start-label').textContent = 'PREPARING CIRCUIT';
   requestAnimationFrame(async () => {
     ensureWorld();
-    dynamics = await createRacePhysics(track);
+    await loadCircuitEnvironment(renderer, world!.scene, world!.skyDome);
+    dynamics = await createRacePhysics(track, world!.terrain.geometry);
     const mounts = wheels.map((w) => ({
       x: w.position.x,
       y: w.position.y,
@@ -351,13 +371,7 @@ function clearInput() {
 function ensureWorld() {
   if (world) return;
   world = createWorld(track);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  world.scene.position.y = -4.2;
-  world.scene.updateMatrixWorld(true);
-  world.scene.environment = pmrem.fromScene(world.scene, 0.04, 0.1, 3000).texture;
-  world.scene.position.y = 0;
-  world.scene.updateMatrixWorld(true);
-  pmrem.dispose();
+  applyQuality(activeTier);
   contactShadows.forEach((s) => world!.scene.add(s));
   tyreFeedback = createTyreFeedback(world.scene);
   effects = createRaceEffects(
@@ -380,6 +394,7 @@ function startRace(demo = false) {
   pendingImpacts.length = 0;
   impactFlash = 0;
   impactCooldown = 0;
+  outOfBoundsTime = 0;
   showcase = demo;
   if (!ready) return;
   ensureWorld();
@@ -418,6 +433,7 @@ function startRace(demo = false) {
     r.distance = GRID[i].distance;
     r.previousDistance = r.distance;
     r.aiTimer = 1;
+    r.offTrackTime = 0;
     r.spin = 0;
     r.wheels.forEach(resetWheel);
     r.speed = 0;
@@ -723,11 +739,30 @@ function flushImpactEffects() {
 }
 function physics(dt: number) {
   impactCooldown = Math.max(0, impactCooldown - dt);
+  const outside = track.nearest(state.x, state.z);
+  outOfBoundsTime = Math.abs(outside.offset) > BARRIER_OFFSET + 0.6 ? outOfBoundsTime + dt : 0;
+  if (player.current.position.y < outside.p.y - 12 || outOfBoundsTime > 4) {
+    time += 3;
+    road = outside;
+    reset();
+    outOfBoundsTime = 0;
+    setNotice('CHECKPOINT RECOVERY · +3s', 2);
+  }
   scrapeCooldown = Math.max(0, scrapeCooldown - dt);
   const drive = (activeDrive = showcase ? showcaseInput(track, state, road.distance) : input());
   const rivalInputs = rivals.map((r, i) => {
     const c = r.physical!,
       q = track.nearest(c.state.x, c.state.z);
+    r.offTrackTime = Math.abs(q.offset) > BARRIER_OFFSET + 0.6 ? (r.offTrackTime || 0) + dt : 0;
+    if (c.current.position.y < q.p.y - 12 || r.offTrackTime > 4) {
+      const charge = c.state.nitro,
+        damage = c.state.damage;
+      c.reset(q.distance, 0);
+      c.state.nitro = charge;
+      c.state.damage = damage;
+      r.lap!.last = q.distance;
+      r.offTrackTime = 0;
+    }
     // All drivers use the same suspension, engine forces and contact solver.
     const command = showcaseInput(track, c.state, q.distance);
     command.throttle *= 0.96 + i * 0.012;
@@ -869,12 +904,7 @@ function updateRace(dt: number) {
     : `<small>${player.stunt.perfect ? 'PERFECT LANDING' : 'TOUCHDOWN'}</small><strong>+${Math.round(player.stunt.airtime * 350) + (player.stunt.perfect ? 500 : 100)} <b>PTS</b></strong><span>${player.stunt.score.toLocaleString()} TOTAL</span>`;
   impact = raceCamera.update({ mode, introTime, car, yaw, state, view, rivals, road, impact }, dt);
   renderCamera = stuntDirector.update(camera, car, player.stunt);
-  const anchor = car.position.clone();
-  anchor.x = Math.round(anchor.x * 8) / 8;
-  anchor.z = Math.round(anchor.z * 8) / 8;
-  world!.sun.position.copy(anchor).add(world!.sunOffset);
-  world!.sun.target.position.copy(anchor);
-  world!.sun.target.updateMatrixWorld();
+  followShadow(world!.sun, world!.sunOffset, car.position);
   world!.update(road.distance, state.speed, activeDrive.brake, dt);
   effects?.update(dt, mode === 'racing' ? state.boost : 0);
   impactFlash *= Math.exp(-6 * dt);
@@ -916,23 +946,32 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
-let quality: 'auto' | 'high' | 'performance' = 'auto',
-  pixelRatio = Math.min(devicePixelRatio, 1.25),
+const autoQuality = new AutoQuality();
+let quality: 'auto' | QualityTier = 'auto',
+  activeTier: QualityTier = 'medium',
+  pixelRatio = 1,
   frameAverage = 1 / 60,
-  qualityTimer = 0,
   metricsTime = 0,
   metricsFrames = 0;
-$('quality').onclick = () => {
-  quality = quality === 'auto' ? 'high' : quality === 'high' ? 'performance' : 'auto';
-  pixelRatio = Math.min(
-    devicePixelRatio,
-    quality === 'high' ? 1.6 : quality === 'performance' ? 1 : 1.25,
-  );
+function applyQuality(tier: QualityTier) {
+  activeTier = tier;
+  pixelRatio = Math.min(devicePixelRatio, QUALITY_SETTINGS[tier].dpr);
   renderer.setPixelRatio(pixelRatio);
-  renderer.shadowMap.enabled = quality !== 'performance';
-  finishPass.setQuality(quality);
-  $('quality').textContent = `QUALITY ${quality.toUpperCase()}`;
+  if (world) {
+    world.sun.shadow.mapSize.setScalar(QUALITY_SETTINGS[tier].shadow);
+    world.sun.shadow.map?.dispose();
+    world.sun.shadow.map = null;
+  }
+  finishPass.setQuality(tier);
+  $('quality').textContent =
+    quality === 'auto' ? `QUALITY AUTO / ${tier.toUpperCase()}` : `QUALITY ${tier.toUpperCase()}`;
+}
+$('quality').onclick = () => {
+  const options = ['auto', 'high', 'medium', 'low'] as const;
+  quality = options[(options.indexOf(quality) + 1) % options.length];
+  applyQuality(quality === 'auto' ? autoQuality.tier : quality);
 };
+applyQuality('medium');
 let bench: HTMLOutputElement | undefined;
 if (location.search.includes('bench')) {
   bench = document.createElement('output');
@@ -944,18 +983,11 @@ if (location.search.includes('bench')) {
 function samplePerformance(dt: number) {
   if (dt <= 0 || dt > 0.5 || document.hidden) return;
   frameAverage += (dt - frameAverage) * 0.03;
-  qualityTimer += dt;
   metricsTime += dt;
   metricsFrames++;
-  if (quality === 'auto' && qualityTimer > 3) {
-    qualityTimer = 0;
-    let target = pixelRatio;
-    if (frameAverage > 0.024) target = Math.max(0.85, pixelRatio - 0.15);
-    else if (frameAverage < 0.0162) target = Math.min(devicePixelRatio, 1.5, pixelRatio + 0.1);
-    if (Math.abs(target - pixelRatio) > 0.01) {
-      pixelRatio = target;
-      renderer.setPixelRatio(pixelRatio);
-    }
+  if (quality === 'auto' && mode === 'racing') {
+    const next = autoQuality.sample(dt);
+    if (next) applyQuality(next);
   }
   if (metricsTime > 1) {
     $('performance').textContent = `${Math.round(metricsFrames / metricsTime)} FPS`;
@@ -972,7 +1004,9 @@ function animate(now: number) {
   const dt = Math.min(elapsed, 0.1);
   previous = now;
   samplePerformance(elapsed);
+  renderer.info.reset();
   if (mode === 'garage') {
+    renderer.toneMapping = THREE.AgXToneMapping;
     controls.update(dt);
     renderer.render(garageScene, camera);
     audio.update(850, 0, 0, 0, false);
@@ -1021,10 +1055,20 @@ if (location.search.includes('bench'))
       position: player?.current.position.toArray(),
       rotation: player?.current.rotation.toArray(),
       wheelLengths: player ? [...player.wheelLength] : [],
+      wheelMounts: player?.mounts,
+      rivals: rivals.map((r) => ({
+        distance: r.distance,
+        speed: r.speed,
+        grounded: r.physical?.grounded,
+      })),
       speed: state.speed,
       damage: state.damage,
       engine: 'rapier-raycast-vehicle',
       cameraFov: renderCamera.fov,
+      qualityTier: activeTier,
+      dpr: renderer.getPixelRatio(),
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
       crashSlowMo,
       feedback: tyreFeedback?.stats(),
       boost: state.boost,

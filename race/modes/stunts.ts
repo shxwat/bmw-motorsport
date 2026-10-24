@@ -56,7 +56,7 @@ export class StuntTracker {
         if (ramp.kind === 'barrel') {
           car.airTrick = true;
           car.body.applyTorqueImpulse(
-            this.launchForward.clone().multiplyScalar(Math.sign(ramp.bank) * 6500),
+            this.launchForward.clone().multiplyScalar(Math.sign(ramp.bank) * 8500),
             true,
           );
         }

@@ -30,6 +30,13 @@ page.on('console', (message) => {
     errors.push(message.text());
 });
 const captures = {};
+const progressLog = setInterval(async () => {
+  const q = await page.evaluate(() => window.__raceQA).catch(() => null);
+  if (q)
+    console.log(
+      `Race ${q.time.toFixed(1)}s, ${q.progress.toFixed(0)}m, ${q.speed.toFixed(1)}m/s, ${q.grounded} wheel contacts, ${q.qualityTier}`,
+    );
+}, 15000);
 const capture = async (name) => {
   const file = path.join(output, `${name}.png`);
   await page.screenshot({ path: file });
@@ -42,9 +49,32 @@ try {
   await page.evaluate(() => {
     const samples = [];
     window.__verificationFrames = samples;
+    window.__verificationSpikes = [];
+    window.__verificationQuality = [];
+    let lastQuality = '';
     let last = performance.now();
     function measure(now) {
       if (!document.hidden) samples.push(now - last);
+      if (now - last > 30) {
+        const q = window.__raceQA;
+        window.__verificationSpikes.push({
+          frameMs: now - last,
+          raceTime: q?.time,
+          tier: q?.qualityTier,
+          stunt: q?.stuntPhase,
+        });
+      }
+      const quality = document.querySelector('#quality')?.textContent;
+      if (quality !== lastQuality) {
+        const q = window.__raceQA;
+        window.__verificationQuality.push({
+          label: quality,
+          tier: q?.qualityTier,
+          dpr: q?.dpr,
+          time: q?.time,
+        });
+        lastQuality = quality;
+      }
       last = now;
       requestAnimationFrame(measure);
     }
@@ -100,6 +130,8 @@ try {
       worstFrameMs: Math.max(...frames),
       p95FrameMs: sorted[Math.floor(sorted.length * 0.95)],
       samples: frames.length,
+      spikes: window.__verificationSpikes,
+      qualityHistory: window.__verificationQuality,
       result: document.querySelector('#modal-title')?.textContent,
       raceTime: document.querySelector('#timer')?.textContent,
     };
@@ -168,5 +200,6 @@ try {
   console.error(JSON.stringify({ errors, qa }));
   throw error;
 } finally {
+  clearInterval(progressLog);
   await browser.close();
 }

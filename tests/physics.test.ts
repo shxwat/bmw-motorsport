@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRacePhysics, PHYSICS_STEP } from '../race/physics/engine.ts';
-import { ROAD_HALF, makeTrack } from '../race/track/path.ts';
+import { ROAD_HALF, BARRIER_OFFSET, makeTrack } from '../race/track/path.ts';
 import { TUNES, LapProgress } from '../race/vehicle/state.ts';
 import { arcadeShowcaseInput } from '../race/modes/showcase-driver.ts';
 const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -69,7 +69,7 @@ test('physical car contact transfers momentum and continuous collision prevents 
     a.body.setLinvel({ x: 75, y: 0, z: 0 }, true);
     for (let i = 0; i < 30; i++) e.step(inputs, tunes);
     const q = e.track.nearest(a.state.x, a.state.z);
-    assert.ok(q.offset < 12.8, `wall penetrated: ${q.offset}`);
+    assert.ok(q.offset < BARRIER_OFFSET, `wall penetrated: ${q.offset}`);
   } finally {
     e.dispose();
   }
@@ -194,6 +194,21 @@ test('four dynamic rivals and player can finish two laps with physical contact e
 
     assert.equal(laps[0].laps, 2);
     assert.ok(maxContactDepth < 0.15, `contact overlap ${maxContactDepth}m`);
+  } finally {
+    e.dispose();
+  }
+});
+
+test('a car thrown beyond the barrier lands on physical terrain instead of falling into a void', async () => {
+  const e = await createRacePhysics(makeTrack());
+  try {
+    const c = e.addCar(0),
+      q = e.track.at(400);
+    c.reset(400, 30, 8);
+    for (let i = 0; i < 600; i++) e.step([idle], [TUNES[0]]);
+    assert.ok(c.current.position.y > q.p.y - 3, `terrain failed at ${c.current.position.y}`);
+    assert.ok(c.current.position.y < q.p.y + 2);
+    assert.ok(c.grounded >= 3);
   } finally {
     e.dispose();
   }

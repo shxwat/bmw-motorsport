@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Track, RoadPoint } from '../track/path.ts';
+import { BARRIER_OFFSET, type Track, type RoadPoint } from '../track/path.ts';
 import type { VehicleState } from '../vehicle/state.ts';
 import { interpolateHeading } from '../vehicle/road-pose.ts';
 import { springFollow, speedFov } from './spring.ts';
@@ -90,8 +90,9 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           }
         }
         const cameraRoad = track.nearest(desired.x, desired.z, road.index);
-        if (Math.abs(cameraRoad.offset) > 11.9) {
-          const correction = cameraRoad.offset - Math.sign(cameraRoad.offset) * 11.9;
+        if (Math.abs(cameraRoad.offset) > BARRIER_OFFSET - 0.9) {
+          const correction =
+            cameraRoad.offset - Math.sign(cameraRoad.offset) * (BARRIER_OFFSET - 0.9);
           desired.x -= cameraRoad.right.x * correction;
           desired.z -= cameraRoad.right.z * correction;
         }

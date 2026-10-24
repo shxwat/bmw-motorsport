@@ -61,6 +61,7 @@ export function createRaceEffects(
         flameMaterial,
       );
       mesh.rotation.z = angle;
+      mesh.layers.enable(1);
       group.add(mesh);
     }
     flames.add(group);

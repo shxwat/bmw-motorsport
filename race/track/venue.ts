@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BARRIER_OFFSET } from './path.ts';
 import type { Track } from './path.ts';
 
 export const VENUE_NAME = 'ALPINE MOTORSPORT PARK';
@@ -284,9 +285,9 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   batch(new THREE.BoxGeometry(1, 1, 1), white, [...pillars, ...pitLines]);
   sign('ALPINE MOTORSPORT PARK', 20.15, 6.65, -72, 155, 1.0, -Math.PI / 2, '#14252d', '#e2e6df');
   sign('RACE CONTROL', 20.85, 8.5, -100, 55, 0.9, -Math.PI / 2);
-  const pitWall = box(12.85, 0.54, -54, 0.5, 1.1, 188, white);
+  const pitWall = box(BARRIER_OFFSET + 0.05, 0.54, -54, 0.5, 1.1, 188, white);
   pitWall.name = 'PitWall';
-  box(-12.85, 0.54, -20, 0.5, 1.1, 220, white);
+  box(-BARRIER_OFFSET - 0.05, 0.54, -20, 0.5, 1.1, 220, white);
   // Painted grid slots are staggered in two columns, exactly where the cars spawn.
   const slots: Placement[] = [];
   for (let row = 0; row < 6; row++)
@@ -300,9 +301,9 @@ export function createVenue(track: Track, scene: THREE.Scene) {
     }
   batch(new THREE.BoxGeometry(1, 1, 1), white, slots);
   // Physical five-light gantry. Emissive instances avoid ten expensive point lights.
-  box(0, 7.2, 0, 27, 1.4, 0.65, dark);
-  box(-12.9, 3.6, 0, 0.45, 7.2, 0.45, dark);
-  box(12.9, 3.6, 0, 0.45, 7.2, 0.45, dark);
+  box(0, 7.2, 0, BARRIER_OFFSET * 2 + 1.4, 1.4, 0.65, dark);
+  box(-BARRIER_OFFSET - 0.1, 3.6, 0, 0.45, 7.2, 0.45, dark);
+  box(BARRIER_OFFSET + 0.1, 3.6, 0, 0.45, 7.2, 0.45, dark);
   sign('ALPINE GP   /   M5 CUP', 0, 7.2, 0.34, 23, 1, 0, '#101e25', '#e9eeea');
   sign('ALPINE GP   /   M5 CUP', 0, 7.2, -0.34, 23, 1, Math.PI, '#101e25', '#e9eeea');
   box(0, 5.6, 0.08, 5.7, 1.2, 0.32, dark);
@@ -319,6 +320,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
     lights.setMatrixAt(i, matrix.matrix);
     lights.setColorAt(i, new THREE.Color(0x182326));
   }
+  lights.layers.enable(1);
   root.add(lights);
   let previousLights = -1,
     previousGreen = false;

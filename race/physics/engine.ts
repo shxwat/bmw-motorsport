@@ -1,3 +1,4 @@
+import { terrainGeometry } from '../track/terrain.ts';
 import { resetDriver } from '../modes/driver-recovery.ts';
 import { StuntTracker } from '../modes/stunts.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -5,7 +6,14 @@ import * as THREE from 'three';
 import { rampGeometry } from '../track/ramps.ts';
 import { RAMPS, STUNT_GAP } from '../track/stunt-layout.ts';
 import { roadRibbon } from '../track/ribbon.ts';
-import { ROAD_HALF, type Track } from '../track/path.ts';
+import {
+  ROAD_HALF,
+  SHOULDER_EDGE,
+  BARRIER_OFFSET,
+  ESCAPE_EDGE,
+  GRAVEL_EDGE,
+  type Track,
+} from '../track/path.ts';
 import { makeVehicle, type DriveInput, type Tune } from '../vehicle/state.ts';
 import { updateNitro } from '../vehicle/nitro.ts';
 import { setWheelMotion } from '../../src/wheel-motion.ts';
@@ -214,7 +222,7 @@ export class PhysicsCar {
       const angular = new THREE.Vector3().copy(this.body.angvel());
       const localYaw = this.up.clone().multiplyScalar(angular.dot(this.up));
       const tiltRate = angular.sub(localYaw);
-      if (!this.airTrick || this.airborneTime > 1.0) {
+      if (!this.airTrick || this.stunt.rotation > Math.PI * 2 - 0.25 || this.airborneTime > 1.5) {
         const leveling = this.up
           .clone()
           .cross(UP)
@@ -299,7 +307,7 @@ export class RacePhysics {
   readonly owners = new Map<number, number>();
   onImpact?: (event: PhysicalImpact) => void;
   readonly track: Track;
-  constructor(track: Track) {
+  constructor(track: Track, terrain?: THREE.BufferGeometry) {
     this.track = track;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = PHYSICS_STEP;
@@ -307,10 +315,12 @@ export class RacePhysics {
     this.queue = new RAPIER.EventQueue(true);
     for (const [a, b, h] of [
       [-ROAD_HALF, ROAD_HALF, 0],
-      [-12.5, -ROAD_HALF, -0.012],
-      [ROAD_HALF, 12.5, -0.012],
-      [-19, -12.5, -0.07],
-      [12.5, 19, -0.07],
+      [-SHOULDER_EDGE, -ROAD_HALF, -0.012],
+      [-ESCAPE_EDGE, -SHOULDER_EDGE, -0.018],
+      [ROAD_HALF, SHOULDER_EDGE, -0.012],
+      [SHOULDER_EDGE, ESCAPE_EDGE, -0.018],
+      [-GRAVEL_EDGE, -ESCAPE_EDGE, -0.07],
+      [ESCAPE_EDGE, GRAVEL_EDGE, -0.07],
     ]) {
       const geometry = roadRibbon(track, a, b, h);
       this.world.createCollider(
@@ -335,17 +345,25 @@ export class RacePhysics {
     }
     const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(17, 0.25, 18)
+      RAPIER.ColliderDesc.cuboid(32, 0.25, 32)
         .setTranslation(gap.p.x, gap.p.y - 6, gap.p.z)
         .setRotation(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(gap.t.x, gap.t.z))),
     );
+    const earth = terrain || terrainGeometry(track);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        new Float32Array(earth.attributes.position.array),
+        new Uint32Array(earth.index!.array),
+      ).setFriction(0.85),
+    );
+    if (!terrain) earth.dispose();
     // Continuous full-height walls, including the space beneath the visible metal rails.
     for (let d = 0; d < track.length; d += 6) {
       const a = track.at(d),
         b = track.at(d + 6);
       for (const side of [-1, 1]) {
-        const start = a.p.clone().addScaledVector(a.right, side * 12.8),
-          end = b.p.clone().addScaledVector(b.right, side * 12.8);
+        const start = a.p.clone().addScaledVector(a.right, side * BARRIER_OFFSET),
+          end = b.p.clone().addScaledVector(b.right, side * BARRIER_OFFSET);
         const center = start.clone().add(end).multiplyScalar(0.5);
         center.y += 0.5;
         const rotation = new THREE.Quaternion().setFromUnitVectors(
@@ -410,7 +428,7 @@ export class RacePhysics {
     this.world.free();
   }
 }
-export async function createRacePhysics(track: Track) {
+export async function createRacePhysics(track: Track, terrain?: THREE.BufferGeometry) {
   await init;
-  return new RacePhysics(track);
+  return new RacePhysics(track, terrain);
 }

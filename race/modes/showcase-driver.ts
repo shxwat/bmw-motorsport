@@ -8,7 +8,7 @@ export function showcaseInput(
   distance: number,
   lane = 0,
 ): DriveInput {
-  const target = track.at(distance + 6 + Math.abs(s.speed) * 0.25);
+  const target = track.at(distance + 8 + Math.abs(s.speed) * 0.3);
   const desired = Math.atan2(
     -(target.p.x + target.right.x * lane - s.x),
     -(target.p.z + target.right.z * lane - s.z),
@@ -24,7 +24,14 @@ export function showcaseInput(
   return {
     throttle: s.speed < speed ? 1 : 0,
     brake: s.speed > speed + 1 ? 0.65 : 0,
-    steer: Math.max(-1, Math.min(1, error * 4.2)),
+    steer: Math.max(
+      -1,
+      Math.min(
+        1,
+        Math.atan2(2 * 2.98 * Math.sin(error), 8 + Math.abs(s.speed) * 0.3) /
+          (0.58 / (1 + Math.abs(s.speed) * 0.019)),
+      ),
+    ),
     handbrake: false,
   };
 }

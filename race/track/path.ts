@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-export const ROAD_HALF = 8.2;
+export const ROAD_HALF = 12;
+export const SHOULDER_EDGE = ROAD_HALF + 2.3;
+export const BARRIER_OFFSET = ROAD_HALF + 4.6;
+export const ESCAPE_EDGE = BARRIER_OFFSET - 0.3;
+export const GRAVEL_EDGE = BARRIER_OFFSET + 6.2;
 const UP = new THREE.Vector3(0, 1, 0);
 export interface RoadPoint {
   p: THREE.Vector3;

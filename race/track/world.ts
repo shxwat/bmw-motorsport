@@ -1,11 +1,20 @@
 import * as THREE from 'three';
+import { terrainGeometry } from './terrain.ts';
+import { asphaltMaps } from './asphalt-maps.ts';
 import { STUNT_GAP } from './stunt-layout.ts';
 import { createStuntFeatures } from './ramps.ts';
 import { roadRibbon } from './ribbon.ts';
 import { createVenue } from './venue.ts';
 import { createArcadeScenery } from './scenery.ts';
 import { surfaceTexture, asphaltTexture, rubberTexture } from './textures.ts';
-import { ROAD_HALF, type Track } from './path.ts';
+import {
+  ROAD_HALF,
+  SHOULDER_EDGE,
+  BARRIER_OFFSET,
+  ESCAPE_EDGE,
+  GRAVEL_EDGE,
+  type Track,
+} from './path.ts';
 export { makeTrack, ROAD_HALF, type RoadPoint, type Track } from './path.ts';
 function seeded(seed: number) {
   return () => {
@@ -13,7 +22,7 @@ function seeded(seed: number) {
     return seed / 4294967296;
   };
 }
-export const SUN_OFFSET = new THREE.Vector3(-160, 95, -110);
+export const SUN_OFFSET = new THREE.Vector3(-180, 65, -125);
 export function sky(scene: THREE.Scene) {
   const geo = new THREE.SphereGeometry(2600, 40, 24);
   const mat = new THREE.ShaderMaterial({
@@ -43,10 +52,10 @@ export function sky(scene: THREE.Scene) {
 }
 export function createWorld(track: Track) {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xaeb8b5, 0.00072);
-  sky(scene);
-  scene.add(new THREE.HemisphereLight(0xb9d4ee, 0x434638, 1.9));
-  const sun = new THREE.DirectionalLight(0xffdfba, 3.4);
+  scene.fog = new THREE.FogExp2(0x8b9ba5, 0.00052);
+  const skyDome = sky(scene);
+  scene.add(new THREE.HemisphereLight(0xb9d4ee, 0x333b48, 0.45));
+  const sun = new THREE.DirectionalLight(0xffcb98, 3.2);
   sun.position.copy(SUN_OFFSET);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -54,8 +63,8 @@ export function createWorld(track: Track) {
   sun.shadow.camera.right = 26;
   sun.shadow.camera.top = 26;
   sun.shadow.camera.bottom = -26;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 440;
+  sun.shadow.camera.near = 120;
+  sun.shadow.camera.far = 340;
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.012;
   scene.add(sun, sun.target);
@@ -70,15 +79,19 @@ export function createWorld(track: Track) {
   }
   createStuntFeatures(scene, track);
   const asphaltTex = asphaltTexture();
+  const surface = asphaltMaps();
+  for (const texture of [asphaltTex, surface.normalMap, surface.roughnessMap])
+    texture.repeat.set((ROAD_HALF * 2) / 8, 4);
   ribbon(
     -ROAD_HALF,
     ROAD_HALF,
     new THREE.MeshStandardMaterial({
       map: asphaltTex,
-      roughness: 0.88,
+      roughness: 1,
+      normalMap: surface.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap: surface.roughnessMap,
       metalness: 0,
-      bumpMap: asphaltTex,
-      bumpScale: 0.009,
     }),
   );
   const deposits = new THREE.MeshStandardMaterial({
@@ -91,17 +104,17 @@ export function createWorld(track: Track) {
   });
   ribbon(-ROAD_HALF, ROAD_HALF, deposits, 0.005);
   const shoulder = new THREE.MeshStandardMaterial({ color: 0x405446, roughness: 1 });
-  ribbon(-10.5, -ROAD_HALF, shoulder, -0.012);
-  ribbon(ROAD_HALF, 10.5, shoulder, -0.012);
+  ribbon(-SHOULDER_EDGE, -ROAD_HALF, shoulder, -0.012);
+  ribbon(ROAD_HALF, SHOULDER_EDGE, shoulder, -0.012);
   const escape = new THREE.MeshStandardMaterial({ color: 0x4e5555, roughness: 0.85 });
-  ribbon(-12.5, -10.5, escape, -0.018);
-  ribbon(10.5, 12.5, escape, -0.018);
+  ribbon(-ESCAPE_EDGE, -SHOULDER_EDGE, escape, -0.018);
+  ribbon(SHOULDER_EDGE, ESCAPE_EDGE, escape, -0.018);
   const gravel = new THREE.MeshStandardMaterial({ color: 0xa39b82, roughness: 1 });
-  ribbon(-19, -12.5, gravel, -0.07);
-  ribbon(12.5, 19, gravel, -0.07);
+  ribbon(-GRAVEL_EDGE, -ESCAPE_EDGE, gravel, -0.07);
+  ribbon(ESCAPE_EDGE, GRAVEL_EDGE, gravel, -0.07);
   const white = new THREE.MeshStandardMaterial({ color: 0xd3d4c9, roughness: 0.9 });
-  ribbon(-7.7, -7.55, white, 0.018);
-  ribbon(7.55, 7.7, white, 0.018);
+  ribbon(-ROAD_HALF + 0.5, -ROAD_HALF + 0.65, white, 0.018);
+  ribbon(ROAD_HALF - 0.65, ROAD_HALF - 0.5, white, 0.018);
   // Curbs, dashed centre-line, rails and their supports each use one draw call.
   function instances(
     geometry: THREE.BufferGeometry,
@@ -138,7 +151,7 @@ export function createWorld(track: Track) {
       curbs.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * 8)
+          .addScaledVector(q.right, side * (ROAD_HALF - 0.2))
           .add(new THREE.Vector3(0, 0.025, 0)),
         yaw,
         pitch: -Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
@@ -147,7 +160,7 @@ export function createWorld(track: Track) {
       rails.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * 12.8)
+          .addScaledVector(q.right, side * BARRIER_OFFSET)
           .add(new THREE.Vector3(0, 0.8, 0)),
         yaw,
         pitch: -Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
@@ -156,7 +169,7 @@ export function createWorld(track: Track) {
         posts.push({
           p: q.p
             .clone()
-            .addScaledVector(q.right, side * 12.8)
+            .addScaledVector(q.right, side * BARRIER_OFFSET)
             .add(new THREE.Vector3(0, 0.4, 0)),
           yaw,
         });
@@ -179,17 +192,9 @@ export function createWorld(track: Track) {
   );
 
   // Terrain blends into the road shoulder, avoiding intersections with the driveable surface.
-  const ground = new THREE.PlaneGeometry(2300, 2300, 128, 128);
-  ground.rotateX(-Math.PI / 2);
-  const pos = ground.attributes.position;
-  const colors: number[] = [];
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      z = pos.getZ(i);
-    const q = track.nearest(x, z);
-    const base = -2 + Math.sin(x * 0.004) * 4 + Math.cos(z * 0.005) * 3;
-    const blend = THREE.MathUtils.smoothstep(q.error, 20, 100);
-    pos.setY(i, THREE.MathUtils.lerp(q.p.y - 0.55, base, blend));
+  const ground = terrainGeometry(track),
+    colors: number[] = [];
+  for (let i = 0; i < ground.attributes.position.count; i++) {
     const c = new THREE.Color().setHSL(
       0.21 + random() * 0.035,
       0.2 + random() * 0.1,
@@ -334,7 +339,7 @@ export function createWorld(track: Track) {
       fences.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * 12.95)
+          .addScaledVector(q.right, side * (BARRIER_OFFSET + 0.15))
           .add(new THREE.Vector3(0, 2.1, 0)),
         yaw: Math.atan2(q.t.x, q.t.z) + Math.PI / 2,
       });
@@ -442,6 +447,8 @@ export function createWorld(track: Track) {
   }
   return {
     scene,
+    skyDome,
+    terrain,
     sun,
     sunOffset: SUN_OFFSET,
     update,
