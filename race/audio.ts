@@ -18,7 +18,7 @@ export class DrivingAudio {
   void this.ctx.resume();
  }
  toggle(){this.muted=!this.muted;this.start();this.master!.gain.setTargetAtTime(this.muted?0:.38,this.ctx!.currentTime,.08);return this.muted;}
- update(rpm:number,throttle:number,speed:number,slip:number,active:boolean,gear=1){
+ update(rpm:number,throttle:number,speed:number,slip:number,active:boolean,gear=1,boost=0){
   if(!this.ctx)return;const t=this.ctx.currentTime;
   if(gear!==this.previousGear&&active&&speed>5){this.shiftUntil=t+.085;this.previousGear=gear;}
   const shift=t<this.shiftUntil?.24:1,rev=rpm/60;
@@ -26,8 +26,12 @@ export class DrivingAudio {
   this.tone!.frequency.setTargetAtTime(540+rpm*.12+throttle*500,t,.055);
   this.gain!.gain.setTargetAtTime((active?.15+throttle*.21:.015)*shift,t,.025);
   this.road!.gain.setTargetAtTime(active?Math.min(.105,Math.abs(speed)*.0017):0,t,.14);
-  this.wind!.gain.setTargetAtTime(active?Math.min(.085,Math.pow(Math.abs(speed)/80,2)*.085):0,t,.25);
+  this.wind!.gain.setTargetAtTime(active?Math.min(.085,Math.pow(Math.abs(speed)/80,2)*.085+boost*.075):0,t,.25);
   this.scrub!.gain.setTargetAtTime(active&&Math.abs(speed)>7?Math.min(.15,Math.max(0,slip-.7)*.035):0,t,.06);
+ }
+ crash(strength:number){
+  this.start();const ctx=this.ctx!,t=ctx.currentTime,buffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.28),ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/data.length*6);
+  const noise=ctx.createBufferSource();noise.buffer=buffer;const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=1600;const gain=ctx.createGain();gain.gain.setValueAtTime(Math.min(.65,strength*.025),t);gain.gain.exponentialRampToValueAtTime(.001,t+.28);noise.connect(filter);filter.connect(gain);gain.connect(this.master!);noise.start(t);noise.stop(t+.3);
  }
  beep(frequency=440){this.start();const o=this.ctx!.createOscillator(),g=this.ctx!.createGain(),t=this.ctx!.currentTime;o.frequency.value=frequency;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.14);o.connect(g);g.connect(this.master!);o.start(t);o.stop(t+.15);}
 }

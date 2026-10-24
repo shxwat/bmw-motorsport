@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createVenue} from './venue.ts';
+import {createArcadeScenery} from './scenery.ts';
 import {surfaceTexture,asphaltTexture,rubberTexture} from './textures.ts';
 import {ROAD_HALF, type Track} from './track.ts';
 export {makeTrack, ROAD_HALF, type RoadPoint, type Track} from './track.ts';
@@ -53,28 +53,25 @@ export function createWorld(track:Track){
  const ridge=(x:number,z:number)=>Math.abs(Math.sin(x*.0037+Math.cos(z*.0023)*1.3)*Math.cos(z*.0031-x*.001));
  for(let i=0;i<mp.count;i++){const x=mp.getX(i),z=mp.getZ(i),r=Math.hypot(x-60,z);const fade=THREE.MathUtils.smoothstep(r,850,1500);const detail=Math.sin(x*.021+z*.008)*Math.cos(z*.018)*24+Math.sin(x*.063-z*.04)*9;const height=-60+fade*(80+ridge(x,z)*160+detail*.3);mp.setY(i,height);const c=new THREE.Color();if(height>580)c.set(0x9da9a7);else if(height>320)c.set(0x64736e);else c.set(0x3e5246);c.multiplyScalar(.86+random()*.2);mc.push(c.r,c.g,c.b);}
  massif.setAttribute('color',new THREE.Float32BufferAttribute(mc,3));massif.computeVertexNormals();const rock=surfaceTexture('rock');const mountains=new THREE.Mesh(massif,new THREE.MeshStandardMaterial({vertexColors:true,map:rock,bumpMap:rock,bumpScale:1.8,roughness:1}));scene.add(mountains);
- // Three-dimensional broadleaf canopy clusters avoid cross-plane pine silhouettes.
- const foliage:{p:THREE.Vector3;yaw:number;scale:THREE.Vector3;color:number}[]=[],trunks:typeof foliage=[];
+ // Photographic alpha foliage with GPU cylindrical billboarding, one draw call.
+ const trees:{p:THREE.Vector3;yaw:number;scale:THREE.Vector3;color:number}[]=[];
  for(let i=0;i<1050;i++){
-  const x=-650+random()*1600,z=-740+random()*1600,q=track.nearest(x,z);
-  if(q.error<38||(x>-70&&x<75&&z>-265&&z<140))continue;
-  const base=-2+Math.sin(x*.004)*4+Math.cos(z*.005)*3;
-  const y=THREE.MathUtils.lerp(q.p.y-.55,base,THREE.MathUtils.smoothstep(q.error,20,100)),size=6+random()*8;
-  trunks.push({p:new THREE.Vector3(x,y+size*.35,z),yaw:0,scale:new THREE.Vector3(.22+size*.025,size*.7,.22+size*.025),color:0x535044});
-  for(let crown=0;crown<4;crown++){
-   const theta=random()*Math.PI*2,spread=crown===0?0:size*.2;
-   foliage.push({p:new THREE.Vector3(x+Math.cos(theta)*spread,y+size*(.68+random()*.17),z+Math.sin(theta)*spread),yaw:random()*6.28,scale:new THREE.Vector3(size*(.25+random()*.12),size*(.28+random()*.13),size*(.25+random()*.12)),color:new THREE.Color().setHSL(.22+random()*.08,.25+random()*.18,.17+random()*.09).getHex()});
-  }
+  const x=-650+random()*1600,z=-740+random()*1600,q=track.nearest(x,z);if(q.error<36||(x>-70&&x<75&&z>-265&&z<140))continue;
+  const base=-2+Math.sin(x*.004)*4+Math.cos(z*.005)*3,y=THREE.MathUtils.lerp(q.p.y-.55,base,THREE.MathUtils.smoothstep(q.error,20,100)),size=9+random()*10;
+  trees.push({p:new THREE.Vector3(x,y,z),yaw:0,scale:new THREE.Vector3(size*.94,size,size*.94),color:new THREE.Color().setHSL(.17+random()*.08,.03+random()*.06,.72+random()*.18).getHex()});
  }
- const canopy=mergeVertices(new THREE.IcosahedronGeometry(1,1));
- const cp=canopy.getAttribute('position');for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),n=1+.08*Math.sin(x*13+z*7)*Math.sin(y*11-z*5);cp.setXYZ(i,x*n,y*n,z*n);}canopy.computeVertexNormals();
- instances(canopy,new THREE.MeshStandardMaterial({roughness:1}),foliage);
- instances(new THREE.CylinderGeometry(.7,1,1,7),new THREE.MeshStandardMaterial({roughness:1}),trunks);
+ const treeMap=new THREE.TextureLoader().load('/textures/stone-pine.png');treeMap.colorSpace=THREE.SRGBColorSpace;treeMap.anisotropy=8;
+ const treeMaterial=new THREE.MeshBasicMaterial({map:treeMap,alphaTest:.45,side:THREE.DoubleSide,color:0xc9cbbd});
+ treeMaterial.onBeforeCompile=shader=>{shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ vec3 treeRight=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));transformed.x=position.x*treeRight.x;transformed.z=position.x*treeRight.z;`);};
+ treeMaterial.customProgramCacheKey=()=> 'pine-billboard-v1';
+ instances(new THREE.PlaneGeometry(1,1).translate(0,.5,0),treeMaterial,trees);
+ createArcadeScenery(track,scene);
  // Catch fencing follows the course in one instanced batch, with no per-frame CPU animation.
- const fenceCanvas=document.createElement('canvas');fenceCanvas.width=fenceCanvas.height=64;const fc=fenceCanvas.getContext('2d')!;fc.strokeStyle='#9ba7a4';fc.lineWidth=1.4;for(let n=-64;n<=128;n+=16){fc.beginPath();fc.moveTo(n,0);fc.lineTo(n+64,64);fc.moveTo(n,0);fc.lineTo(n-64,64);fc.stroke();}const fenceMap=new THREE.CanvasTexture(fenceCanvas);fenceMap.wrapS=fenceMap.wrapT=THREE.RepeatWrapping;fenceMap.repeat.set(5,2);fenceMap.colorSpace=THREE.SRGBColorSpace;
+ const fenceCanvas=document.createElement('canvas');fenceCanvas.width=fenceCanvas.height=64;const fc=fenceCanvas.getContext('2d')!;fc.strokeStyle='#9ba7a4';fc.lineWidth=.8;for(let n=-64;n<=128;n+=16){fc.beginPath();fc.moveTo(n,0);fc.lineTo(n+64,64);fc.moveTo(n,0);fc.lineTo(n-64,64);fc.stroke();}const fenceMap=new THREE.CanvasTexture(fenceCanvas);fenceMap.wrapS=fenceMap.wrapT=THREE.RepeatWrapping;fenceMap.repeat.set(24,12);fenceMap.anisotropy=8;fenceMap.colorSpace=THREE.SRGBColorSpace;
  const fences:{p:THREE.Vector3;yaw:number;pitch?:number}[]=[],highPosts:typeof fences=[];
  for(let d=0;d<track.length;d+=8){const q=track.at(d);for(const side of [-1,1]){fences.push({p:q.p.clone().addScaledVector(q.right,side*12.95).add(new THREE.Vector3(0,2.1,0)),yaw:Math.atan2(q.t.x,q.t.z)+Math.PI/2});highPosts.push({p:q.p.clone().addScaledVector(q.right,side*13).add(new THREE.Vector3(0,1.8,0)),yaw:0});}}
- instances(new THREE.PlaneGeometry(8.1,2.6),new THREE.MeshStandardMaterial({map:fenceMap,color:0x69767a,alphaTest:.65,side:THREE.DoubleSide,roughness:.75}),fences);instances(new THREE.BoxGeometry(.07,3.6,.07),new THREE.MeshStandardMaterial({color:0x7e8d8e,metalness:.6,roughness:.6}),highPosts);
+ instances(new THREE.PlaneGeometry(8.1,2.6),new THREE.MeshStandardMaterial({map:fenceMap,color:0x69767a,alphaTest:.3,alphaToCoverage:true,side:THREE.DoubleSide,roughness:.75}),fences);instances(new THREE.BoxGeometry(.07,3.6,.07),new THREE.MeshStandardMaterial({color:0x7e8d8e,metalness:.6,roughness:.6}),highPosts);
  const boardCanvas=document.createElement('canvas');boardCanvas.width=1024;boardCanvas.height=128;const bc=boardCanvas.getContext('2d')!;bc.fillStyle='#19232a';bc.fillRect(0,0,1024,128);bc.fillStyle='#e8e8df';bc.font='italic 700 49px Arial';bc.textAlign='center';bc.fillText('M / DRIVE     MOTORSPORT',512,83);bc.fillStyle='#b84532';bc.fillRect(0,112,1024,16);const boardMap=new THREE.CanvasTexture(boardCanvas);boardMap.colorSpace=THREE.SRGBColorSpace;
  const boards:{p:THREE.Vector3;yaw:number}[]=[];for(let d=190;d<track.length;d+=145){const q=track.at(d);for(const side of [-1,1])boards.push({p:q.p.clone().addScaledVector(q.right,side*12.65).add(new THREE.Vector3(0,.85,0)),yaw:Math.atan2(q.t.x,q.t.z)+side*Math.PI/2});}
  instances(new THREE.PlaneGeometry(11,1.1),new THREE.MeshStandardMaterial({map:boardMap,side:THREE.DoubleSide,roughness:.85}),boards);

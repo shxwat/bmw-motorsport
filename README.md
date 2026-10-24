@@ -6,8 +6,8 @@ A playable Three.js racing game built on the original M5 interactive studio. The
 
 Choose one of three M5 setups and six factory paint finishes, then race three computer drivers over two laps of a procedural GP circuit. All selections use the same F90 model; Clubsport and Drift Works are fictional game tunes, not additional BMW production cars.
 
-- Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause, **L** to toggle the optional racing line.
-- Touch: steering, brake, accelerator and handbrake buttons.
+- Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause, **L** to toggle the optional racing line, **Shift / N** for nitro.
+- Touch: steering, brake, accelerator, nitro and handbrake buttons.
 - Speed-dependent steering/grip, momentum, braking, rear slip, road barriers and car contacts.
 - Animated wheel pivots, body pitch/roll, brake lights, tyre marks, continuous synthesised engine and road audio.
 - Chase, bonnet and cinematic cameras; race order, lap timer, local best laps and finish classification.
@@ -47,9 +47,19 @@ Car paint and glass use a single precomputed environment capture of the actual v
 
 ## Track-day presentation
 
-The race uses a warm afternoon sun, an HDR colour resolve, restrained highlight bloom, peripheral motion sampling, worn aggregate/rubber textures and instanced three-dimensional broadleaf trees. Static venue reflections are still captured once. Auto uses a two-sample render target, High uses four, and Performance bypasses the finish pass and shadows. Canopy geometry is shared and smoothed; no per-tree animation or downloaded assets are needed.
+The race uses a warm afternoon sun, an HDR colour resolve, restrained highlight bloom, peripheral motion sampling, worn aggregate/rubber textures and generated photographic pine cutouts with GPU billboarding. Static venue reflections are still captured once. Auto uses a two-sample render target, High uses four, and Performance bypasses the finish pass and shadows. The pine texture is generated with imagegen and shipped locally at `public/textures/stone-pine.png`; every tree shares a single instanced plane batch.
 
 A lower chase camera follows the car without climbing above opponents unless the camera itself would intersect a roof. The compact classification shows real race order and estimated time gaps calculated from distance and speed. The lap progress strip follows signed track progress. Exhaust harmonics, shift cuts, tyre scrub, road noise and wind respond to the actual driving state. The engine audio is synthesised; it is not a recording of a BMW engine.
+
+## Arcade boost, damage and full-body barriers
+
+Hold **Shift / N** (or the touch **NITRO** button) for additional thrust and a higher speed ceiling. A full tank supports roughly four seconds of continuous boost, then recharges while inactive; tyre slip earns extra recharge. The meter, exhaust jets, wind, FOV and peripheral motion follow the actual boost state. The showcase uses nitro on safe straights with over 100 metres of clear approach.
+
+Barriers resolve all eight perimeter samples of the oriented 5.02 × 2.14 m collision body against the actual curved track, rather than clamping the car centre. The same boundary solver is used for player and AI contacts; iterative car and wall solving handles pileups. Render-time interpolation also checks the player perimeter. Glancing impacts preserve tangential motion.
+
+Closing speed drives bounded, impact-local body dents and paint abrasion on cloned panels, shader cracks in glass, pooled sparks, crash audio and a body-condition meter. Heavy impacts briefly cut power and reduce nitro charge. Wear reduces acceleration. **R** recovers to the road without refilling nitro or repairing damage; restarting the race repairs the cars. This is an arcade damage model using local deformation, not a soft-body crash simulator.
+
+The circuit now includes concrete overpasses, cyan chevrons, a distant skyline and rock outcrops; all decorative obstacles sit outside the driving corridor. The tree cutout replaces the prior faceted canopy shapes. Procedural track geometry, physics and original car credits remain intact.
 
 ## Original studio and asset credits
 

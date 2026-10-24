@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type {Track} from './track.ts';
 import type {VehicleState} from './vehicle.ts';
 import {solveCarContacts,type ContactBody} from './collision.ts';
+import {resolveTrackBarrier} from './barriers.ts';
+import type {CollisionEvent} from './collision.ts';
 import {planTraffic} from './traffic.ts';
 export interface RivalMotion {
  distance:number;lane:number;speed:number;laneVelocity:number;headingOffset:number;yaw:number;
@@ -22,7 +24,7 @@ function projectContact(track:Track,body:ContactBody,r:RivalMotion){
  }
 }
 /** AI proposes motion, then every car participates in the same physical contact solve. */
-export function stepRaceField(track:Track,player:VehicleState,playerDistance:number,rivals:RivalMotion[],dt:number){
+export function stepRaceField(track:Track,player:VehicleState,playerDistance:number,rivals:RivalMotion[],dt:number,onImpact?:(event:CollisionEvent)=>void){
  const playerRoad=track.nearest(player.x,player.z,track.at(playerDistance).index);
  const hints=[playerRoad.index];
  const trafficCars=rivals.map((r,id)=>({id,distance:r.distance,lane:r.lane,speed:r.speed}));
@@ -45,11 +47,9 @@ export function stepRaceField(track:Track,player:VehicleState,playerDistance:num
  }
  const proposed=bodies.map(b=>({x:b.x,z:b.z}));
  const hits=solveCarContacts(bodies,(body,index)=>{
-  const q=track.nearest(body.x,body.z,hints[index]);hints[index]=q.index;if(Math.abs(q.offset)<=11.4)return;
-  const side=Math.sign(q.offset),outward=(body.vx*q.right.x+body.vz*q.right.z)*side;
-  body.x-=q.right.x*side*(Math.abs(q.offset)-11.4);body.z-=q.right.z*side*(Math.abs(q.offset)-11.4);
-  if(outward>0){body.vx-=q.right.x*side*outward;body.vz-=q.right.z*side*outward;}
- });
+  const wall=resolveTrackBarrier(track,body,hints[index]);
+  if(wall&&wall.speed>1)onImpact?.({a:index,b:-1,...wall});
+ },onImpact);
  player.speed=-Math.sin(player.yaw)*player.vx-Math.cos(player.yaw)*player.vz;
  for(const [i,r] of rivals.entries()){
   const body=bodies[i+1];

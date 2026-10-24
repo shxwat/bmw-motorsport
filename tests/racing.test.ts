@@ -34,7 +34,7 @@ test('four wheel contacts stay above the mesh on slopes and at sideways headings
  assert(worst>=.0079,`wheel penetrated road: ${worst}m`);assert(biggestGap<.16,`car floats ${biggestGap}m`);
 });
 test('render interpolation crosses the heading wrap without a spin',()=>{assert(Math.abs(interpolateHeading(Math.PI-.01,-Math.PI+.01,.5)-Math.PI)<1e-9);});
-const {showcaseInput}=await import('../race/driver.ts');
+const {arcadeShowcaseInput:showcaseInput}=await import('../race/driver.ts');
 test('the visible hot-lap driver completes two laps using the playable physics',()=>{
  const track=makeTrack(),q=track.at(0),s=makeVehicle(q.p.x,q.p.z,Math.atan2(-q.t.x,-q.t.z)),laps=new LapProgress(track.length,0);let road=track.nearest(s.x,s.z),maxOffset=0;
  for(let i=0;i<120*350&&laps.laps<2;i++){stepVehicle(s,showcaseInput(track,s,road.distance),TUNES[0],1/120);road=track.nearest(s.x,s.z,road.index);maxOffset=Math.max(maxOffset,Math.abs(road.offset));laps.update(road.distance);}assert.equal(laps.laps,2);assert(maxOffset<7.2,`showcase ran off track ${maxOffset.toFixed(2)}m`);
@@ -118,4 +118,71 @@ test('all four cars and their interpolated render poses stay separated over two 
   }
  }
  assert.equal(progress.laps,2);assert(contacts>0,'race must exercise real contacts');assert(worst<.002,`rendered cars overlap by ${worst}m`);assert(rivals.every(r=>r.distance>track.length),'all AI drivers must continue racing');
+});
+const {resolveTrackBarrier,BARRIER_INNER}=await import('../race/barriers.ts');
+const {CAR_HALF_LENGTH,CAR_HALF_WIDTH}=await import('../race/collision.ts');
+function wallPenetration(track:ReturnType<typeof makeTrack>,body:{x:number;z:number;yaw:number},hint?:number){
+ let penetration=0;const fx=-Math.sin(body.yaw),fz=-Math.cos(body.yaw),rx=Math.cos(body.yaw),rz=-Math.sin(body.yaw);
+ for(const f of [-CAR_HALF_LENGTH,0,CAR_HALF_LENGTH])for(const r of [-CAR_HALF_WIDTH,0,CAR_HALF_WIDTH])penetration=Math.max(penetration,Math.abs(track.nearest(body.x+fx*f+rx*r,body.z+fz*f+rz*r,hint).offset)-BARRIER_INNER);
+ return penetration;
+}
+test('the full car perimeter stays outside both barriers at every heading around the circuit',()=>{
+ const track=makeTrack();let worst=0;
+ for(let d=0;d<track.length;d+=19){const q=track.at(d);for(const side of [-1,1])for(const angle of [0,.35,.8,1.57,2.2,Math.PI]){
+  const body={x:q.p.x+q.right.x*side*11.9,z:q.p.z+q.right.z*side*11.9,yaw:Math.atan2(-q.t.x,-q.t.z)+angle,vx:0,vz:0};
+  resolveTrackBarrier(track,body,q.index);worst=Math.max(worst,wallPenetration(track,body,q.index));
+ }}assert(worst<.0002,`bumper/corner penetrated barrier by ${worst}m`);
+});
+test('a boosted head-on wall crash reports its actual normal speed and cannot tunnel through the rail',()=>{
+ const track=makeTrack(),q=track.at(90),s=makeVehicle(q.p.x,q.p.z,Math.atan2(-q.right.x,-q.right.z));s.vx=q.right.x*80;s.vz=q.right.z*80;s.speed=80;let impact=0;
+ for(let i=0;i<120;i++){stepVehicle(s,{...idle,throttle:1,nitro:true},TUNES[0],1/120);stepRaceField(track,s,q.distance,[],1/120,event=>{impact=Math.max(impact,event.speed);});assert(wallPenetration(track,s,q.index)<.0002);}
+ assert(impact>60);assert(s.x*q.right.x+s.z*q.right.z<30);
+});
+test('a glancing wall contact keeps tangential momentum instead of stopping the car',()=>{
+ const track=makeTrack(),q=track.at(100),s={x:q.p.x+q.right.x*11.8,z:q.p.z+q.right.z*11.8,yaw:Math.atan2(-q.t.x,-q.t.z),vx:q.t.x*40+q.right.x*4,vz:q.t.z*40+q.right.z*4};
+ const impact=resolveTrackBarrier(track,s,q.index);assert(impact&&impact.speed>3);assert(s.vx*q.t.x+s.vz*q.t.z>38);assert(wallPenetration(track,s,q.index)<.0002);
+});
+test('nitro gives real acceleration, drains the tank, locks when empty and recharges after release',()=>{
+ const normal=makeVehicle(),boosted=makeVehicle();
+ for(let i=0;i<240;i++){stepVehicle(normal,{...idle,throttle:1},TUNES[0],1/120);stepVehicle(boosted,{...idle,throttle:1,nitro:true},TUNES[0],1/120);}
+ assert(boosted.speed>normal.speed+15);assert(boosted.nitro<.55&&boosted.boost>.9);
+ for(let i=0;i<1200;i++)stepVehicle(boosted,{...idle,throttle:1,nitro:true},TUNES[0],1/120);
+ assert(boosted.boostLocked);assert(boosted.boost<.001);
+ for(let i=0;i<360;i++)stepVehicle(boosted,idle,TUNES[0],1/120);
+ assert(!boosted.boostLocked&&boosted.nitro>.12);stepVehicle(boosted,{...idle,throttle:1,nitro:true},TUNES[0],1/60);assert(boosted.boost>0);
+});
+const {registerCrash}=await import('../race/vehicle.ts');
+test('damage follows closing speed, heavy crashes cut power temporarily, and grazing does not wreck',()=>{
+ const s=makeVehicle();assert(!registerCrash(s,2));assert.equal(s.damage,0);registerCrash(s,30);assert(s.damage>.2&&s.wrecked>1);const charge=s.nitro;
+ stepVehicle(s,{...idle,throttle:1,nitro:true},TUNES[0],1/120);assert.equal(s.boost,0);assert(s.nitro>=charge);
+ for(let i=0;i<10;i++)registerCrash(s,40);assert.equal(s.damage,1);assert(Number.isFinite(s.nitro));
+});
+const {createDamageRig}=await import('../race/damage.ts');
+test('impact dents and scratches are local, bounded and unique per car, and reset restores the panels',()=>{
+ const original=new THREE.BoxGeometry(2,1,5,12,6,24),root=new THREE.Group(),body=new THREE.Group();body.name='BodyShellAssembly';root.add(body);
+ const paint=new THREE.MeshPhysicalMaterial({clearcoat:1}),mesh=new THREE.Mesh(original,paint);body.add(mesh);const untouched=new Float32Array(original.getAttribute('position').array),rig=createDamageRig(root);
+ for(let i=0;i<15;i++)rig.hit(new THREE.Vector3(.9,.1,2.35),new THREE.Vector3(-1,0,-.3).normalize(),35);
+ const pos=mesh.geometry.getAttribute('position'),color=mesh.geometry.getAttribute('color');let changed=0,scratched=0;
+ for(let i=0;i<pos.count;i++){const k=i*3,d=Math.hypot(pos.getX(i)-untouched[k],pos.getY(i)-untouched[k+1],pos.getZ(i)-untouched[k+2]);if(d>1e-5)changed++;assert(d<=.320001);if(color.getX(i)<.9)scratched++;}
+ assert(changed>0&&changed<pos.count*.3);assert(scratched>0);assert.deepEqual(original.getAttribute('position').array,untouched);
+ rig.reset();assert.deepEqual(mesh.geometry.getAttribute('position').array,untouched);assert([...color.array].every(v=>v===1));
+});
+const {createRaceEffects}=await import('../race/effects.ts');
+test('nitro flames remain anchored at exhausts and impact particles stay in a fixed-size pool',()=>{
+ const scene=new THREE.Scene(),car=new THREE.Group();scene.add(car);const tips=[new THREE.Vector3(-.7,.2,-2.4),new THREE.Vector3(.7,.2,-2.4)],fx=createRaceEffects(scene,car,tips,-1);
+ fx.update(1/60,1);const flame=car.getObjectByName('NitroExhaust')!;assert(flame.visible);assert.equal(flame.children[0].position.z,-2.4);assert(new THREE.Box3().setFromObject(flame).min.z< -3.8);
+ for(let i=0;i<1000;i++)fx.impact(new THREE.Vector3(1,2,3),new THREE.Vector3(1,0,0),40);fx.update(1/60,0);
+ const particles=scene.children.find(o=>o instanceof THREE.Points) as THREE.Points;assert.equal(particles.geometry.getAttribute('position').count,260);assert([...particles.geometry.getAttribute('position').array].every(Number.isFinite));fx.reset();assert(!flame.visible);
+});
+test('a four-car pileup against the curved barrier resolves both wall and car penetration',()=>{
+ const track=makeTrack(),q=track.at(100);
+ const bodies=[9.5,10.5,11.6,12].map((lane,i)=>({x:q.p.x+q.right.x*lane,z:q.p.z+q.right.z*lane+(i===3?2:0),yaw:Math.atan2(-q.t.x,-q.t.z)+(i===3?.1:0),vx:3,vz:-35}));
+ solveCarContacts(bodies,b=>resolveTrackBarrier(track,b,q.index));
+ for(const [i,body] of bodies.entries()){assert(wallPenetration(track,body,q.index)<.002);for(const other of bodies.slice(i+1))assert((carContact(body,other)?.depth||0)<.002);}
+});
+test('glass cracking is driven by hard impacts and resets with a new race',()=>{
+ const root=new THREE.Group(),body=new THREE.Group();body.name='BodyShellAssembly';root.add(body);
+ const material=new THREE.MeshPhysicalMaterial({transparent:true,opacity:.4}),mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),material);body.add(mesh);const rig=createDamageRig(root);
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};material.onBeforeCompile(shader,undefined);
+ assert.equal(shader.uniforms.uCrackStrength.value,0);rig.hit(new THREE.Vector3(0,1,1),new THREE.Vector3(0,0,-1),30);assert(shader.uniforms.uCrackStrength.value>0);rig.reset();assert.equal(shader.uniforms.uCrackStrength.value,0);
 });

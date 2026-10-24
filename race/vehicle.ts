@@ -1,27 +1,36 @@
 /** SI units. A planar bicycle model with speed-dependent grip and rear slip. */
-export interface DriveInput { throttle: number; brake: number; steer: number; handbrake: boolean }
-export interface VehicleState { x: number; z: number; yaw: number; vx: number; vz: number; steer: number; speed: number; slip: number; acceleration: number; rpm: number; gear: number }
+export interface DriveInput { throttle: number; brake: number; steer: number; handbrake: boolean; nitro?:boolean }
+export interface VehicleState { x: number; z: number; yaw: number; vx: number; vz: number; steer: number; speed: number; slip: number; acceleration: number; rpm: number; gear: number; nitro:number; boost:number; boostLocked:boolean; damage:number; wrecked:number }
 export interface Tune { id: string; name: string; power: string; drive: string; acceleration: number; topSpeed: number; grip: number; description: string }
 export const TUNES: Tune[] = [
   { id:'competition', name:'M5 Competition', power:'617', drive:'M xDrive', acceleration:10.4, topSpeed:84, grip:18.5, description:'The all-rounder. Planted, precise, brutally quick.' },
   { id:'clubsport', name:'M5 Clubsport', power:'680', drive:'Track setup', acceleration:11.3, topSpeed:88, grip:21, description:'A fictional circuit tune. More grip. Later braking.' },
   { id:'drift', name:'M5 Drift Works', power:'720', drive:'Rear-drive tune', acceleration:11.8, topSpeed:90, grip:15, description:'A fictional drift tune. Loose rear. Big commitment.' },
 ];
-export function makeVehicle(x=0,z=0,yaw=0): VehicleState { return {x,z,yaw,vx:0,vz:0,steer:0,speed:0,slip:0,acceleration:0,rpm:850,gear:1}; }
+export function makeVehicle(x=0,z=0,yaw=0): VehicleState { return {x,z,yaw,vx:0,vz:0,steer:0,speed:0,slip:0,acceleration:0,rpm:850,gear:1,nitro:1,boost:0,boostLocked:false,damage:0,wrecked:0}; }
 export function stepVehicle(s:VehicleState, input:DriveInput, tune:Tune, dt:number, offroad=false) {
+  s.wrecked=Math.max(0,s.wrecked-dt);
+  if(!input.nitro&&s.nitro>.12)s.boostLocked=false;
+  const boosting=!!input.nitro&&!s.boostLocked&&s.nitro>.005&&s.wrecked===0&&input.brake===0&&s.speed>=-1;
+  s.nitro=Math.max(0,Math.min(1,s.nitro+(boosting?-.235:.065+(s.slip>1.5?.045:0))*dt));
+  if(s.nitro<=.005)s.boostLocked=true;
+  s.boost+=(Number(boosting)-s.boost)*(1-Math.exp(-12*dt));
+  const throttle=s.wrecked>0?0:Math.max(input.throttle,boosting?1:0);
   const fx=-Math.sin(s.yaw),fz=-Math.cos(s.yaw),rx=Math.cos(s.yaw),rz=-Math.sin(s.yaw);
   let forward=s.vx*fx+s.vz*fz,lateral=s.vx*rx+s.vz*rz;
   const oldSpeed=forward, speed=Math.abs(forward);
   const steeringLimit=0.63/(1+speed*.014);
-  const requested=input.steer*steeringLimit;
+  const requested=(s.wrecked>0?0:input.steer)*steeringLimit;
   const response=input.steer===0?12:9;
   s.steer+=(requested-s.steer)*(1-Math.exp(-response*dt));
   const braking=input.brake*(forward>.35?17:0);
   const reverse=input.brake&&forward<=.35&&input.throttle===0?-4:0;
-  const thrust=input.throttle*tune.acceleration*Math.max(0,1-Math.pow(Math.max(0,forward)/tune.topSpeed,1.8));
+  const topSpeed=tune.topSpeed*(1+s.boost*.28);
+  const thrust=(throttle*tune.acceleration*(1-s.damage*.22)+s.boost*18)*Math.max(0,1-Math.pow(Math.max(0,forward)/topSpeed,1.8));
   const resistance=(.2+forward*forward*.0011)*Math.sign(forward);
   forward+=(thrust-braking+reverse-resistance)*dt;
   if(input.brake&&oldSpeed>0&&forward<0)forward=0;
+  if(s.wrecked>0)forward*=Math.exp(-3*dt);
   if(offroad)forward*=Math.exp(-.55*dt);
   forward=Math.max(-9,forward);
   const grip=tune.grip*(offroad?.65:1)*(input.handbrake?.7:1);
@@ -63,4 +72,13 @@ export class LapProgress {
     if(crossed) this.laps=complete;
     return crossed;
   }
+}
+
+/** Normal closing speed drives crash severity; grazing contacts do not count as head-on crashes. */
+export function registerCrash(s:VehicleState,closingSpeed:number){
+ if(closingSpeed<3)return false;
+ s.damage=Math.min(1,s.damage+Math.min(.55,Math.pow((closingSpeed-3)/40,1.6)*.6));
+ s.nitro*=Math.max(.3,1-closingSpeed*.013);
+ if(closingSpeed>23)s.wrecked=Math.max(s.wrecked,1.6);
+ return true;
 }
