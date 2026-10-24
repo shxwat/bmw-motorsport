@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-24",
+  "hardware": "Apple M4 / Mac16,1",
+  "semanticCheck": "19 moved engine modules retain identical executable ASTs; camera and HUD extracted without changing their calculations",
+  "reports": [
+    {
+      "phase": "phase0-baseline",
+      "base": "http://127.0.0.1:5182",
+      "renderer": {
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+      },
+      "averageFps": 59.754512277385054,
+      "worstFrameMs": 416.7000000000007,
+      "p95FrameMs": 16.70000000001164,
+      "samples": 14944,
+      "result": "P2. Keep pushing.",
+      "raceTime": "04:00.31",
+      "captures": {
+        "race-start": "qa/verification/phase0-baseline/race-start.png",
+        "mid-corner": "qa/verification/phase0-baseline/mid-corner.png",
+        "finish": "qa/verification/phase0-baseline/finish.png"
+      },
+      "errors": [],
+      "stuntMilestones": "not available before stunt phase"
+    },
+    {
+      "phase": "phase0-refactor",
+      "base": "http://127.0.0.1:5183",
+      "renderer": {
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+      },
+      "averageFps": 60.00238473068148,
+      "worstFrameMs": 16.800000000017462,
+      "p95FrameMs": 16.70000000001164,
+      "samples": 14996,
+      "result": "P2. Keep pushing.",
+      "raceTime": "04:00.33",
+      "captures": {
+        "race-start": "qa/verification/phase0-refactor/race-start.png",
+        "mid-corner": "qa/verification/phase0-refactor/mid-corner.png",
+        "finish": "qa/verification/phase0-refactor/finish.png"
+      },
+      "errors": [],
+      "stuntMilestones": "not available before stunt phase"
+    }
+  ]
+}

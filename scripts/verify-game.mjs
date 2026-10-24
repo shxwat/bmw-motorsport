@@ -1,0 +1,108 @@
+import { chromium } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const base = process.env.GAME_URL || 'http://127.0.0.1:5180';
+const phase = process.env.GAME_PHASE || 'phase0';
+const output = path.resolve('qa/verification', phase);
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({
+  headless: process.env.HEADED !== '1',
+  args: [
+    '--enable-gpu',
+    '--use-gl=angle',
+    '--use-angle=metal',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+  ],
+});
+const page = await browser.newPage({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+});
+const errors = [];
+page.on('pageerror', (error) => errors.push(error.message));
+page.on('console', (message) => {
+  if (message.type() === 'error' && !message.text().includes('fonts.googleapis'))
+    errors.push(message.text());
+});
+const captures = {};
+const capture = async (name) => {
+  const file = path.join(output, `${name}.png`);
+  await page.screenshot({ path: file });
+  captures[name] = file;
+  console.log(`Captured ${name}: ${file}`);
+};
+try {
+  await page.goto(`${base}/?bench`, { waitUntil: 'networkidle' });
+  await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  await page.evaluate(() => {
+    const samples = [];
+    window.__verificationFrames = samples;
+    let last = performance.now();
+    function measure(now) {
+      if (!document.hidden && now - last < 1000) samples.push(now - last);
+      last = now;
+      requestAnimationFrame(measure);
+    }
+    requestAnimationFrame(measure);
+  });
+  const renderer = await page.locator('#stage canvas').evaluate((canvas) => {
+    const gl = canvas.getContext('webgl2');
+    const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl
+      ? {
+          version: gl.getParameter(gl.VERSION),
+          renderer: debug
+            ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+            : gl.getParameter(gl.RENDERER),
+        }
+      : null;
+  });
+  await page.locator('#showcase').click();
+  await page.locator('#start-lights:not([hidden])').waitFor({ timeout: 20000 });
+  await capture('race-start');
+  await page.waitForFunction(
+    () => document.querySelector('#timer')?.textContent.startsWith('00:20'),
+    { timeout: 50000 },
+  );
+  await capture('mid-corner');
+  const telemetry = await page.evaluate(() => !!window.__raceQA);
+  if (telemetry) {
+    for (const milestone of ['ramp-takeoff', 'airborne', 'landing']) {
+      await page.waitForFunction((name) => window.__raceQA?.milestones?.includes(name), milestone, {
+        timeout: 120000,
+      });
+      await capture(milestone);
+    }
+  }
+  await page.locator('#modal:not([hidden])').waitFor({ timeout: 340000 });
+  await capture('finish');
+  const summary = await page.evaluate(() => {
+    const frames = window.__verificationFrames.slice(120);
+    const sum = frames.reduce((a, b) => a + b, 0);
+    const sorted = [...frames].sort((a, b) => a - b);
+    return {
+      averageFps: (frames.length / sum) * 1000,
+      worstFrameMs: Math.max(...frames),
+      p95FrameMs: sorted[Math.floor(sorted.length * 0.95)],
+      samples: frames.length,
+      result: document.querySelector('#modal-title')?.textContent,
+      raceTime: document.querySelector('#timer')?.textContent,
+    };
+  });
+  const report = {
+    phase,
+    base,
+    renderer,
+    ...summary,
+    captures,
+    errors,
+    stuntMilestones: telemetry ? 'captured' : 'not available before stunt phase',
+  };
+  await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`);
+} finally {
+  await browser.close();
+}
