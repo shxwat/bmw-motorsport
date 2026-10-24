@@ -62,6 +62,30 @@ export function createTyreFeedback(scene: THREE.Scene) {
       marks: Math.min(cursor, segments),
       smoke: life.filter((value) => value > 0).length,
     }),
+    landing(car: PhysicsCar) {
+      for (let wheel = 0; wheel < 4; wheel++) {
+        if (!car.controller.wheelIsInContact(wheel)) continue;
+        const point = car.controller.wheelContactPoint(wheel);
+        if (!point) continue;
+        for (let j = 0; j < 6; j++) {
+          const n = smokeCursor++ % capacity,
+            k = n * 3,
+            angle = (j * Math.PI) / 3;
+          positions.set([point.x, point.y + 0.06, point.z], k);
+          life[n] = 0.65;
+          ages[n] = 0.55;
+          sizes[n] = 0.25;
+          velocities.set(
+            [
+              Math.cos(angle) * 1.5 + car.velocity.x * 0.04,
+              0.35,
+              Math.sin(angle) * 1.5 + car.velocity.z * 0.04,
+            ],
+            k,
+          );
+        }
+      }
+    },
     update(car: PhysicsCar, dt: number, handbrake: boolean) {
       emit += dt;
       const drifting =

@@ -70,11 +70,32 @@ export class PhysicsCar {
   readonly engine: RacePhysics;
   readonly id: number;
   readonly mounts: WheelMount[];
+  configureBody(length: number, halfWidth: number, roof: number) {
+    this.body.collider(0).setHalfExtents({ x: halfWidth, y: 0.28, z: length / 2 - 0.04 });
+    this.body.collider(1).setHalfExtents({
+      x: halfWidth * 0.81,
+      y: Math.max(0.2, roof - 0.5 - 0.43),
+      z: length * 0.26,
+    });
+  }
+  configureWheels(mounts: WheelMount[]) {
+    if (mounts.length !== 4)
+      throw new Error('A racing chassis requires four measured wheel mounts');
+    mounts.forEach((m, i) => {
+      this.mounts[i] = { ...m };
+      this.controller.setWheelChassisConnectionPointCs(i, { x: m.x, y: m.y - 0.18, z: m.z });
+      this.controller.setWheelRadius(i, m.radius);
+    });
+    this.wheelLength.fill(0.32);
+    this.previousWheelLength.fill(0.32);
+    this.angles.fill(0);
+    this.previousAngles.fill(0);
+  }
   constructor(engine: RacePhysics, id: number, mounts: WheelMount[]) {
     this.stunt = new StuntTracker(engine.track);
     this.engine = engine;
     this.id = id;
-    this.mounts = mounts;
+    this.mounts = mounts.map((mount) => ({ ...mount }));
     this.body = engine.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(0, 4, 0)
@@ -222,7 +243,19 @@ export class PhysicsCar {
       const angular = new THREE.Vector3().copy(this.body.angvel());
       const localYaw = this.up.clone().multiplyScalar(angular.dot(this.up));
       const tiltRate = angular.sub(localYaw);
-      if (!this.airTrick || this.stunt.rotation >= Math.PI * 2 || this.airborneTime > 1.5) {
+      if (
+        this.airTrick &&
+        this.stunt.active &&
+        this.stunt.rotation < Math.PI * 2 &&
+        this.airborneTime < 2.2
+      ) {
+        const axis = this.stunt.launchForward;
+        const rate = new THREE.Vector3().copy(this.body.angvel()).dot(axis);
+        const target = Math.sign(this.stunt.ramp?.bank || 1) * 9;
+        const torque = THREE.MathUtils.clamp((target - rate) * 2200, -18000, 18000);
+        this.body.addTorque(axis.clone().multiplyScalar(torque), true);
+      }
+      if (!this.airTrick || this.stunt.rotation >= Math.PI * 2 || this.airborneTime > 2.2) {
         const leveling = this.up
           .clone()
           .cross(UP)

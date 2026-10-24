@@ -1,5 +1,7 @@
 # Racing foundation rebuild
 
+The subsequent [Motorsport collection update](MOTORSPORT.md) adds four selectable BMW assets in total, a twelve-car field, a 32 m circuit and revised stunt presentation. Its release validation and model credits are recorded separately below the original phase history.
+
 Each phase is a separate commit. A phase must pass its automated checks and an inspected browser run before the next phase changes begin.
 
 ## Phase gates

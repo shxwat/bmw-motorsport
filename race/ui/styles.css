@@ -4,7 +4,7 @@
   color: #f3f5f5;
   background: #10151b;
   font-synthesis: none;
-  --lime: #d5ff63;
+  --lime: #48b9ff;
   --muted: #8e999f;
 }
 * {
@@ -1922,4 +1922,89 @@ body:not(.racing) .stunt-bars {
     font-size: 7px;
     letter-spacing: 0.5px;
   }
+}
+
+/* Motorsport collection: actual silhouettes, independent of the driving tune. */
+.car-models {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin: 13px 0;
+}
+.car-models button {
+  background: #101a23b8;
+  border: 1px solid #ffffff24;
+  text-align: left;
+  padding: 11px 10px;
+  min-height: 59px;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.car-models button.active {
+  background: #12344bd9;
+  border-color: #59baff;
+  box-shadow: inset 0 2px #53b6ef;
+}
+.car-models b {
+  display: block;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.3px;
+}
+.car-models span {
+  display: block;
+  color: #9dafbb;
+  font-size: 7px;
+  letter-spacing: 0.8px;
+  margin-top: 5px;
+}
+.configuration {
+  max-width: 620px;
+}
+.classification {
+  max-height: 48vh;
+  overflow: hidden;
+}
+.classification #classification > div {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+@media (max-width: 760px) {
+  .car-models {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    margin: 7px 0;
+  }
+  .car-models button {
+    min-height: 40px;
+    padding: 6px;
+  }
+  .car-models b {
+    font-size: 14px;
+  }
+  .car-models span {
+    font-size: 6px;
+  }
+}
+
+@media (min-width: 1001px) {
+  .garage-copy h1 {
+    font-size: clamp(62px, 5.3vw, 84px);
+    line-height: 0.94;
+  }
+  .garage-copy {
+    top: 16%;
+    width: 44%;
+    max-width: 640px;
+  }
+  .intro {
+    margin-bottom: 22px;
+  }
+  .specs {
+    margin-top: 15px;
+  }
+}
+.tune.active {
+  border-color: #48b9ff;
 }

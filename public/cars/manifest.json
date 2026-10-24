@@ -1,0 +1,64 @@
+[
+  {
+    "id": "bmw-e36-m3",
+    "brand": "BMW",
+    "model": "E36 M3",
+    "years": [0, 0],
+    "category": "coupe",
+    "file": "bmw-e36-m3.glb",
+    "bytes": 2543508,
+    "paint": {
+      "materials": ["CarPaint"],
+      "textured": false,
+      "confidence": "m\u00e9dia"
+    },
+    "credit": {
+      "author": "Martin Trafas",
+      "authorUrl": "https://sketchfab.com/TinoD2",
+      "license": "CC Attribution",
+      "sourceName": "BMW E36 M3",
+      "sourceUrl": "https://sketchfab.com/3d-models/none-762b90efd3dc413cb61c3e3c8097b8ac"
+    },
+    "sha256": "120b7514ea3f2a920a3b2849de866599e4557acbb0f218731c1e0fd4d623fd8d"
+  },
+  {
+    "id": "bmw-m4-csl",
+    "brand": "BMW",
+    "model": "M4 CSL",
+    "years": [2023, 2023],
+    "category": "coupe",
+    "file": "bmw-m4-csl.glb",
+    "bytes": 2835044,
+    "paint": null,
+    "credit": {
+      "author": "Black Snow",
+      "authorUrl": "https://sketchfab.com/BlackSnow02",
+      "license": "CC Attribution",
+      "sourceName": "BMW m4 CSL 2023",
+      "sourceUrl": "https://sketchfab.com/3d-models/none-26d05968e63b4fc28205cbb9abb0ea41"
+    },
+    "sha256": "f6dd4822ef0e1a6d3b4ade101e3e5c90fff29b551b94caa3699d4b8f4e66a99f"
+  },
+  {
+    "id": "bmw-z4",
+    "brand": "BMW",
+    "model": "Z4",
+    "years": [2000, 2024],
+    "category": "sports",
+    "file": "bmw-z4.glb",
+    "bytes": 1407100,
+    "paint": {
+      "materials": ["Body1Mtl"],
+      "textured": false,
+      "confidence": "alta"
+    },
+    "credit": {
+      "author": "Mona x Supercars",
+      "authorUrl": "https://sketchfab.com/Car2022",
+      "license": "CC Attribution",
+      "sourceName": "BMW Z4 GT3",
+      "sourceUrl": "https://sketchfab.com/3d-models/600ecd7a8ed54f7c89cbd3f0af90d200"
+    },
+    "sha256": "718377deff14bd74e63e27b0c6ad1126f7417757560ef8e4504ff1ff58c1bc22"
+  }
+]

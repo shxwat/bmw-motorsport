@@ -171,7 +171,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
       columns.push({ x: -35.1, y: 4.4, z: z + end, sx: 0.28, sy: 8.8, sz: 0.28 });
       beams.push({ x: -27.2, y: 8.5, z: z + end, sx: 16.8, sy: 0.22, sz: 0.2 });
     }
-    sign('M / DRIVE   •   ALPINE GP', -18.65, 8.6, z, 43, 1.1, Math.PI / 2, '#17232b', '#d6edb3');
+    sign('M MOTORSPORT   /   M DRIVE', -18.65, 8.6, z, 43, 1.1, Math.PI / 2, '#17232b', '#dce8ee');
   }
   for (let row = 0; row < CROWD_ROWS; row++)
     for (let col = 0; col < CROWD_COLUMNS; col++) {
@@ -253,7 +253,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   );
   box(28, 3.2, -72, 15, 6.4, 168, concrete);
   box(28, 6.6, -72, 16, 0.3, 171, roofMat);
-  sign('ALPINE GP', 28, 3.35, 12.06, 12, 4, 0, '#1a2c36', '#dce8d8');
+  sign('BMW M MOTORSPORT', 28, 3.35, 12.06, 12, 4, 0, '#1a2c36', '#dce8d8');
   box(28, 5.8, 12.08, 13.5, 0.7, 0.08, glass);
   box(20.42, 5.3, -72, 0.12, 1.8, 164, glass);
   box(28, 8.2, -100, 14, 3, 70, glass);
@@ -304,8 +304,8 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   box(0, 7.2, 0, BARRIER_OFFSET * 2 + 1.4, 1.4, 0.65, dark);
   box(-BARRIER_OFFSET - 0.1, 3.6, 0, 0.45, 7.2, 0.45, dark);
   box(BARRIER_OFFSET + 0.1, 3.6, 0, 0.45, 7.2, 0.45, dark);
-  sign('ALPINE GP   /   M5 CUP', 0, 7.2, 0.34, 23, 1, 0, '#101e25', '#e9eeea');
-  sign('ALPINE GP   /   M5 CUP', 0, 7.2, -0.34, 23, 1, Math.PI, '#101e25', '#e9eeea');
+  sign('BMW M MOTORSPORT   /   M DRIVE', 0, 7.2, 0.34, 32, 1, 0, '#101e25', '#e9eeea');
+  sign('BMW M MOTORSPORT   /   M DRIVE', 0, 7.2, -0.34, 32, 1, Math.PI, '#101e25', '#e9eeea');
   box(0, 5.6, 0.08, 5.7, 1.2, 0.32, dark);
   const lights = new THREE.InstancedMesh(
     new THREE.CircleGeometry(0.24, 20),

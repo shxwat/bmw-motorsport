@@ -19,8 +19,10 @@ export function createExhaust(car: THREE.Object3D, points: THREE.Vector3[], dire
   const geometry = mergeGeometries([a, b])!;
   a.dispose();
   b.dispose();
-  for (const point of points) {
+  for (let i = 0; i < Math.max(4, points.length); i++) {
+    const point = points[i] || new THREE.Vector3();
     const tip = new THREE.Group();
+    tip.visible = i < points.length;
     tip.position.copy(point);
     tip.position.y += 0.015;
     tip.rotation.y = direction < 0 ? Math.PI : 0;
@@ -33,6 +35,15 @@ export function createExhaust(car: THREE.Object3D, points: THREE.Vector3[], dire
   let elapsed = 0;
   return {
     group,
+    setPoints(next: THREE.Vector3[]) {
+      group.children.forEach((tip, i) => {
+        tip.visible = i < next.length;
+        if (next[i]) {
+          tip.position.copy(next[i]);
+          tip.position.y += 0.015;
+        }
+      });
+    },
     update(dt: number, boost: number) {
       elapsed += dt;
       group.visible = boost > 0.04;

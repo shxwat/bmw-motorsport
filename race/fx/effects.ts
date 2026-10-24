@@ -41,6 +41,9 @@ export function createRaceEffects(
   const exhaust = createExhaust(car, exhaustPoints, exhaustDirection);
   const inward = new THREE.Vector3();
   return {
+    setExhaustPoints(points: THREE.Vector3[]) {
+      exhaust.setPoints(points);
+    },
     impact(point: THREE.Vector3, normal: THREE.Vector3, strength: number) {
       const count = Math.min(60, Math.ceil(strength * 2.5));
       inward.copy(normal);

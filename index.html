@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#0d1116" />
     <meta
       name="description"
-      content="Select your BMW M5, race seven rivals, launch physical stunts and chase the podium. Three playable racing modes in Three.js."
+      content="Select your BMW, race eleven rivals, launch physical stunts and chase the podium. Three playable racing modes in Three.js."
     />
-    <title>M / DRIVE — Alpine GP</title>
+    <title>M / DRIVE — Motorsport Unleashed</title>
     <link rel="stylesheet" href="/race/ui/styles.css" />
   </head>
   <body>
@@ -18,7 +18,7 @@
     <div class="vignette"></div>
     <header class="topbar">
       <a class="brand" href="/" aria-label="M Drive garage"
-        ><i></i><b>M / DRIVE</b><span>DRIVING EXPERIENCE</span></a
+        ><i></i><b>M / DRIVE</b><span>MOTORSPORT UNLEASHED</span></a
       >
       <div class="topright">
         <span class="online"><i></i> ALPINE GP</span><span id="performance" class="fps">— FPS</span
@@ -34,14 +34,12 @@
         <div class="eyebrow">
           <span>01 / THE GARAGE</span><span class="line"></span> BUILT TO BE DRIVEN
         </div>
-        <h1>Precision.<br />With an <em>edge.</em></h1>
-        <p class="intro">
-          Four doors. Eight cylinders.<br />One very good reason to take the long way.
-        </p>
+        <h1>Born on track.<br />Built to <em>fly.</em></h1>
+        <p class="intro">Four icons. Twelve drivers.<br />One circuit. No holding back.</p>
         <div class="car-name">
           <span>YOUR MACHINE</span>
           <h2 id="car-name">M5 Competition</h2>
-          <p>BMW F90 · 4.4L TWIN-TURBO V8</p>
+          <p id="car-chassis">BMW G82 / LIGHTWEIGHT COUPÉ</p>
         </div>
         <div class="specs">
           <div><b id="power">617</b><span>HP / POWER</span></div>
@@ -54,7 +52,10 @@
       </div>
       <div class="garage-bottom">
         <section class="configuration">
-          <div class="eyebrow">SELECT YOUR SETUP <span id="selection-index">01 / 03</span></div>
+          <div class="eyebrow">
+            BMW MOTORSPORT COLLECTION <span id="selection-index">01 / 03</span>
+          </div>
+          <div id="car-models" class="car-models" aria-label="Choose BMW model"></div>
           <div class="tune-list" id="tunes"></div>
           <div class="paint-row">
             <span>FINISH</span>
@@ -69,10 +70,10 @@
           </div>
           <div id="race-modes" class="race-modes" aria-label="Race mode"></div>
           <h3 id="event-title">Alpine Sprint</h3>
-          <p id="event-copy">One lap. Seven rivals. Every corner counts.</p>
+          <p id="event-copy">One lap. Twelve BMWs. Fight for the podium.</p>
           <div class="event-details">
             <span id="track-length">1.8 KM</span><span id="event-laps">1 LAP</span
-            ><span>8 DRIVERS</span>
+            ><span>12 DRIVERS</span>
           </div>
           <button id="start" class="primary" disabled>
             <span id="start-label">PREPARING YOUR M5</span><span>↗</span></button
@@ -83,7 +84,9 @@
       </div>
       <div class="orbit-tip">DRAG TO LOOK AROUND <span>↔</span></div>
       <footer>
-        <span>UNOFFICIAL FAN EXPERIENCE · CAR MODEL BY CASCADE MODELS / CC BY</span
+        <span
+          >UNOFFICIAL FAN EXPERIENCE ·
+          <a href="/cars/credits.html" target="_blank" rel="noopener">3D ASSET CREDITS ↗</a></span
         ><span>* Game tuning figures · Clubsport & Drift Works are fictional setups.</span>
       </footer>
     </main>

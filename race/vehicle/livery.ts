@@ -20,6 +20,7 @@ export function applyRaceLivery(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
+  root.userData.raceLiveryTexture = texture;
   root.traverse((o) => {
     if (
       !(o instanceof THREE.Mesh) ||

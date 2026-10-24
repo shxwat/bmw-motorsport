@@ -41,7 +41,7 @@ export class RacingDriver {
   constructor(id: number, lane: number, skill = 1) {
     this.id = id;
     this.skill = skill;
-    this.preferredLane = [-5.2, -1.75, 1.75, 5.2][id % 4];
+    this.preferredLane = [-8.8, -5.2, -1.75, 1.75, 5.2, 8.8][id % 6];
     this.lane = this.targetLane = lane;
   }
   reset(lane: number) {
@@ -78,12 +78,12 @@ export class RacingDriver {
         .t.clone()
         .cross(q.t).y;
       this.targetLane =
-        distance < 100 ? q.offset : THREE.MathUtils.clamp(this.preferredLane + turn * 5, -6.5, 6.5);
+        distance < 100 ? q.offset : THREE.MathUtils.clamp(this.preferredLane + turn * 5, -10, 10);
       const blocker = ahead.find(
         (o) => o.gap > 0 && o.gap < 29 && Math.abs(o.lane - q.offset) < 2.5,
       );
       if (blocker && !this.fixedLine) {
-        const lanes = [-5.2, -1.75, 1.75, 5.2].sort(
+        const lanes = [-8.8, -5.2, -1.75, 1.75, 5.2, 8.8].sort(
           (a, b) => Math.abs(a - q.offset) - Math.abs(b - q.offset),
         );
         const free = lanes.find(

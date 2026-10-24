@@ -390,7 +390,7 @@ export function createWorld(track: Track) {
       boards.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * 12.65)
+          .addScaledVector(q.right, side * (BARRIER_OFFSET - 0.12))
           .add(new THREE.Vector3(0, 0.85, 0)),
         yaw: Math.atan2(q.t.x, q.t.z) + (side * Math.PI) / 2,
       });

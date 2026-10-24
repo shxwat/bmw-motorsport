@@ -27,8 +27,8 @@ test('Quick Race is one lap, GP is three and Stunt Run ends on time independentl
   assert.equal(isRaceComplete(gp, 3, 400), true);
   assert.equal(isRaceComplete(stunt, 4, 89), false);
   assert.equal(isRaceComplete(stunt, 0, 90), true);
-  assert.equal(RIVAL_SPECS.length, 7);
-  assert.equal(RACE_GRID.length, 8);
+  assert.equal(RIVAL_SPECS.length, 11);
+  assert.equal(RACE_GRID.length, 12);
   for (const [i, a] of RACE_GRID.entries())
     for (const b of RACE_GRID.slice(i + 1))
       assert.ok(Math.hypot(a.distance - b.distance, a.lane - b.lane) > 6);
@@ -91,14 +91,14 @@ test('checkpoint recovery has a grace period, preserves car condition and resets
     e.dispose();
   }
 });
-test('eight real M5 wheel layouts complete a three-lap GP with physical contacts, AI pacing and nitro', async () => {
+test('twelve physical cars complete a three-lap GP with physical contacts, AI pacing and nitro', async () => {
   const track = makeTrack(),
     e = await createRacePhysics(track);
   const mounts = JSON.parse(
     readFileSync(new URL('./fixtures/m5-wheel-mounts.json', import.meta.url), 'utf8'),
   );
   try {
-    const grid = [RACE_GRID[7], ...RACE_GRID.slice(0, 7)];
+    const grid = [RACE_GRID[RACE_GRID.length - 1], ...RACE_GRID.slice(0, -1)];
     const cars = grid.map((slot, i) => {
       const c = e.addCar(i, mounts);
       c.reset(slot.distance, slot.lane);

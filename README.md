@@ -1,16 +1,16 @@
-# M / DRIVE — BMW M5 Alpine GP
+# M / DRIVE — BMW Motorsport Unleashed
 
 A Three.js arcade racer with a Rapier 3D vehicle foundation. The original interactive car studio remains at `/studio.html`.
 
 ## Race modes
 
-Choose one of three M5 setups and six paint finishes, then race seven physical AI rivals around the 3.38 km Alpine Motorsport Park:
+Choose from four actual BMW model assets — F90 M5 Competition, G82 M4 CSL, E89 Z4 GT3 and E36 M3 — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
 
-- **Quick Race**: one lap, eight cars, finish classification.
+- **Quick Race**: one lap, twelve cars, finish classification.
 - **Grand Prix**: three laps with lap timing and a final result.
 - **Stunt Run**: a 90-second score attack for airtime, complete barrel rolls and clean landings.
 
-All competitors use the same F90 GLB with independent paints, liveries, numbers and tunes. Clubsport and Drift Works are fictional game setups. This is a single-player browser game with computer rivals.
+The mixed twelve-car field uses all four distinct GLBs with independent paints, liveries, numbers and tunes. Each model has measured wheel centres, axle orientation and rolling radii, plus a matching chassis footprint. The Z4 importer recovers complete tyre islands from a material merged with the chassis. Clubsport and Drift Works are fictional game setups. This is a single-player browser game with computer rivals.
 
 ## Driving
 
@@ -32,7 +32,7 @@ The race uses pinned **Rapier 0.21.0**: dynamic 1450 kg compound chassis, four n
 
 Arcade forces add grip, drift assistance, speed-dependent downforce, air control and torque-based flip recovery. Body pitch/roll comes from the rigid body and suspension. Wheel axes and mounting points are measured from the model.
 
-Six physical ramps include side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, a separate orbit camera, letterbox bars and a bass sweep. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
+Six physical ramps use anti-slip steel deck panels, bolted seams, hazard edges and batched structural braces, with side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, a world-up orbit camera with eased entry/exit and distinct jump/barrel lenses, letterbox bars and a bass sweep. Touchdown adds a short bass thump, camera kick and contact-only tyre dust. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
 
 Nitro earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine pitch and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
 
@@ -40,9 +40,11 @@ Rivals plan a racing line, select passing lanes, brake for traffic and use nitro
 
 ## Rendering
 
+Additional BMW model attribution, source URLs and file hashes are in [public/cars/LICENSE.md](public/cars/LICENSE.md); the in-game credits link opens `/cars/credits.html`. Source GLBs remain unmodified. Runtime normalization, wheel separation, material changes and racing graphics are documented there.
+
 Bundled CC0 **Kloppenheim 06 (Pure Sky)** by Greg Zaal and Jarod Guest supplies HDR lighting and paint reflections through RGBELoader/PMREM. [Environment credits and content hash](public/environments/LICENSE.md) ship with the asset. Paint uses physical clearcoat and restrained roughness; glass is tinted.
 
-The pinned **postprocessing 6.39.5** pipeline uses AgX, selective bloom for lights/flames, SMAA, subtle vignette and radial speed sampling. A tight directional shadow follows the player. The 24 m wide circuit has repeating asphalt normal/roughness maps, kerbs, runoff, Armco, catch fencing, skyline, pit garages and a grandstand with 1,174 instanced spectators. The fictional track is an original layout.
+The pinned **postprocessing 6.39.5** pipeline uses AgX, selective bloom for lights/flames, SMAA, subtle vignette and radial speed sampling. A tight directional shadow follows the player. The 32 m wide circuit has repeating asphalt normal/roughness maps, kerbs, runoff, Armco, catch fencing, skyline, pit garages and a grandstand with 1,174 instanced spectators. The fictional track is an original layout.
 
 Race-body batching, shared model geometry, independent impact panels, spatial damage queries, instanced scenery, distant-car culling and shadow distance limits bound rendering work. Measured sustained frame time controls high/medium/low quality; slow tiers have increasing retry backoff. Car/effect shaders are prepared while the circuit loads.
 
@@ -63,12 +65,12 @@ npm run preview -- --port 5183
 Install Playwright Chromium once with `npx playwright install chromium`, then run a real browser race:
 
 ```sh
-GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-quick GAME_MODE=quick npm run verify:game
-GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-gp GAME_MODE=gp npm run verify:game
-GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-stunt GAME_MODE=stunt npm run verify:game
+GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-quick GAME_MODE=quick GAME_CAR=m4 npm run verify:game
+GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-gp GAME_MODE=gp GAME_CAR=m3 npm run verify:game
+GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-stunt GAME_MODE=stunt GAME_CAR=z4 npm run verify:game
 ```
 
-The runner saves live start/corner/takeoff/airborne/landing/finish PNGs, frame times, long tasks, quality changes and browser errors under ignored `qa/verification/`. Optional `GAME_PROFILE=1` saves a Chrome CPU profile. Bench reports also retain slow-frame stage costs. `/?bench` exposes local diagnostic telemetry and does not transmit it. Source verification reports and the phase history are in [docs/REBUILD.md](docs/REBUILD.md).
+The runner switches through all four garage models and saves live start/corner/ramp-approach/takeoff/airborne/landing/finish PNGs, frame times, long tasks, quality changes and browser errors under ignored `qa/verification/`. Optional `GAME_PROFILE=1` saves a Chrome CPU profile. Bench reports also retain slow-frame stage costs. `/?bench` exposes local diagnostic telemetry and does not transmit it. Source verification reports and the phase history are in [docs/REBUILD.md](docs/REBUILD.md).
 
 With `ffmpeg` installed, `GAME_URL=http://127.0.0.1:5183 node scripts/record-demo.mjs` records actual Stunt Run gameplay and exports a silent 10-second barrel-roll MP4 in `qa/demo/`. Video encoding runs separately from the frame-time benchmark.
 

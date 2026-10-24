@@ -12,7 +12,7 @@ export const RACE_MODES: RaceMode[] = [
     id: 'quick',
     label: 'QUICK RACE',
     title: 'Alpine Sprint',
-    description: 'One lap. Seven rivals. Every corner counts.',
+    description: 'One lap. Twelve BMWs. Fight for the podium.',
     laps: 1,
     seconds: 0,
   },
@@ -33,7 +33,7 @@ export const RACE_MODES: RaceMode[] = [
     seconds: 90,
   },
 ];
-export const RACE_GRID = Array.from({ length: 8 }, (_, i) => ({
+export const RACE_GRID = Array.from({ length: 12 }, (_, i) => ({
   distance: -12 - Math.floor(i / 2) * 11,
   lane: i % 2 ? 3.5 : -3.5,
 }));
@@ -45,6 +45,10 @@ export const RIVAL_SPECS = [
   { name: 'K. TANAKA', color: '#d2b34c', accent: '#121f32', number: '63', tune: 1, pace: 1.0 },
   { name: 'N. SINGH', color: '#687b91', accent: '#a7eaff', number: '72', tune: 0, pace: 0.97 },
   { name: 'M. COSTA', color: '#4e325b', accent: '#f2d7ac', number: '88', tune: 2, pace: 0.95 },
+  { name: 'J. VOGEL', color: '#e5e8e9', accent: '#e02738', number: '24', tune: 1, pace: 0.99 },
+  { name: 'D. PARK', color: '#202b37', accent: '#27a3db', number: '31', tune: 0, pace: 0.97 },
+  { name: 'C. ROSSI', color: '#0e547b', accent: '#ffffff', number: '55', tune: 1, pace: 1.0 },
+  { name: 'A. MEYER', color: '#d4ddc5', accent: '#1a283d', number: '92', tune: 2, pace: 0.96 },
 ];
 export function isRaceComplete(mode: RaceMode, laps: number, seconds: number) {
   return mode.seconds > 0 ? seconds >= mode.seconds : laps >= mode.laps;

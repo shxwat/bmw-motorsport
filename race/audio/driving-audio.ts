@@ -162,6 +162,22 @@ export class DrivingAudio {
       osc.stop(t + i * 0.12 + 0.5);
     }
   }
+  landing(perfect: boolean) {
+    this.start();
+    const ctx = this.ctx!,
+      t = ctx.currentTime;
+    const oscillator = ctx.createOscillator(),
+      gain = ctx.createGain();
+    oscillator.frequency.setValueAtTime(perfect ? 78 : 58, t);
+    oscillator.frequency.exponentialRampToValueAtTime(26, t + 0.24);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(perfect ? 0.22 : 0.4, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    oscillator.connect(gain);
+    gain.connect(this.master!);
+    oscillator.start(t);
+    oscillator.stop(t + 0.32);
+  }
   whoosh() {
     this.start();
     const ctx = this.ctx!,

@@ -5,6 +5,7 @@ import os from 'node:os';
 
 const base = process.env.GAME_URL || 'http://127.0.0.1:5180';
 const phase = process.env.GAME_PHASE || 'phase0';
+const expectedField = Number(process.env.GAME_FIELD || 12);
 const output = path.resolve('qa/verification', phase);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -119,7 +120,17 @@ try {
   });
   if (process.env.GAME_MODE)
     await page.locator(`[data-race-mode="${process.env.GAME_MODE}"]`).click();
-  if (phase.startsWith('phase5')) await capture('garage');
+  if (phase.startsWith('phase5')) {
+    for (const id of ['m4', 'z4', 'm3', 'm5']) {
+      await page.locator(`[data-car-model="${id}"]`).click();
+      await page.locator('#showcase:enabled').waitFor();
+      await page.waitForTimeout(250);
+      await capture(`garage-${id}`);
+    }
+    await page.locator(`[data-car-model="${process.env.GAME_CAR || 'm4'}"]`).click();
+    await page.locator('#showcase:enabled').waitFor();
+    await capture('garage');
+  }
   await page.locator('#showcase').click();
   await page.locator('#start-lights:not([hidden])').waitFor({ timeout: 20000 });
   await capture('race-start');
@@ -143,6 +154,8 @@ try {
     })(),
     (async () => {
       if (!telemetry) return;
+      await page.waitForFunction(() => window.__raceQA?.progress > 95, null, { timeout: 120000 });
+      await capture('ramp-approach');
       for (const milestone of ['ramp-takeoff', 'airborne', 'landing']) {
         await page.waitForFunction((name) => window.__raceQA?.stuntPhase === name, milestone, {
           timeout: 120000,
@@ -221,9 +234,10 @@ try {
   const featureChecks = {};
   if (phase.startsWith('phase5')) {
     featureChecks.pooledClassification = await page.evaluate(
-      () =>
-        window.__classificationRows.length === 8 &&
+      (size) =>
+        window.__classificationRows.length === size &&
         window.__classificationRows.every((row) => row.parentElement?.id === 'classification'),
+      expectedField,
     );
     if (!featureChecks.pooledClassification)
       throw new Error('Live classification replaced its retained rows');
@@ -268,8 +282,13 @@ try {
       throw new Error('Drift feedback missing');
   }
   const finalState = await page.evaluate(() => window.__raceQA);
-  if (phase.startsWith('phase5') && (finalState.fieldSize !== 8 || finalState.mode !== 'finished'))
-    throw new Error('Expected a finished eight-car field');
+  if (phase.startsWith('phase5') && new Set(finalState.carModels).size !== 4)
+    throw new Error('Expected four distinct BMW model assets in the field');
+  if (
+    phase.startsWith('phase5') &&
+    (finalState.fieldSize !== expectedField || finalState.mode !== 'finished')
+  )
+    throw new Error('Expected a finished full-size field');
   if (profiler) {
     const { profile } = await profiler.send('Profiler.stop');
     await writeFile(path.join(output, 'cpu-profile.json'), JSON.stringify(profile));
@@ -277,6 +296,7 @@ try {
   const report = {
     phase,
     base,
+    buildEntry: await page.locator('script[type="module"][src]').first().getAttribute('src'),
     renderer,
     hardware: { platform: os.platform(), architecture: os.arch(), cpu: os.cpus()[0]?.model },
     readyMs,

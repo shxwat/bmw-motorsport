@@ -65,6 +65,7 @@ export function createDamageRig(root: THREE.Object3D) {
     if (obj.material.transparent) return;
     if (obj.material instanceof THREE.MeshPhysicalMaterial && obj.material.clearcoat > 0) {
       obj.geometry = obj.geometry.clone();
+      obj.userData.raceDamageGeometry = true;
       const position = obj.geometry.getAttribute('position'),
         normal = obj.geometry.getAttribute('normal');
       const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(1), 3);

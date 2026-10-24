@@ -11,7 +11,7 @@ export function introShot(elapsed: number, car: THREE.Vector3, yaw: number) {
     target = car.clone();
   let fov = 42,
     label = 'ALPINE GRAND PRIX',
-    sub = 'M5 CUP · ROUND 01';
+    sub = 'BMW M MOTORSPORT · ROUND 01';
   if (elapsed < 3.1) {
     const t = THREE.MathUtils.smoothstep(elapsed, 0, 3.1);
     position.addScaledVector(r, 15 - t * 4).addScaledVector(f, 42 - t * 14);
@@ -26,8 +26,8 @@ export function introShot(elapsed: number, car: THREE.Vector3, yaw: number) {
     target.addScaledVector(f, 1);
     target.y += 0.65;
     fov = 35;
-    label = 'BMW M5 COMPETITION';
-    sub = 'S63 V8 · M xDRIVE · YOUR GRID. YOUR RACE.';
+    label = 'BMW M MOTORSPORT';
+    sub = 'PRECISION. POWER. NO HOLDING BACK.';
   } else {
     const t = THREE.MathUtils.smoothstep(elapsed, 5.6, INTRO_SECONDS);
     position.addScaledVector(f, -10 + t * 3.2).addScaledVector(r, 2 * (1 - t));
@@ -35,8 +35,8 @@ export function introShot(elapsed: number, car: THREE.Vector3, yaw: number) {
     target.addScaledVector(f, 3.5);
     target.y += 0.75;
     fov = 54;
-    label = 'FOUR DRIVERS. ONE FINISH LINE.';
-    sub = '2 LAPS · STANDING START';
+    label = 'TWELVE DRIVERS. ONE FINISH LINE.';
+    sub = 'M DRIVE / STANDING START';
   }
   return { position, target, fov, label, sub };
 }

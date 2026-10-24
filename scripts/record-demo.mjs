@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 // Record real gameplay separately: video encoding must not contaminate the FPS benchmark.
-const output = path.resolve('qa/demo');
+const output = path.resolve(process.env.DEMO_DIR || 'qa/demo');
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
@@ -28,6 +28,9 @@ try {
   await page.goto(`${process.env.GAME_URL || 'http://127.0.0.1:5183'}/?bench`);
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   await page.addStyleTag({ content: '#bench { display: none; }' });
+  if (process.env.GAME_CAR)
+    await page.locator(`[data-car-model="${process.env.GAME_CAR}"]`).click();
+  await page.locator('#showcase:enabled').waitFor();
   await page.locator('[data-race-mode="stunt"]').click();
   await page.locator('#showcase').click();
   await page.locator('#skip-intro').click();
