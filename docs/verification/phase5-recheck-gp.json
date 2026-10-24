@@ -1,0 +1,697 @@
+{
+  "phase": "phase5-recheck-gp",
+  "base": "http://127.0.0.1:5183",
+  "renderer": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  },
+  "hardware": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M4"
+  },
+  "readyMs": 5133.823958,
+  "measurementStartsAfterCircuitPrewarm": true,
+  "profiling": false,
+  "featureChecks": {
+    "pooledClassification": true
+  },
+  "stuntChecks": {
+    "ramp-takeoff": {
+      "stuntsAvailable": true,
+      "milestones": ["ramp-takeoff"],
+      "stuntPhase": "ramp-takeoff",
+      "stunt": {
+        "airtime": 0.03333333333333333,
+        "score": 0,
+        "perfect": false,
+        "landings": 0,
+        "rotation": 0.00126464470631517,
+        "ramp": "jump",
+        "cinematicRemaining": 1.166600000000002
+      },
+      "mode": "racing",
+      "raceMode": "gp",
+      "targetLaps": 3,
+      "duration": 0,
+      "fieldSize": 8,
+      "slowFrames": [
+        {
+          "time": 0,
+          "total": 27.600000001490116,
+          "costs": {
+            "render": 27.600000001490116
+          }
+        },
+        {
+          "time": 0,
+          "total": 84.29999999701977,
+          "costs": {
+            "render": 84.29999999701977
+          }
+        },
+        {
+          "time": 0,
+          "total": 28.700000002980232,
+          "costs": {
+            "physics": 0,
+            "poses": 0.20000000298023224,
+            "damage": 0,
+            "tyres-and-stunt-hud": 0,
+            "camera-and-effects": 0.09999999403953552,
+            "hud-and-audio": 0.10000000149011612,
+            "render": 28.30000000447035
+          }
+        }
+      ],
+      "time": 6.333333333333316,
+      "progress": 155.2785712533796,
+      "laps": 0,
+      "grounded": 0,
+      "position": [-2.61032772064209, 4.507051944732666, -155.2750701904297],
+      "rotation": [
+        -0.0022617976646870375, -0.99748694896698, -0.06952180713415146, 0.013467204757034779
+      ],
+      "wheelLengths": [
+        0.3199999928474426, 0.3199999928474426, 0.3199999928474426, 0.3199999928474426
+      ],
+      "wheelMounts": [
+        {
+          "x": -0.8042304484250131,
+          "y": 0.21265047136557072,
+          "z": 1.6199013433406448,
+          "radius": 0.34728849387722516
+        },
+        {
+          "x": 0.8092228272890767,
+          "y": 0.2111686527663859,
+          "z": 1.6199968774480162,
+          "radius": 0.347336471824963
+        },
+        {
+          "x": -0.7906316514322166,
+          "y": 0.20344059589359842,
+          "z": -1.3592989306624268,
+          "radius": 0.3473018327049217
+        },
+        {
+          "x": 0.7907464299455504,
+          "y": 0.2033342170603886,
+          "z": -1.3590393968738435,
+          "radius": 0.34730877772872387
+        }
+      ],
+      "rivals": [
+        {
+          "distance": 183.90208481730588,
+          "speed": 41.36743019355167,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 185.3661233256953,
+          "speed": 40.393110917659925,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 167.94588518807632,
+          "speed": 37.37642195832441,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 173.55286552541202,
+          "speed": 36.96504238802542,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 164.74784025714735,
+          "speed": 41.120017563916115,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 162.0377609427078,
+          "speed": 41.78511148985404,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 153.35680169791522,
+          "speed": 41.576942876446985,
+          "grounded": 2,
+          "score": 0
+        }
+      ],
+      "speed": 41.4293833120549,
+      "damage": 0.003555310389208283,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 53,
+      "qualityTier": "medium",
+      "dpr": 1,
+      "drawCalls": 914,
+      "triangles": 3381449,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 9.04703565573491e-18,
+      "nitro": 0.7683322365261452
+    },
+    "airborne": {
+      "stuntsAvailable": true,
+      "milestones": ["ramp-takeoff", "airborne"],
+      "stuntPhase": "airborne",
+      "stunt": {
+        "airtime": 0.13333333333333333,
+        "score": 0,
+        "perfect": false,
+        "landings": 0,
+        "rotation": 0.0035001116248530423,
+        "ramp": "jump",
+        "cinematicRemaining": 0.7666000000000023
+      },
+      "mode": "racing",
+      "raceMode": "gp",
+      "targetLaps": 3,
+      "duration": 0,
+      "fieldSize": 8,
+      "slowFrames": [
+        {
+          "time": 0,
+          "total": 27.600000001490116,
+          "costs": {
+            "render": 27.600000001490116
+          }
+        },
+        {
+          "time": 0,
+          "total": 84.29999999701977,
+          "costs": {
+            "render": 84.29999999701977
+          }
+        },
+        {
+          "time": 0,
+          "total": 28.700000002980232,
+          "costs": {
+            "physics": 0,
+            "poses": 0.20000000298023224,
+            "damage": 0,
+            "tyres-and-stunt-hud": 0,
+            "camera-and-effects": 0.09999999403953552,
+            "hud-and-audio": 0.10000000149011612,
+            "render": 28.30000000447035
+          }
+        }
+      ],
+      "time": 6.433333333333316,
+      "progress": 159.3925001999055,
+      "laps": 0,
+      "grounded": 0,
+      "position": [-2.700975179672241, 4.981606960296631, -159.38589477539062],
+      "rotation": [
+        -0.0003235008625779301, -0.99819415807724, -0.05956250801682472, 0.007788808085024357
+      ],
+      "wheelLengths": [
+        0.3199999928474426, 0.3199999928474426, 0.3199999928474426, 0.3199999928474426
+      ],
+      "wheelMounts": [
+        {
+          "x": -0.8042304484250131,
+          "y": 0.21265047136557072,
+          "z": 1.6199013433406448,
+          "radius": 0.34728849387722516
+        },
+        {
+          "x": 0.8092228272890767,
+          "y": 0.2111686527663859,
+          "z": 1.6199968774480162,
+          "radius": 0.347336471824963
+        },
+        {
+          "x": -0.7906316514322166,
+          "y": 0.20344059589359842,
+          "z": -1.3592989306624268,
+          "radius": 0.3473018327049217
+        },
+        {
+          "x": 0.7907464299455504,
+          "y": 0.2033342170603886,
+          "z": -1.3590393968738435,
+          "radius": 0.34730877772872387
+        }
+      ],
+      "rivals": [
+        {
+          "distance": 188.03916775890366,
+          "speed": 41.3150700679904,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 189.41012042968487,
+          "speed": 40.34521625875139,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 171.68767046910807,
+          "speed": 37.21666904498535,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 177.5346674638904,
+          "speed": 35.95503193002528,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 168.84968496628426,
+          "speed": 41.001572907926935,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 166.20373368266291,
+          "speed": 41.64475461498412,
+          "grounded": 0,
+          "score": 0
+        },
+        {
+          "distance": 157.4809092692185,
+          "speed": 41.372271945771416,
+          "grounded": 0,
+          "score": 0
+        }
+      ],
+      "speed": 41.252371742817,
+      "damage": 0.003555310389208283,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 53,
+      "qualityTier": "medium",
+      "dpr": 1,
+      "drawCalls": 918,
+      "triangles": 3380872,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 2.7249147744706677e-18,
+      "nitro": 0.770132236526145
+    },
+    "landing": {
+      "stuntsAvailable": true,
+      "milestones": ["ramp-takeoff", "airborne", "landing"],
+      "stuntPhase": "landing",
+      "stunt": {
+        "airtime": 1.4,
+        "score": 990,
+        "perfect": true,
+        "landings": 1,
+        "rotation": 0.012045042913822255,
+        "ramp": "jump",
+        "cinematicRemaining": 0
+      },
+      "mode": "racing",
+      "raceMode": "gp",
+      "targetLaps": 3,
+      "duration": 0,
+      "fieldSize": 8,
+      "slowFrames": [
+        {
+          "time": 0,
+          "total": 27.600000001490116,
+          "costs": {
+            "render": 27.600000001490116
+          }
+        },
+        {
+          "time": 0,
+          "total": 84.29999999701977,
+          "costs": {
+            "render": 84.29999999701977
+          }
+        },
+        {
+          "time": 0,
+          "total": 28.700000002980232,
+          "costs": {
+            "physics": 0,
+            "poses": 0.20000000298023224,
+            "damage": 0,
+            "tyres-and-stunt-hud": 0,
+            "camera-and-effects": 0.09999999403953552,
+            "hud-and-audio": 0.10000000149011612,
+            "render": 28.30000000447035
+          }
+        }
+      ],
+      "time": 7.716666666666645,
+      "progress": 211.654068087224,
+      "laps": 0,
+      "grounded": 4,
+      "position": [-3.7645676136016846, 2.3995909690856934, -211.5625],
+      "rotation": [
+        0.0027001493144780397, -0.9989657402038574, 0.0031341162975877523, -0.04528026282787323
+      ],
+      "wheelLengths": [
+        0.23493492603302002, 0.23411023616790771, 0.25142139196395874, 0.2520008981227875
+      ],
+      "wheelMounts": [
+        {
+          "x": -0.8042304484250131,
+          "y": 0.21265047136557072,
+          "z": 1.6199013433406448,
+          "radius": 0.34728849387722516
+        },
+        {
+          "x": 0.8092228272890767,
+          "y": 0.2111686527663859,
+          "z": 1.6199968774480162,
+          "radius": 0.347336471824963
+        },
+        {
+          "x": -0.7906316514322166,
+          "y": 0.20344059589359842,
+          "z": -1.3592989306624268,
+          "radius": 0.3473018327049217
+        },
+        {
+          "x": 0.7907464299455504,
+          "y": 0.2033342170603886,
+          "z": -1.3590393968738435,
+          "radius": 0.34730877772872387
+        }
+      ],
+      "rivals": [
+        {
+          "distance": 240.05055343261074,
+          "speed": 40.40761798460607,
+          "grounded": 4,
+          "score": 990
+        },
+        {
+          "distance": 242.3709481556739,
+          "speed": 42.06699959828084,
+          "grounded": 4,
+          "score": 978
+        },
+        {
+          "distance": 217.43489553545987,
+          "speed": 35.977933566513336,
+          "grounded": 4,
+          "score": 949
+        },
+        {
+          "distance": 215.63341446243294,
+          "speed": 0.4013865816120196,
+          "grounded": 4,
+          "score": 978
+        },
+        {
+          "distance": 220.98410782445262,
+          "speed": 42.11550936682577,
+          "grounded": 4,
+          "score": 978
+        },
+        {
+          "distance": 218.33869643879825,
+          "speed": 37.806374233810736,
+          "grounded": 4,
+          "score": 596
+        },
+        {
+          "distance": 209.80879501324125,
+          "speed": 40.360813653598576,
+          "grounded": 4,
+          "score": 973
+        }
+      ],
+      "speed": 40.053624395663654,
+      "damage": 0.003555310389208283,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 73.39033834389565,
+      "qualityTier": "medium",
+      "dpr": 1,
+      "drawCalls": 873,
+      "triangles": 3169388,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 5.5875047115001145e-25,
+      "nitro": 1
+    }
+  },
+  "averageFps": 59.99716128971547,
+  "worstFrameMs": 166.69999999999982,
+  "p95FrameMs": 16.70000000001164,
+  "samples": 22953,
+  "fullRun": {
+    "averageFps": 59.97341389973189,
+    "worstFrameMs": 166.69999999999982,
+    "p95FrameMs": 16.70000000001164,
+    "samples": 23650
+  },
+  "racing": {
+    "averageFps": 59.99716128971547,
+    "worstFrameMs": 33.40000000000873,
+    "p95FrameMs": 16.70000000001164,
+    "samples": 22953
+  },
+  "steady": {
+    "averageFps": 59.99474759115862,
+    "worstFrameMs": 33.40000000000873,
+    "p95FrameMs": 16.70000000001164,
+    "samples": 23530
+  },
+  "warmupFramesExcludedFromSteady": 120,
+  "spikes": [
+    {
+      "frameMs": 166.69999999999982,
+      "raceTime": 0,
+      "tier": "medium",
+      "stunt": "idle"
+    },
+    {
+      "frameMs": 33.29999999999927,
+      "raceTime": 0,
+      "tier": "medium",
+      "stunt": "idle"
+    },
+    {
+      "frameMs": 33.30000000000291,
+      "raceTime": 91.78333333332941,
+      "tier": "high",
+      "stunt": "idle"
+    },
+    {
+      "frameMs": 33.40000000000873,
+      "raceTime": 91.81666666666274,
+      "tier": "high",
+      "stunt": "idle"
+    }
+  ],
+  "longTasks": [
+    {
+      "startMs": 5377.69999999553,
+      "durationMs": 170,
+      "raceTime": 0
+    }
+  ],
+  "qualityHistory": [
+    {
+      "label": "QUALITY AUTO / MEDIUM",
+      "tier": "medium",
+      "dpr": 1,
+      "time": 0
+    },
+    {
+      "label": "QUALITY AUTO / HIGH",
+      "tier": "high",
+      "dpr": 1,
+      "time": 11.166666666666801
+    }
+  ],
+  "result": "P7. Keep pushing.",
+  "raceTime": "06:15.32",
+  "finalState": {
+    "stuntsAvailable": true,
+    "milestones": ["ramp-takeoff", "airborne", "landing"],
+    "stuntPhase": "idle",
+    "stunt": {
+      "airtime": 1.5499999999999994,
+      "score": 12001,
+      "perfect": true,
+      "landings": 11,
+      "rotation": 0.0010897854239347532,
+      "ramp": "gap",
+      "cinematicRemaining": 0
+    },
+    "mode": "finished",
+    "raceMode": "gp",
+    "targetLaps": 3,
+    "duration": 0,
+    "fieldSize": 8,
+    "slowFrames": [
+      {
+        "time": 0,
+        "total": 27.600000001490116,
+        "costs": {
+          "render": 27.600000001490116
+        }
+      },
+      {
+        "time": 0,
+        "total": 84.29999999701977,
+        "costs": {
+          "render": 84.29999999701977
+        }
+      },
+      {
+        "time": 0,
+        "total": 28.700000002980232,
+        "costs": {
+          "physics": 0,
+          "poses": 0.20000000298023224,
+          "damage": 0,
+          "tyres-and-stunt-hud": 0,
+          "camera-and-effects": 0.09999999403953552,
+          "hud-and-audio": 0.10000000149011612,
+          "render": 28.30000000447035
+        }
+      }
+    ],
+    "time": 375.3166666666567,
+    "progress": 10132.844211768479,
+    "laps": 3,
+    "grounded": 4,
+    "position": [2.0665769577026367, 2.571748733520508, -0.5888162851333618],
+    "rotation": [
+      0.00013211749319452792, -0.9999556541442871, -0.0021248036064207554, 0.009178471751511097
+    ],
+    "wheelLengths": [0.2643633484840393, 0.2622143626213074, 0.2423921823501587, 0.241673082113266],
+    "wheelMounts": [
+      {
+        "x": -0.8042304484250131,
+        "y": 0.21265047136557072,
+        "z": 1.6199013433406448,
+        "radius": 0.34728849387722516
+      },
+      {
+        "x": 0.8092228272890767,
+        "y": 0.2111686527663859,
+        "z": 1.6199968774480162,
+        "radius": 0.347336471824963
+      },
+      {
+        "x": -0.7906316514322166,
+        "y": 0.20344059589359842,
+        "z": -1.3592989306624268,
+        "radius": 0.3473018327049217
+      },
+      {
+        "x": 0.7907464299455504,
+        "y": 0.2033342170603886,
+        "z": -1.3590393968738435,
+        "radius": 0.34730877772872387
+      }
+    ],
+    "rivals": [
+      {
+        "distance": 10320.579851945025,
+        "speed": 40.227164352448284,
+        "grounded": 0,
+        "score": 8892
+      },
+      {
+        "distance": 10271.984124211862,
+        "speed": 40.28431303880567,
+        "grounded": 4,
+        "score": 8865
+      },
+      {
+        "distance": 10020.561399984825,
+        "speed": 48.80002066324604,
+        "grounded": 4,
+        "score": 14571
+      },
+      {
+        "distance": 10157.121833911033,
+        "speed": 41.66845892422666,
+        "grounded": 4,
+        "score": 15017
+      },
+      {
+        "distance": 10149.774365366091,
+        "speed": 43.85420793802721,
+        "grounded": 4,
+        "score": 9228
+      },
+      {
+        "distance": 10219.604604405557,
+        "speed": 39.52250339449364,
+        "grounded": 4,
+        "score": 8477
+      },
+      {
+        "distance": 10165.243442727628,
+        "speed": 40.62128545897497,
+        "grounded": 4,
+        "score": 8887
+      }
+    ],
+    "speed": 45.764015634232734,
+    "damage": 0.7163354837873019,
+    "engine": "rapier-raycast-vehicle",
+    "cameraFov": 75.61480564119856,
+    "qualityTier": "high",
+    "dpr": 1,
+    "drawCalls": 659,
+    "triangles": 2403520,
+    "crashSlowMo": 0,
+    "feedback": {
+      "marks": 401,
+      "smoke": 0
+    },
+    "boost": 0.01433524258870543,
+    "nitro": 0.800049999999994
+  },
+  "captures": {
+    "garage": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/garage.png",
+    "race-start": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/race-start.png",
+    "ramp-takeoff": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/ramp-takeoff.png",
+    "airborne": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/airborne.png",
+    "landing": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/landing.png",
+    "mid-corner": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/mid-corner.png",
+    "finish": "/Users/shashwat/Documents/ChatGPT/nsfw/bmw-m5-threejs/qa/verification/phase5-recheck-gp/finish.png"
+  },
+  "errors": [],
+  "stuntMilestones": "captured",
+  "validation": {
+    "sourceCommit": "6152d0a",
+    "date": "2026-10-24",
+    "testsPassed": 66,
+    "typecheck": "passed",
+    "formatting": "passed",
+    "productionBuild": "passed",
+    "inspectedCaptures": [
+      "race-start",
+      "mid-corner",
+      "ramp-takeoff",
+      "airborne",
+      "landing",
+      "finish"
+    ],
+    "inspectionNotes": "All six required live captures inspected. Three-lap finish and eight classification entries confirmed. The final slow-motion camera correction is included. Takeoff/airborne telemetry has zero wheel contacts; the perfect landing has four.",
+    "artifactDirectory": "qa/verification/phase5-recheck-gp",
+    "hardwareLimitation": "Measured on Apple M4 with ANGLE Metal at 1440x900 DPR 1. MacBook Air hardware was not tested."
+  }
+}

@@ -1,6 +1,7 @@
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 
 const base = process.env.GAME_URL || 'http://127.0.0.1:5180';
 const phase = process.env.GAME_PHASE || 'phase0';
@@ -37,6 +38,7 @@ if (process.env.GAME_PROFILE === '1') {
   await profiler.send('Profiler.start');
 }
 const captures = {};
+let readyMs = 0;
 const progressLog = setInterval(async () => {
   const q = await page.evaluate(() => window.__raceQA).catch(() => null);
   if (q)
@@ -51,11 +53,14 @@ const capture = async (name) => {
   console.log(`Captured ${name}: ${file}`);
 };
 try {
+  const navigationStarted = performance.now();
   await page.goto(`${base}/?bench`, { waitUntil: 'networkidle' });
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  readyMs = performance.now() - navigationStarted;
   await page.evaluate(() => {
     const samples = [];
     window.__verificationFrames = samples;
+    window.__verificationRaceFrames = [];
     window.__verificationSpikes = [];
     window.__verificationQuality = [];
     window.__verificationLongTasks = [];
@@ -70,7 +75,11 @@ try {
     let lastQuality = '';
     let last = performance.now();
     function measure(now) {
-      if (!document.hidden) samples.push(now - last);
+      if (!document.hidden) {
+        samples.push(now - last);
+        if (window.__raceQA?.mode === 'racing' && window.__raceQA.time > 0)
+          window.__verificationRaceFrames.push(now - last);
+      }
       if (now - last > 30) {
         const q = window.__raceQA;
         window.__verificationSpikes.push({
@@ -180,14 +189,28 @@ try {
   });
   await capture('finish');
   const summary = await page.evaluate(() => {
-    const frames = window.__verificationFrames.slice(120);
-    const sum = frames.reduce((a, b) => a + b, 0);
-    const sorted = [...frames].sort((a, b) => a - b);
+    const statistics = (frames) => {
+      const sum = frames.reduce((a, b) => a + b, 0);
+      const sorted = [...frames].sort((a, b) => a - b);
+      return {
+        averageFps: (frames.length / sum) * 1000,
+        worstFrameMs: Math.max(...frames),
+        p95FrameMs: sorted[Math.floor(sorted.length * 0.95)],
+        samples: frames.length,
+      };
+    };
+    const fullRun = statistics(window.__verificationFrames);
+    const racing = statistics(window.__verificationRaceFrames);
+    const steady = statistics(window.__verificationFrames.slice(120));
     return {
-      averageFps: (frames.length / sum) * 1000,
-      worstFrameMs: Math.max(...frames),
-      p95FrameMs: sorted[Math.floor(sorted.length * 0.95)],
-      samples: frames.length,
+      averageFps: racing.averageFps,
+      worstFrameMs: fullRun.worstFrameMs,
+      p95FrameMs: racing.p95FrameMs,
+      samples: racing.samples,
+      fullRun,
+      racing,
+      steady,
+      warmupFramesExcludedFromSteady: 120,
       spikes: window.__verificationSpikes,
       longTasks: window.__verificationLongTasks,
       qualityHistory: window.__verificationQuality,
@@ -247,8 +270,6 @@ try {
   const finalState = await page.evaluate(() => window.__raceQA);
   if (phase.startsWith('phase5') && (finalState.fieldSize !== 8 || finalState.mode !== 'finished'))
     throw new Error('Expected a finished eight-car field');
-  if (summary.averageFps < 58)
-    throw new Error(`Frame target missed: ${summary.averageFps.toFixed(2)} FPS`);
   if (profiler) {
     const { profile } = await profiler.send('Profiler.stop');
     await writeFile(path.join(output, 'cpu-profile.json'), JSON.stringify(profile));
@@ -257,6 +278,9 @@ try {
     phase,
     base,
     renderer,
+    hardware: { platform: os.platform(), architecture: os.arch(), cpu: os.cpus()[0]?.model },
+    readyMs,
+    measurementStartsAfterCircuitPrewarm: true,
     profiling: !!profiler,
     featureChecks,
     stuntChecks,
@@ -274,6 +298,8 @@ try {
         averageFps: report.averageFps,
         worstFrameMs: report.worstFrameMs,
         p95FrameMs: report.p95FrameMs,
+        racingWorstFrameMs: report.racing.worstFrameMs,
+        readyMs: report.readyMs,
         result: report.result,
         raceTime: report.raceTime,
         qualityHistory: report.qualityHistory,
@@ -284,6 +310,8 @@ try {
       2,
     ),
   );
+  if (report.averageFps < 58)
+    throw new Error(`Frame target missed: ${report.averageFps.toFixed(2)} FPS`);
   if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`);
 } catch (error) {
   await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});

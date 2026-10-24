@@ -31,6 +31,8 @@ Run `GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase0-refactor npm run verify:ga
 
 The fixed test viewport is 1440 × 900 at DPR 1. The current machine reports Apple M4 (`Mac16,1`) with the ANGLE Metal renderer. This is not evidence of MacBook Air performance on every configuration.
 
+The current runner reports three explicit measurement windows. `fullRun` retains every sampled frame after circuit/shader prewarming, including the intro, countdown and screenshot overhead. `racing` contains every active racing frame, without a warm-up exclusion. `steady` preserves the historical calculation that drops the first 120 samples for comparison only. The headline `averageFps` uses `racing`, while headline `worstFrameMs` uses `fullRun`, so startup spikes cannot disappear from the worst-frame result. The report also records navigation-to-ready time, hardware, quality transitions, long tasks and individual slow frames. Loading before prewarming completes is represented by `readyMs`, not included in the frame-rate window. Earlier phase reports retain their original measurement semantics.
+
 Before stunts exist, takeoff/airborne/landing captures are explicitly unavailable, not fabricated. Once physical ramps and event telemetry exist, the same runner captures those milestones as well as race start, mid-corner and finish.
 
 Phase 0 baseline: 59.75 average FPS, 416.7 ms worst frame, 16.7 ms p95; two laps finished in 4:00.31 with no browser errors. The worst frame is logged even though average FPS is close to 60. Subsequent physics/render work must address spikes, not hide them behind the average.
@@ -108,3 +110,19 @@ Phase 5 browser gate: all three modes finish with eight dynamic cars, retained c
 These are unprofiled runs on Apple M4, 1440×900 DPR 1. The first 120 rAF samples are excluded from the gameplay statistics; the separate spike log retains the approximately **200 ms startup frame** and the startup main-thread tasks. No gameplay main-thread task above 50 ms is observed in these final runs. The earlier GP had a 133.4 ms gameplay spike; after allocation reductions the repeated full GP records 33.3 ms worst. This is measured evidence on the current machine, not a claim of zero dropped frames or verified performance on an untested MacBook Air. All 66 tests, typecheck, formatting and production build pass.
 
 Final video inspection exposed a units mismatch: the chase spring advanced in real seconds while velocity feed-forward still used unscaled simulation velocity during slow motion. Feed-forward now scales with the physics time scale. A regression checks camera stand-off at 1×, 0.25× and 0.2×. Subsequent Quick Race and Stunt Run browser runs pass; video frames through the cinematic-to-chase handoff retain the full car in frame. The three-lap GP benchmark above precedes this camera-only correction; its mode/physics logic is unchanged. The final silent H.264 demo is approximately 10 seconds at 1440×900/25 fps, recorded separately from performance measurement in `qa/demo/m-drive-stunt-10s.mp4`.
+
+## Fresh final-build verification — 24 October 2026
+
+The complete final game at `6152d0a`, including the slow-motion camera correction, was rebuilt and verified again in all three modes. All 66 tests, typecheck, formatting and production build pass. This verification changes reporting only; the phase implementation commits remain intact.
+
+| Mode                | Average racing FPS | Worst racing frame | Worst full-run frame | Racing p95 | Navigation to ready |
+| ------------------- | -----------------: | -----------------: | -------------------: | ---------: | ------------------: |
+| Quick Race / 1 lap  |             59.915 |            50.0 ms |             183.4 ms |    16.8 ms |              5.20 s |
+| Grand Prix / 3 laps |             59.997 |            33.4 ms |             166.7 ms |    16.7 ms |              5.13 s |
+| Stunt Run / 90 s    |             60.002 |            16.8 ms |             183.3 ms |    16.8 ms |              5.54 s |
+
+These racing figures exclude no active-race warm-up frames. The full-run worst includes countdown/startup after circuit prewarming; loading before measurement is recorded separately. Quick Race contains a 65 ms main-thread task around race time 58.77 s and a 50 ms rAF interval; that hitch remains in the report. GP and Stunt Run contain no observed racing main-thread task above 50 ms. All runs begin on medium and advance to high quality, at 1440×900 DPR 1 on Apple M4/ANGLE Metal. They meet the average 60 FPS target on this machine; they do not establish zero dropped frames or MacBook Air performance.
+
+Quick Race completes in **2:12.83**, GP completes all three laps in **6:15.32**, and Stunt Run ends at **90.00 s** with **3,621 points**, three landings and a **9.86-radian scored barrel roll**. All three retain eight physical cars and eight classification rows and finish without browser errors. All six required screenshots in each run were inspected, plus the Stunt Run barrel-roll image. Captured flight has zero wheel contacts; the perfect landing has four. The complete car remains visible through the cinematic and return to chase view.
+
+Reports with raw spikes, hardware and inspection notes: [Quick Race](verification/phase5-recheck-quick.json), [Grand Prix](verification/phase5-recheck-gp.json), [Stunt Run](verification/phase5-recheck-stunt.json). Live PNGs remain under `qa/verification/phase5-recheck-{quick,gp,stunt}/`. The separately recorded 10-second clip and its airborne/camera-handoff frames were also inspected; video encoding was never run alongside these benchmarks.
