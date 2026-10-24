@@ -10,6 +10,7 @@ export class StuntTracker {
   onEvent?: (stage: string) => void;
   phase = 'idle';
   score = 0;
+  lastAward = 0;
   airtime = 0;
   rotation = 0;
   perfect = false;
@@ -24,8 +25,9 @@ export class StuntTracker {
     this.track = track;
   }
   reset() {
-    this.score = this.airtime = this.rotation = this.landings = 0;
+    this.score = this.airtime = this.rotation = this.landings = this.lastAward = 0;
     this.phase = 'idle';
+    this.ramp = undefined;
     this.cinematicRemaining = this.landingFlash = this.landingWait = 0;
     this.active = false;
     this.lastGrounded = 4;
@@ -56,7 +58,7 @@ export class StuntTracker {
         if (ramp.kind === 'barrel') {
           car.airTrick = true;
           car.body.applyTorqueImpulse(
-            this.launchForward.clone().multiplyScalar(Math.sign(ramp.bank) * 8500),
+            this.launchForward.clone().multiplyScalar(Math.sign(ramp.bank) * 13000),
             true,
           );
         }
@@ -64,18 +66,39 @@ export class StuntTracker {
       }
     }
     if (this.active) {
-      this.airtime += dt;
-      const spin = new THREE.Vector3().copy(car.body.angvel()).dot(this.launchForward);
-      this.rotation += Math.abs(spin) * dt;
+      let bodyContact = false;
+      if (this.airtime > 0.2)
+        for (let i = 0; i < car.body.numColliders(); i++) {
+          const collider = car.body.collider(i);
+          car.engine.world.contactPairsWith(collider, (other) => {
+            if (car.engine.owners.has(other.handle)) return;
+            car.engine.world.contactPair(collider, other, (manifold) => {
+              if (Math.abs(manifold.normal().y) < 0.45) return;
+              for (let j = 0; j < manifold.numContacts(); j++)
+                if (
+                  (manifold.contactDist(j) ?? 1) <
+                  collider.contactSkin() + other.contactSkin() + 0.015
+                )
+                  bodyContact = true;
+            });
+          });
+        }
+      const touching = (car.grounded > 0 || bodyContact) && this.airtime > 0.2;
+      if (touching) this.landingWait += dt;
+      if (this.landingWait === 0) {
+        this.airtime += dt;
+        const spin = new THREE.Vector3().copy(car.body.angvel()).dot(this.launchForward);
+        this.rotation += Math.abs(spin) * dt;
+      }
       if (this.airtime > 0.12 && this.phase === 'ramp-takeoff') this.emit('airborne');
-      if (car.grounded > 0 && this.airtime > 0.2) this.landingWait += dt;
-      if (this.landingWait > 0 && (car.grounded === 4 || this.landingWait > 0.2)) {
+      if (this.landingWait > 0 && (car.grounded === 4 || bodyContact || this.landingWait > 0.2)) {
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(car.current.rotation);
         this.perfect = car.grounded === 4 && up.y > Math.cos(THREE.MathUtils.degToRad(15));
-        this.score +=
+        this.lastAward =
           Math.round(this.airtime * 350) +
           Math.floor(this.rotation / (Math.PI * 2)) * 900 +
           (this.perfect ? 500 : 100);
+        this.score += this.lastAward;
         rewardNitro(car.state, this.perfect ? 0.45 : 0.16);
         this.landings++;
         this.active = false;

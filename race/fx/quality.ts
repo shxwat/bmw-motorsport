@@ -4,7 +4,7 @@ export const QUALITY_SETTINGS = {
   medium: { dpr: 1, shadow: 1536 },
   low: { dpr: 0.75, shadow: 1024 },
 };
-/** Sustained frame time drives tier changes; a failed tier is not retried every few seconds. */
+/** Sustained frame time drives tier changes; failed tiers use an increasing retry backoff. */
 export class AutoQuality {
   tier: QualityTier = 'medium';
   ceiling = 2;
@@ -13,8 +13,11 @@ export class AutoQuality {
   frames = 0;
   slow = 0;
   stable = 0;
+  recoveryTime = 0;
+  failures = 0;
   sample(seconds: number): QualityTier | undefined {
     if (seconds <= 0 || !Number.isFinite(seconds)) return;
+    this.recoveryTime = Math.max(0, this.recoveryTime - seconds);
     this.elapsed += seconds;
     this.sum += seconds;
     this.frames++;
@@ -29,10 +32,12 @@ export class AutoQuality {
     if (mean > 0.02 || bad > 0.12) {
       next = Math.max(0, index - 1);
       this.ceiling = next;
+      this.recoveryTime = 45 * Math.min(4, 2 ** this.failures++);
       this.stable = 0;
     } else if (mean < 0.0173 && bad < 0.01) {
       this.stable += 3;
       if (this.stable >= 12) {
+        if (this.recoveryTime === 0) this.ceiling = 2;
         next = Math.min(this.ceiling, index + 1);
         this.stable = 0;
       }

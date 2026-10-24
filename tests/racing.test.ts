@@ -545,7 +545,7 @@ test('damage follows closing speed, heavy crashes cut power temporarily, and gra
 });
 const { createDamageRig } = await import('../race/vehicle/damage.ts');
 test('impact dents and scratches are local, bounded and unique per car, and reset restores the panels', () => {
-  const original = new THREE.BoxGeometry(2, 1, 5, 12, 6, 24),
+  const original = new THREE.BoxGeometry(2, 1, 5, 12, 6, 24).toNonIndexed(),
     root = new THREE.Group(),
     body = new THREE.Group();
   body.name = 'BodyShellAssembly';

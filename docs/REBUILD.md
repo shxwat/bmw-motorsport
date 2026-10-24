@@ -23,7 +23,7 @@ Each phase is a separate commit. A phase must pass its automated checks and an i
 - `race/modes/`: race-field rules, traffic planning and showcase inputs.
 - `race/game.ts`: orchestration; `race/main.ts` is the entry point.
 
-`legacy-*` modules identify the current planar implementation explicitly. The physics phase replaces their runtime use, rather than disguising the old solver behind a new API.
+`legacy-*` modules preserve the old planar implementation only as regression fixtures. The physics phase removes their runtime use; the game uses the native Rapier vehicle controller.
 
 ## Browser verification
 
@@ -82,3 +82,29 @@ The long browser regression exposed an off-track failure that unit laps had miss
 The scripted driver uses speed-scaled pure-pursuit steering, instead of applying a fixed heading-error gain to the native suspension vehicle. Side-kicker air leveling waits for a complete roll (with a safety timeout) so wider-road surface variations do not prematurely cancel a barrel roll.
 
 Phase 4 browser gate: two laps finished in **4:10.72**, **60.00 average gameplay FPS**, **16.8 ms worst gameplay frame**, **16.7 ms p95**, no browser errors. The separate startup log records a **500 ms frame at race time 0**, before the two-second warm-up exclusion; it is not counted as smooth gameplay. Auto quality advanced from medium to high without an in-race spike. All six required screenshots inspected; 55 tests pass.
+
+## Phase 5 implementation
+
+Quick Race ends after one lap; Grand Prix after three; Stunt Run ranks banked stunt points after a 90-second race clock. The garage selects the event, and the HUD/results show the matching lap target, remaining time or score. All modes use an eight-car physical grid with seven named rivals, independent paint/number liveries, three tunes, brake lamps and per-car nitro exhausts.
+
+Rivals issue normal steering, throttle, brake and nitro commands to their dynamic Rapier cars. Speed-scaled pursuit follows the racing line, traffic planning chooses an available passing lane, and rubber-banding adjusts target pace within a bounded range. Ramp approaches keep both wheel pairs on the deck or fully clear of its side. Stunt showcase controls deliberately choose the side kickers; manual driving remains available at any time.
+
+Checkpoint recovery preserves earned score, damage and nitro. Backward recovery subtracts distance from lap progress, preventing repeated resets from farming laps. A stalled car has a timed recovery only when attempting to drive. Stunt airtime stops at the first physical tyre or chassis/roof contact; a flipped car cannot collect airtime while resting on the track. Body contact uses Rapier geometric contact distances, including contact skin, rather than relying on transient solver-contact arrays.
+
+The enlarged grid compiles its complete car/effect shaders while the circuit is loading. Exhaust cross-planes are merged by outlet, distant rivals stop casting dynamic shadows, and impact damage queries a rest-mesh spatial index and updates only touched triangle normals. The shadow/render quality controller can cautiously retry a failed tier after an increasing 45–180 second backoff, so an expensive start does not lock the entire race to low quality.
+
+66 tests cover the preserved legacy cases plus physical suspension/contact, every ramp, barrel completion using the actual GLB wheel mounts, roof-contact scoring, eight-car three-lap races, passing/pace rules, mode completion, checkpoint accounting and rendering assets. The browser runner drives real controls and records the live takeoff/airborne/landing states; Stunt Run additionally requires a complete scored barrel roll before touchdown.
+
+Profiling the enlarged field identified a 25 ms garbage-collection pause. The live classification now retains its eight DOM rows across reordering, and hidden/unchanged stunt text no longer rebuilds DOM every frame. AI look-ahead reuses tangent vectors instead of creating full road points, and each driver reuses its traffic records. A regression checks exact angle equivalence across circuit wrap. Bench-only per-stage timings preserve evidence of any remaining slow frame; normal gameplay does not allocate profiling records.
+
+Phase 5 browser gate: all three modes finish with eight dynamic cars, retained classification rows and no browser errors. All six required live screenshots in every mode were inspected; Stunt Run additionally captures a scored barrel roll (9.86 radians before touchdown). Quick Race finishes in **2:12.83**, Grand Prix in **6:15.32**, and Stunt Run ends at **90.00 s** with **3,621 points**.
+
+| Mode                | Average FPS | Worst gameplay frame | p95 frame |
+| ------------------- | ----------: | -------------------: | --------: |
+| Quick Race / 1 lap  |      59.996 |              33.4 ms |   16.7 ms |
+| Grand Prix / 3 laps |      59.992 |              33.3 ms |   16.7 ms |
+| Stunt Run / 90 s    |      60.002 |              16.8 ms |   16.7 ms |
+
+These are unprofiled runs on Apple M4, 1440×900 DPR 1. The first 120 rAF samples are excluded from the gameplay statistics; the separate spike log retains the approximately **200 ms startup frame** and the startup main-thread tasks. No gameplay main-thread task above 50 ms is observed in these final runs. The earlier GP had a 133.4 ms gameplay spike; after allocation reductions the repeated full GP records 33.3 ms worst. This is measured evidence on the current machine, not a claim of zero dropped frames or verified performance on an untested MacBook Air. All 66 tests, typecheck, formatting and production build pass.
+
+Final video inspection exposed a units mismatch: the chase spring advanced in real seconds while velocity feed-forward still used unscaled simulation velocity during slow motion. Feed-forward now scales with the physics time scale. A regression checks camera stand-off at 1×, 0.25× and 0.2×. Subsequent Quick Race and Stunt Run browser runs pass; video frames through the cinematic-to-chase handoff retain the full car in frame. The three-lap GP benchmark above precedes this camera-only correction; its mode/physics logic is unchanged. The final silent H.264 demo is approximately 10 seconds at 1440×900/25 fps, recorded separately from performance measurement in `qa/demo/m-drive-stunt-10s.mp4`.

@@ -29,6 +29,13 @@ page.on('console', (message) => {
   if (message.type() === 'error' && !message.text().includes('fonts.googleapis'))
     errors.push(message.text());
 });
+let profiler;
+if (process.env.GAME_PROFILE === '1') {
+  profiler = await page.context().newCDPSession(page);
+  await profiler.send('Profiler.enable');
+  await profiler.send('Profiler.setSamplingInterval', { interval: 1000 });
+  await profiler.send('Profiler.start');
+}
 const captures = {};
 const progressLog = setInterval(async () => {
   const q = await page.evaluate(() => window.__raceQA).catch(() => null);
@@ -51,6 +58,15 @@ try {
     window.__verificationFrames = samples;
     window.__verificationSpikes = [];
     window.__verificationQuality = [];
+    window.__verificationLongTasks = [];
+    new PerformanceObserver((list) => {
+      for (const task of list.getEntries())
+        window.__verificationLongTasks.push({
+          startMs: task.startTime,
+          durationMs: task.duration,
+          raceTime: window.__raceQA?.time,
+        });
+    }).observe({ type: 'longtask', buffered: false });
     let lastQuality = '';
     let last = performance.now();
     function measure(now) {
@@ -92,15 +108,25 @@ try {
         }
       : null;
   });
+  if (process.env.GAME_MODE)
+    await page.locator(`[data-race-mode="${process.env.GAME_MODE}"]`).click();
+  if (phase.startsWith('phase5')) await capture('garage');
   await page.locator('#showcase').click();
   await page.locator('#start-lights:not([hidden])').waitFor({ timeout: 20000 });
   await capture('race-start');
+  if (phase.startsWith('phase5'))
+    await page.locator('#classification > div').evaluateAll((rows) => {
+      window.__classificationRows = rows;
+    });
   const telemetry = await page.evaluate(() => !!window.__raceQA?.stuntsAvailable);
   const stuntChecks = {};
   await Promise.all([
     (async () => {
       await page.waitForFunction(
-        () => document.querySelector('#timer')?.textContent.startsWith('00:20'),
+        () =>
+          window.__raceQA
+            ? window.__raceQA.time >= 20
+            : document.querySelector('#timer')?.textContent.startsWith('00:20'),
         null,
         { timeout: 60000 },
       );
@@ -115,11 +141,43 @@ try {
         stuntChecks[milestone] = await page.evaluate(() => window.__raceQA);
         await capture(milestone);
       }
+      if (process.env.GAME_MODE === 'stunt') {
+        await page.waitForFunction(
+          () =>
+            window.__raceQA?.stunt?.ramp === 'barrel' &&
+            window.__raceQA.stunt.rotation > 2 &&
+            window.__raceQA.stunt.rotation < 5 &&
+            window.__raceQA.stuntPhase === 'airborne',
+          null,
+          { timeout: 120000 },
+        );
+        stuntChecks.barrel = await page.evaluate(() => window.__raceQA);
+        await capture('barrel-roll');
+        await page.waitForFunction(
+          () =>
+            window.__raceQA?.stunt?.ramp === 'barrel' && window.__raceQA.stuntPhase === 'landing',
+          null,
+          { timeout: 120000 },
+        );
+        stuntChecks.barrelLanding = await page.evaluate(() => window.__raceQA);
+        if (stuntChecks.barrelLanding.stunt.rotation < Math.PI * 2)
+          throw new Error('A full barrel roll was not completed');
+      }
       if (stuntChecks.airborne.grounded !== 0 || !stuntChecks.landing.stunt.landings)
         throw new Error('Stunt telemetry does not match physical flight/landing');
     })(),
   ]);
-  await page.locator('#modal:not([hidden])').waitFor({ timeout: 340000 });
+  await page
+    .locator('#modal:not([hidden])')
+    .waitFor({ timeout: process.env.GAME_MODE === 'gp' ? 720000 : 340000 });
+  await page.waitForFunction(() => {
+    const hud = document.querySelector('.stunt-hud');
+    return (
+      !hud ||
+      getComputedStyle(hud).visibility === 'hidden' ||
+      getComputedStyle(hud).display === 'none'
+    );
+  });
   await capture('finish');
   const summary = await page.evaluate(() => {
     const frames = window.__verificationFrames.slice(120);
@@ -131,12 +189,22 @@ try {
       p95FrameMs: sorted[Math.floor(sorted.length * 0.95)],
       samples: frames.length,
       spikes: window.__verificationSpikes,
+      longTasks: window.__verificationLongTasks,
       qualityHistory: window.__verificationQuality,
       result: document.querySelector('#modal-title')?.textContent,
       raceTime: document.querySelector('#timer')?.textContent,
     };
   });
   const featureChecks = {};
+  if (phase.startsWith('phase5')) {
+    featureChecks.pooledClassification = await page.evaluate(
+      () =>
+        window.__classificationRows.length === 8 &&
+        window.__classificationRows.every((row) => row.parentElement?.id === 'classification'),
+    );
+    if (!featureChecks.pooledClassification)
+      throw new Error('Live classification replaced its retained rows');
+  }
   if (phase === 'phase2') {
     await page.locator('#restart').click();
     await page.locator('#skip-intro').click();
@@ -176,19 +244,46 @@ try {
     if (!featureChecks.drift.feedback?.marks || !featureChecks.drift.feedback?.smoke)
       throw new Error('Drift feedback missing');
   }
+  const finalState = await page.evaluate(() => window.__raceQA);
+  if (phase.startsWith('phase5') && (finalState.fieldSize !== 8 || finalState.mode !== 'finished'))
+    throw new Error('Expected a finished eight-car field');
+  if (summary.averageFps < 58)
+    throw new Error(`Frame target missed: ${summary.averageFps.toFixed(2)} FPS`);
+  if (profiler) {
+    const { profile } = await profiler.send('Profiler.stop');
+    await writeFile(path.join(output, 'cpu-profile.json'), JSON.stringify(profile));
+  }
   const report = {
     phase,
     base,
     renderer,
+    profiling: !!profiler,
     featureChecks,
     stuntChecks,
     ...summary,
+    finalState,
     captures,
     errors,
     stuntMilestones: telemetry ? 'captured' : 'not available before stunt phase',
   };
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify(report, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        phase,
+        averageFps: report.averageFps,
+        worstFrameMs: report.worstFrameMs,
+        p95FrameMs: report.p95FrameMs,
+        result: report.result,
+        raceTime: report.raceTime,
+        qualityHistory: report.qualityHistory,
+        errors: report.errors,
+        captures: report.captures,
+      },
+      null,
+      2,
+    ),
+  );
   if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`);
 } catch (error) {
   await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});

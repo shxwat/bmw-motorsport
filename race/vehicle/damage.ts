@@ -1,13 +1,16 @@
 import * as THREE from 'three';
+import { panelGrid, updateDentedNormals } from './panel-grid.ts';
 interface Panel {
   mesh: THREE.Mesh;
   original: Float32Array;
   normals: Float32Array;
   colors: THREE.BufferAttribute;
+  grid: ReturnType<typeof panelGrid>;
 }
 /** Per-car cloned panels. Impact-local vertex deformation is capped relative to the rest mesh. */
 export function createDamageRig(root: THREE.Object3D) {
   const panels: Panel[] = [];
+  let damaged = false;
   const glass: {
     strength: { value: number };
     point: { value: THREE.Vector3 };
@@ -73,7 +76,10 @@ export function createDamageRig(root: THREE.Object3D) {
         original: new Float32Array(position.array),
         normals: new Float32Array(normal.array),
         colors,
+        grid: panelGrid(position),
       });
+      obj.geometry.computeBoundingSphere();
+      if (obj.geometry.boundingSphere) obj.geometry.boundingSphere.radius += 0.32;
     }
   });
   const point = new THREE.Vector3(),
@@ -83,6 +89,7 @@ export function createDamageRig(root: THREE.Object3D) {
   return {
     hit(worldPoint: THREE.Vector3, inward: THREE.Vector3, speed: number) {
       if (speed < 3) return;
+      damaged = true;
       root.updateWorldMatrix(true, true);
       if (speed > 16) {
         const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -107,13 +114,14 @@ export function createDamageRig(root: THREE.Object3D) {
         direction.copy(inward).transformDirection(inverse);
         const pos = mesh.geometry.getAttribute('position');
         let changed = false;
-        for (let i = 0; i < pos.count; i++) {
+        const faces = new Set<number>();
+        panel.grid.query(point, radius, (i) => {
           const k = i * 3,
             dx = original[k] - point.x,
             dy = (original[k + 1] - point.y) * 0.65,
             dz = original[k + 2] - point.z;
           const distance = Math.hypot(dx, dy, dz);
-          if (distance >= radius) continue;
+          if (distance >= radius) return;
           const weight = Math.pow(1 - distance / radius, 2);
           v.fromBufferAttribute(pos, i).addScaledVector(direction, depth * weight);
           const ox = v.x - original[k],
@@ -138,29 +146,18 @@ export function createDamageRig(root: THREE.Object3D) {
             Math.min(colors.getZ(i), shade * 0.97),
           );
           changed = true;
-        }
+          faces.add(i - (i % 3));
+        });
         if (changed) {
           pos.needsUpdate = true;
           colors.needsUpdate = true;
-          mesh.geometry.computeVertexNormals();
-          const normal = mesh.geometry.getAttribute('normal');
-          for (let i = 0; i < pos.count; i++) {
-            const k = i * 3;
-            if (
-              Math.hypot(
-                pos.getX(i) - original[k],
-                pos.getY(i) - original[k + 1],
-                pos.getZ(i) - original[k + 2],
-              ) < 1e-6
-            )
-              normal.setXYZ(i, panel.normals[k], panel.normals[k + 1], panel.normals[k + 2]);
-          }
-          normal.needsUpdate = true;
-          mesh.geometry.computeBoundingSphere();
+          updateDentedNormals(panel, faces);
         }
       }
     },
     reset() {
+      if (!damaged) return;
+      damaged = false;
       glass.forEach((p) => (p.strength.value = 0));
       for (const panel of panels) {
         (panel.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).copyArray(
@@ -173,7 +170,6 @@ export function createDamageRig(root: THREE.Object3D) {
         panel.mesh.geometry.getAttribute('normal').needsUpdate = true;
         panel.colors.array.fill(1);
         panel.colors.needsUpdate = true;
-        panel.mesh.geometry.computeBoundingSphere();
       }
     },
   };

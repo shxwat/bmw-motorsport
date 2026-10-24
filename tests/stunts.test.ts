@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const mounts = JSON.parse(
+  readFileSync(new URL('./fixtures/m5-wheel-mounts.json', import.meta.url), 'utf8'),
+);
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createRacePhysics } from '../race/physics/engine.ts';
 import { makeTrack } from '../race/track/path.ts';
@@ -12,7 +16,7 @@ test('all six physical ramps launch and land; side kickers complete a scored bar
     const track = makeTrack(),
       e = await createRacePhysics(track);
     try {
-      const c = e.addCar(0);
+      const c = e.addCar(0, mounts);
       c.reset(ramp.distance - 35, ramp.lane);
       for (let i = 0; i < 120; i++) e.step([idle], [TUNES[0]]);
       c.body.setLinvel(
@@ -51,7 +55,7 @@ test('underpass is a real road gap and perfect landing rewards nitro', async () 
   const track = makeTrack(),
     e = await createRacePhysics(track);
   try {
-    const c = e.addCar(0);
+    const c = e.addCar(0, mounts);
     c.reset(2820, 0);
     for (let i = 0; i < 120; i++) e.step([idle], [TUNES[0]]);
     const q = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
@@ -122,4 +126,68 @@ test('stunt orbit preserves chase state and blends continuously back before touc
   assert.ok(joined.quaternion.angleTo(chase.quaternion) < 0.001);
   stunt.cinematicRemaining = 0;
   assert.equal(director.update(chase, car, stunt), chase);
+});
+
+test('roof contact ends airtime immediately instead of awarding points while a flipped chassis rests on the road', async () => {
+  const THREE = await import('three');
+  const e = await createRacePhysics(makeTrack());
+  try {
+    const c = e.addCar(0, mounts);
+    c.reset(50, 0, 1);
+    c.body.setRotation(
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI),
+      true,
+    );
+    c.stunt.active = true;
+    c.stunt.airtime = 0.3;
+    c.stunt.launchForward.set(0, 0, -1);
+    for (let i = 0; i < 100 && c.stunt.active; i++) e.step([idle], [TUNES[0]]);
+    assert.equal(c.stunt.landings, 1);
+    assert.equal(c.stunt.perfect, false);
+    assert.ok(c.stunt.airtime < 2);
+    const score = c.stunt.score,
+      airtime = c.stunt.airtime;
+    for (let i = 0; i < 60; i++) e.step([idle], [TUNES[0]]);
+    assert.equal(c.stunt.score, score);
+    assert.equal(c.stunt.airtime, airtime);
+  } finally {
+    e.dispose();
+  }
+});
+
+test('slow-motion chase feed-forward follows render speed instead of driving the camera inside the car', async () => {
+  const THREE = await import('three');
+  const { createRaceCamera } = await import('../race/camera/chase.ts');
+  const { makeVehicle } = await import('../race/vehicle/state.ts');
+  for (const timeScale of [1, 0.25, 0.2]) {
+    const track = makeTrack(),
+      camera = new THREE.PerspectiveCamera(72, 1.6, 0.1, 6000),
+      car = new THREE.Group(),
+      state = makeVehicle(),
+      chase = createRaceCamera(camera, track);
+    state.speed = 40;
+    state.vz = -40;
+    chase.snap(car, state);
+    for (let i = 0; i < 240; i++) {
+      car.position.z -= (40 * timeScale) / 60;
+      const road = track.nearest(car.position.x, car.position.z);
+      chase.update(
+        {
+          mode: 'racing',
+          introTime: 0,
+          car,
+          yaw: 0,
+          state,
+          view: 0,
+          rivals: [],
+          road,
+          impact: 0,
+          timeScale,
+        },
+        1 / 60,
+      );
+    }
+    const gap = camera.position.z - car.position.z;
+    assert.ok(gap > 4.8 && gap < 6.8, `camera entered the car at ${timeScale}×: ${gap}`);
+  }
 });

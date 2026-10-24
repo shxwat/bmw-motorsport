@@ -291,7 +291,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   // Painted grid slots are staggered in two columns, exactly where the cars spawn.
   const slots: Placement[] = [];
   for (let row = 0; row < 6; row++)
-    for (const lane of [-3, 3]) {
+    for (const lane of [-3.5, 3.5]) {
       const z = 12 + row * 11;
       slots.push(
         { x: lane - 1.25, y: 0.024, z, sx: 0.09, sy: 0.018, sz: 5.8 },

@@ -1,3 +1,4 @@
+import type { RaceMode } from '../modes/config.ts';
 import type { Track } from '../track/path.ts';
 import { formatTime, type VehicleState, type LapProgress } from '../vehicle/state.ts';
 interface HudRival {
@@ -6,6 +7,7 @@ interface HudRival {
   speed: number;
   name: string;
   color: string;
+  physical?: { stunt: { score: number } };
 }
 interface HudFrame {
   state: VehicleState;
@@ -13,6 +15,8 @@ interface HudFrame {
   time: number;
   mode: string;
   rivals: HudRival[];
+  raceMode: RaceMode;
+  score: number;
 }
 /** Cached road map and rate-limited DOM updates, isolated from physics and rendering. */
 export function createLegacyHud(track: Track) {
@@ -63,10 +67,17 @@ export function createLegacyHud(track: Track) {
     mapCtx.fillRect(sx - 3, sy - 1, 6, 2);
   }
   let hudTimer = 0;
+  const classification = $('classification');
+  const rows = new Map<string, { root: HTMLDivElement; rank: HTMLElement; gap: HTMLElement }>();
+  const html = (id: string, content: string) => {
+    const element = $(id);
+    if (element.innerHTML !== content) element.innerHTML = content;
+  };
 
   return {
     update(frame: HudFrame, dt: number) {
-      const { state, progress, time, mode, rivals } = frame;
+      const { state, progress, time, mode, rivals, raceMode, score } = frame;
+      const stunt = raceMode.seconds > 0;
       let lastPlace: number | undefined;
       hudTimer += dt;
       if (hudTimer > 0.075) {
@@ -75,13 +86,23 @@ export function createLegacyHud(track: Track) {
         $('gear').textContent = state.gear < 0 ? 'R' : String(state.gear);
         $('rpm').style.width = `${Math.min(100, (state.rpm / 7200) * 100)}%`;
         $('rpm-text').textContent = `${Math.round(state.rpm)} RPM`;
-        $('timer').textContent = formatTime(time);
-        $('lap').innerHTML = `${Math.min(2, progress.laps + 1)} <small>/ 2</small>`;
+        $('timer').textContent = formatTime(stunt ? Math.max(0, raceMode.seconds - time) : time);
+        $('lap-label').textContent = stunt ? 'SCORE' : 'LAP';
+        $('timer-label').textContent = stunt ? 'TIME LEFT' : 'RACE TIME';
+        html(
+          'lap',
+          stunt
+            ? `${score.toLocaleString()} <small>PTS</small>`
+            : `${Math.min(raceMode.laps, progress.laps + 1)} <small>/ ${raceMode.laps}</small>`,
+        );
         lastPlace =
           mode === 'intro' || mode === 'countdown'
-            ? 4
-            : 1 + rivals.filter((r) => r.distance > progress.progress).length;
-        $('position').innerHTML = `${lastPlace}<small>/ 4</small>`;
+            ? rivals.length + 1
+            : 1 +
+              rivals.filter((r) =>
+                stunt ? (r.physical?.stunt.score || 0) > score : r.distance > progress.progress,
+              ).length;
+        html('position', `${lastPlace}<small>/ ${rivals.length + 1}</small>`);
         const order = [
           {
             name: 'YOU',
@@ -89,23 +110,52 @@ export function createLegacyHud(track: Track) {
             speed: state.speed,
             color: '#f6f1e7',
             you: true,
+            gridIndex: rivals.length,
+            score,
           },
-          ...rivals.map((r) => ({
+          ...rivals.map((r, index) => ({
             name: r.name,
             distance: r.distance,
             speed: r.speed,
             color: r.color,
             you: false,
+            gridIndex: index,
+            score: r.physical?.stunt.score || 0,
           })),
-        ].sort((a, b) => b.distance - a.distance);
-        $('classification').innerHTML = order
-          .map(
-            (r, i) =>
-              `<div class="${r.you ? 'is-player' : ''}" style="--driver:${r.color}"><b>${i + 1}</b><span>${r.name}</span><em>${i === 0 ? 'LEADER' : '+' + ((order[0].distance - r.distance) / Math.max(10, r.speed)).toFixed(1)}</em></div>`,
-          )
-          .join('');
+        ].sort((a, b) =>
+          mode === 'intro' || mode === 'countdown'
+            ? a.gridIndex - b.gridIndex
+            : stunt
+              ? b.score - a.score
+              : b.distance - a.distance,
+        );
+        for (const [i, r] of order.entries()) {
+          let row = rows.get(r.name);
+          if (!row) {
+            const root = document.createElement('div'),
+              rank = document.createElement('b'),
+              name = document.createElement('span'),
+              gap = document.createElement('em');
+            root.className = r.you ? 'is-player' : '';
+            root.style.setProperty('--driver', r.color);
+            name.textContent = r.name;
+            root.append(rank, name, gap);
+            row = { root, rank, gap };
+            rows.set(r.name, row);
+          }
+          const rank = String(i + 1),
+            gap = stunt
+              ? `${r.score.toLocaleString()} PTS`
+              : i === 0
+                ? 'LEADER'
+                : '+' + ((order[0].distance - r.distance) / Math.max(10, r.speed)).toFixed(1);
+          if (row.rank.textContent !== rank) row.rank.textContent = rank;
+          if (row.gap.textContent !== gap) row.gap.textContent = gap;
+          if (classification.children[i] !== row.root)
+            classification.insertBefore(row.root, classification.children[i] || null);
+        }
         $('lap-progress').style.width =
-          `${mode === 'finished' ? 100 : ((Math.max(0, progress.progress) % track.length) / track.length) * 100}%`;
+          `${mode === 'finished' ? 100 : stunt ? Math.min(100, (time / raceMode.seconds) * 100) : ((Math.max(0, progress.progress) % track.length) / track.length) * 100}%`;
         $('nitro-fill').style.width = `${state.nitro * 100}%`;
         $('nitro-label').textContent =
           state.boost > 0.25 ? 'NITRO ACTIVE' : state.boostLocked ? 'RECHARGING' : 'NITRO';

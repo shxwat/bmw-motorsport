@@ -54,3 +54,15 @@ test('the licensed HDRI is bundled with a verified content hash', () => {
     '206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34',
   );
 });
+
+test('automatic quality recovers after a transient expensive grid instead of remaining low forever', () => {
+  const q = new AutoQuality();
+  for (let i = 0; i < 120; i++) q.sample(0.03);
+  assert.equal(q.tier, 'low');
+  for (let i = 0; i < 1800; i++) q.sample(1 / 60);
+  assert.equal(q.tier, 'low');
+  for (let i = 0; i < 1800; i++) q.sample(1 / 60);
+  assert.equal(q.tier, 'medium');
+  for (let i = 0; i < 900; i++) q.sample(1 / 60);
+  assert.equal(q.tier, 'high');
+});

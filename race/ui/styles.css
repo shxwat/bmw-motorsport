@@ -383,8 +383,8 @@ h1 em {
 }
 .orbit-tip {
   position: absolute;
-  right: 15%;
-  top: 61%;
+  right: 36%;
+  top: 68%;
   font-size: 8px;
   color: #a4b1b5;
   letter-spacing: 2px;
@@ -1825,6 +1825,9 @@ body.racing .vignette {
     transform 0.15s;
   text-shadow: 0 4px 22px #001a;
 }
+.stunt-hud:not(.visible) {
+  visibility: hidden;
+}
 .stunt-hud.visible {
   opacity: 1;
   transform: translate(-50%, 0);
@@ -1861,4 +1864,62 @@ body.racing .vignette {
 body:not(.racing) .stunt-hud,
 body:not(.racing) .stunt-bars {
   display: none;
+}
+.race-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 12px 0 14px;
+}
+.race-modes button {
+  padding: 9px 4px;
+  background: #ffffff06;
+  border: 1px solid #ffffff15;
+  color: #91a0ac;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.race-modes button b {
+  display: block;
+  font-size: 8px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.race-modes button span {
+  display: block;
+  font-size: 8px;
+  letter-spacing: 1px;
+  margin-top: 4px;
+  color: #6f8494;
+}
+.race-modes button.active {
+  border-color: #65d8e6;
+  background: #47c8df18;
+  color: #eefcff;
+}
+.race-modes button.active span {
+  color: #8ce3ef;
+}
+.classification {
+  max-height: 45vh;
+  overflow: hidden;
+}
+.classification > div > div {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+@media (max-width: 1000px) {
+  .race-modes {
+    margin: 7px 0;
+  }
+  .race-modes button {
+    padding: 7px 3px;
+  }
+  .race-modes button b {
+    font-size: 7px;
+    letter-spacing: 0.5px;
+  }
 }

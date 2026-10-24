@@ -71,6 +71,20 @@ export function makeTrack() {
     const s = (((distance % length) + length) % length) / spacing;
     return interpolate(Math.floor(s), s % 1);
   }
+  const tangentA = new THREE.Vector3(),
+    tangentB = new THREE.Vector3();
+  function tangentAt(distance: number, target: THREE.Vector3) {
+    const s = (((distance % length) + length) % length) / spacing;
+    const i = Math.floor(s);
+    return target
+      .copy(samples[wrap(i)].t)
+      .lerp(samples[wrap(i + 1)].t, s % 1)
+      .normalize();
+  }
+  // Steering look-ahead only needs tangents; avoid allocating two full RoadPoints per query.
+  function tangentAngle(a: number, b: number) {
+    return tangentAt(a, tangentA).angleTo(tangentAt(b, tangentB));
+  }
   // Project onto a continuous segment, never snap to a sampled point.
   function nearest(x: number, z: number, hint?: number) {
     let min = Infinity,
@@ -141,6 +155,6 @@ export function makeTrack() {
     }
     return fallback;
   }
-  return { curve, length, samples, at, nearest, heightAt };
+  return { curve, length, samples, at, nearest, heightAt, tangentAngle };
 }
 export type Track = ReturnType<typeof makeTrack>;

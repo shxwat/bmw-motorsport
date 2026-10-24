@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0d1116" />
     <meta
       name="description"
-      content="Select your BMW M5, take on three rivals and race the Alpine circuit. A playable Three.js driving game."
+      content="Select your BMW M5, race seven rivals, launch physical stunts and chase the podium. Three playable racing modes in Three.js."
     />
     <title>M / DRIVE — Alpine GP</title>
     <link rel="stylesheet" href="/race/ui/styles.css" />
@@ -65,12 +65,14 @@
         <section class="event-card">
           <div class="event-top">
             <span class="eyebrow">ROUND 01 / GP CIRCUIT</span
-            ><span class="event-badge">RACE 01</span>
+            ><span class="event-badge" id="event-badge">QUICK RACE</span>
           </div>
-          <h3>Alpine Grand Prix</h3>
-          <p>Nitro. Body damage. Four drivers. No second chances.</p>
+          <div id="race-modes" class="race-modes" aria-label="Race mode"></div>
+          <h3 id="event-title">Alpine Sprint</h3>
+          <p id="event-copy">One lap. Seven rivals. Every corner counts.</p>
           <div class="event-details">
-            <span id="track-length">1.8 KM</span><span>2 LAPS</span><span>4 DRIVERS</span>
+            <span id="track-length">1.8 KM</span><span id="event-laps">1 LAP</span
+            ><span>8 DRIVERS</span>
           </div>
           <button id="start" class="primary" disabled>
             <span id="start-label">PREPARING YOUR M5</span><span>↗</span></button
@@ -92,9 +94,9 @@
         </div>
         <div class="race-timing">
           <div>
-            <span>LAP</span><b id="lap">1 <small>/ 2</small></b>
+            <span id="lap-label">LAP</span><b id="lap">1 <small>/ 2</small></b>
           </div>
-          <div><span>RACE TIME</span><b id="timer">00:00.00</b></div>
+          <div><span id="timer-label">RACE TIME</span><b id="timer">00:00.00</b></div>
           <div><span>BEST LAP</span><b id="best">—</b></div>
         </div>
       </div>

@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+export function applyRaceLivery(
+  root: THREE.Object3D,
+  index: number,
+  accent: string,
+  number: string,
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#e8ecea';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#111e2a';
+  ctx.font = '900 80px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(number, 64, 68);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, 128, 12);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  root.traverse((o) => {
+    if (
+      !(o instanceof THREE.Mesh) ||
+      !(o.material instanceof THREE.MeshPhysicalMaterial) ||
+      o.material.transparent ||
+      o.material.clearcoat === 0
+    )
+      return;
+    const material = o.material,
+      previous = material.onBeforeCompile.bind(material);
+    material.onBeforeCompile = (shader, renderer) => {
+      previous(shader, renderer);
+      shader.uniforms.raceInk = { value: new THREE.Color(accent) };
+      shader.uniforms.raceNumber = { value: texture };
+      shader.uniforms.racePattern = { value: index % 3 };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;',
+        )
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvRacePos=position;vRaceNormal=normal;',
+        );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;',
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+    float top=smoothstep(.35,.7,abs(normalize(vRaceNormal).y))*smoothstep(.45,.8,vRacePos.y);
+    float stripe=1.-smoothstep(.055,.075,abs(abs(vRacePos.x)-.18));
+    if(racePattern==1)stripe=1.-smoothstep(.11,.13,abs(vRacePos.x+.12*vRacePos.z));
+    if(racePattern==2)stripe=smoothstep(.62,.8,abs(vRacePos.x))*(1.-smoothstep(.08,.14,abs(vRacePos.y-.55)))*(1.-smoothstep(1.2,1.5,abs(vRacePos.z)));
+    else stripe*=top;
+    vec3 ink=raceInk;
+    #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+    ink*=vColor.rgb;
+    #endif
+    diffuseColor.rgb=mix(diffuseColor.rgb,ink,stripe*.93);
+    vec2 numberUv=vec2(.5+vRacePos.z/.75,(vRacePos.y-.48)/.44);
+    if(abs(normalize(vRaceNormal).x)>.65 && numberUv.x>0. && numberUv.x<1. && numberUv.y>0. && numberUv.y<1.){
+     numberUv.x=mix(numberUv.x,1.-numberUv.x,step(0.,vRacePos.x));
+     vec3 label=texture2D(raceNumber,numberUv).rgb;
+     #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+     label*=vColor.rgb;
+     #endif
+     diffuseColor.rgb=label;
+    }
+   `,
+      );
+    };
+    material.customProgramCacheKey = () => `race-livery-v1-${index % 3}`;
+    material.needsUpdate = true;
+  });
+}

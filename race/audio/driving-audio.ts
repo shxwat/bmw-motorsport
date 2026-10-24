@@ -144,6 +144,24 @@ export class DrivingAudio {
     noise.start(t);
     noise.stop(t + 0.3);
   }
+  victory() {
+    this.start();
+    const ctx = this.ctx!,
+      t = ctx.currentTime;
+    for (const [i, frequency] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+      const osc = ctx.createOscillator(),
+        gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.001, t + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + i * 0.12 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.45);
+      osc.connect(gain);
+      gain.connect(this.master!);
+      osc.start(t + i * 0.12);
+      osc.stop(t + i * 0.12 + 0.5);
+    }
+  }
   whoosh() {
     this.start();
     const ctx = this.ctx!,

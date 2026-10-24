@@ -222,7 +222,7 @@ export class PhysicsCar {
       const angular = new THREE.Vector3().copy(this.body.angvel());
       const localYaw = this.up.clone().multiplyScalar(angular.dot(this.up));
       const tiltRate = angular.sub(localYaw);
-      if (!this.airTrick || this.stunt.rotation > Math.PI * 2 - 0.25 || this.airborneTime > 1.5) {
+      if (!this.airTrick || this.stunt.rotation >= Math.PI * 2 || this.airborneTime > 1.5) {
         const leveling = this.up
           .clone()
           .cross(UP)

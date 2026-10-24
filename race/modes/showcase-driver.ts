@@ -7,6 +7,7 @@ export function showcaseInput(
   s: VehicleState,
   distance: number,
   lane = 0,
+  pace = 1,
 ): DriveInput {
   const target = track.at(distance + 8 + Math.abs(s.speed) * 0.3);
   const desired = Math.atan2(
@@ -16,11 +17,8 @@ export function showcaseInput(
   const error = Math.atan2(Math.sin(desired - s.yaw), Math.cos(desired - s.yaw));
   let curvature = 0;
   for (const d of [0, 15, 35, 55])
-    curvature = Math.max(
-      curvature,
-      track.at(distance + d).t.angleTo(track.at(distance + d + 15).t) / 15,
-    );
-  const speed = Math.min(44, Math.sqrt(6 / Math.max(0.002, curvature)));
+    curvature = Math.max(curvature, track.tangentAngle(distance + d, distance + d + 15) / 15);
+  const speed = Math.min(44, Math.sqrt(6 / Math.max(0.002, curvature))) * pace;
   return {
     throttle: s.speed < speed ? 1 : 0,
     brake: s.speed > speed + 1 ? 0.65 : 0,
@@ -47,7 +45,7 @@ export function arcadeShowcaseInput(track: Track, s: VehicleState, distance: num
       nitro: false,
     });
   const straight = [0, 25, 50, 75, 100].every(
-    (d) => track.at(distance + d).t.angleTo(track.at(distance + d + 15).t) / 15 < 0.003,
+    (d) => track.tangentAngle(distance + d, distance + d + 15) / 15 < 0.003,
   );
   const charged = s.boost > 0.2 ? s.nitro > 0.02 : s.nitro > 0.45;
   if (straight && charged && s.speed > 18 && s.speed < 64 && !s.boostLocked && s.wrecked === 0)

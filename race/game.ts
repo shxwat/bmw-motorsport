@@ -26,17 +26,33 @@ import {
 import { contactShadow } from './fx/contact-shadow.ts';
 import { batchCarBody } from './vehicle/batching.ts';
 import { resetWheel } from '../src/wheel-motion.ts';
-import { arcadeShowcaseInput as showcaseInput } from './modes/showcase-driver.ts';
-import { GRID } from './track/venue.ts';
+import { RacingDriver } from './modes/racing-driver.ts';
+import {
+  RACE_MODES,
+  RACE_GRID,
+  RIVAL_SPECS,
+  isRaceComplete,
+  modeDetail,
+  type RaceMode,
+} from './modes/config.ts';
+import {
+  CheckpointRecovery,
+  restoreCheckpoint,
+  safeCheckpoint,
+  moveProgressToCheckpoint,
+} from './modes/checkpoint.ts';
+import { FrameProfiler } from './fx/frame-profiler.ts';
+import { prewarmRace } from './vehicle/prewarm.ts';
+import { applyRaceLivery } from './vehicle/livery.ts';
 import { INTRO_SECONDS, LIGHTS_SECONDS, startLightCount } from './camera/start-sequence.ts';
 import { createDamageRig } from './vehicle/damage.ts';
 import { createTyreFeedback } from './fx/tyre-feedback.ts';
 import { rewardNitro } from './vehicle/nitro.ts';
+import { createExhaust } from './fx/exhaust.ts';
 import { createRaceEffects } from './fx/effects.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
 import { createPostPipeline } from './fx/post-pipeline.ts';
 import { AutoQuality, QUALITY_SETTINGS, type QualityTier } from './fx/quality.ts';
-import { BARRIER_OFFSET } from './track/path.ts';
 import { loadCircuitEnvironment, followShadow } from './track/environment.ts';
 import { createStuntDirector } from './camera/stunt-director.ts';
 import { createRaceCamera } from './camera/chase.ts';
@@ -107,7 +123,9 @@ $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
 let world: ReturnType<typeof createWorld> | undefined;
 let effects: ReturnType<typeof createRaceEffects> | undefined;
 let tyreFeedback: ReturnType<typeof createTyreFeedback>;
-let outOfBoundsTime = 0;
+const playerRecovery = new CheckpointRecovery();
+const playerDriver = new RacingDriver(0, 3.5, 1.04);
+let raceMode: RaceMode = RACE_MODES[0];
 let crashSlowMo = 0,
   scrapeCooldown = 0;
 const nearMissTimes = new Map<number, number>(),
@@ -116,6 +134,7 @@ const damageRigs: ReturnType<typeof createDamageRig>[] = [];
 let impactCooldown = 0,
   impactFlash = 0;
 const pendingImpacts: PhysicalImpact[] = [];
+const rivalImpactTimes = new Map<number, number>();
 let dynamics: RacePhysics;
 let player: PhysicsCar;
 let ready = false,
@@ -136,7 +155,7 @@ let time = 0,
   accumulator = 0,
   impact = 0,
   noticeTimer = 0;
-let lastPlace = 4;
+let lastPlace = 8;
 let state = makeVehicle(),
   road = track.nearest(0, 0),
   progress = new LapProgress(track.length, 0);
@@ -144,6 +163,7 @@ let showcase = false;
 const raceCamera = createRaceCamera(camera, track);
 const stuntDirector = createStuntDirector();
 let renderCamera: THREE.PerspectiveCamera = camera;
+let lastStuntText = '';
 const stuntHud = document.createElement('div');
 stuntHud.className = 'stunt-hud';
 document.body.append(stuntHud);
@@ -155,10 +175,6 @@ let guideEnabled = false;
 const keys = new Set<string>(),
   touch = new Set<string>();
 interface Rival {
-  yaw: number;
-  previousYaw: number;
-  laneVelocity: number;
-  headingOffset: number;
   physical?: PhysicsCar;
   lap?: LapProgress;
   root: THREE.Object3D;
@@ -170,16 +186,16 @@ interface Rival {
   finished: boolean;
   finishTime: number;
   color: string;
-  previousDistance: number;
-  previousLane: number;
-  targetLane: number;
-  targetSpeed: number;
-  aiTimer: number;
-  spin: number;
-  offTrackTime?: number;
+  driver: RacingDriver;
+  recovery: CheckpointRecovery;
+  shadowMeshes: THREE.Mesh[];
+  castingShadow: boolean;
+  tune: number;
+  exhaust?: ReturnType<typeof createExhaust>;
+  brakeMaterial?: THREE.MeshStandardMaterial;
 }
 const rivals: Rival[] = [];
-const contactShadows = Array.from({ length: 4 }, () => contactShadow());
+const contactShadows = Array.from({ length: 8 }, () => contactShadow());
 const paintOptions: { id: PaintPreset; name: string; color: string }[] = [
   { id: 'alpinewhite', name: 'Alpine White', color: '#e6e8e3' },
   { id: 'sapphireblack', name: 'Sapphire Black', color: '#1d2329' },
@@ -188,6 +204,26 @@ const paintOptions: { id: PaintPreset; name: string; color: string }[] = [
   { id: 'torontored', name: 'Toronto Red', color: '#962f36' },
   { id: 'brooklyngrey', name: 'Brooklyn Grey', color: '#7c8588' },
 ];
+function configureMode(selected: RaceMode) {
+  raceMode = selected;
+  document.querySelectorAll<HTMLButtonElement>('[data-race-mode]').forEach((b) => {
+    const active = b.dataset.raceMode === selected.id;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  $('event-title').textContent = selected.title;
+  $('event-copy').textContent = selected.description;
+  $('event-laps').textContent = modeDetail(selected);
+  $('event-badge').textContent = selected.label;
+}
+for (const option of RACE_MODES) {
+  const button = document.createElement('button');
+  button.dataset.raceMode = option.id;
+  button.innerHTML = `<b>${option.label}</b><span>${modeDetail(option)}</span>`;
+  button.onclick = () => configureMode(option);
+  $('race-modes').append(button);
+}
+configureMode(raceMode);
 TUNES.forEach((t, i) => {
   const b = document.createElement('button');
   b.className = 'tune' + (i === 0 ? ' active' : '');
@@ -282,7 +318,8 @@ runtime.onReady(() => {
   $('start-label').textContent = 'TAKE IT TO THE TRACK';
   $<HTMLButtonElement>('showcase').disabled = false;
   // Share heavy geometry, clone materials once per rival so paint remains independent.
-  ['#9b222b', '#1c4972', '#9d9c88'].forEach((color, i) => {
+  RIVAL_SPECS.forEach((spec, i) => {
+    const { color } = spec;
     const clone = car.clone(true);
     const materialCache = new Map<THREE.Material, THREE.Material>();
     clone.traverse((obj) => {
@@ -303,31 +340,34 @@ runtime.onReady(() => {
       if (obj instanceof THREE.Mesh) obj.castShadow = true;
       if (obj instanceof THREE.Light) obj.visible = false;
     });
+    applyRaceLivery(clone, i, spec.accent, spec.number);
+    const shadowMeshes: THREE.Mesh[] = [];
+    clone.traverse((o) => {
+      if (o instanceof THREE.Mesh) shadowMeshes.push(o);
+    });
     rivals.push({
       root: clone,
       wheels: [],
-      distance: -10 - i * 10,
+      distance: RACE_GRID[i].distance,
       speed: 0,
-      lane: i % 2 ? 2.6 : -2.6,
-      name: ['R. KELLER', 'A. MORI', 'L. WEBER'][i],
+      lane: RACE_GRID[i].lane,
+      name: spec.name,
       finished: false,
       finishTime: 0,
       color,
-      previousDistance: 0,
-      previousLane: 0,
-      laneVelocity: 0,
-      headingOffset: 0,
-      yaw: 0,
-      previousYaw: 0,
-      targetLane: 0,
-      targetSpeed: 0,
-      aiTimer: 1,
-      spin: 0,
+      tune: spec.tune,
+      driver: new RacingDriver(i + 1, RACE_GRID[i].lane, spec.pace),
+      recovery: new CheckpointRecovery(),
+      shadowMeshes,
+      castingShadow: true,
+      brakeMaterial: materialCache.get(runtime.parts.taillightMaterial!) as
+        THREE.MeshStandardMaterial | undefined,
     });
     clone.traverse((o) => {
       if (o.name.startsWith('Wheel_')) rivals[i].wheels.push(o);
     });
   });
+  applyRaceLivery(car, 0, '#e4ecec', '01');
   damageRigs.push(createDamageRig(car), ...rivals.map((r) => createDamageRig(r.root)));
   $<HTMLButtonElement>('start').disabled = true;
   $<HTMLButtonElement>('showcase').disabled = true;
@@ -353,6 +393,16 @@ runtime.onReady(() => {
       r.lap = new LapProgress(track.length, 0);
     });
     dynamics.onImpact = handleImpact;
+    await prewarmRace(
+      renderer,
+      camera,
+      garageScene,
+      world!.scene,
+      car,
+      rivals.map((r) => r.root),
+      [effects!, ...rivals.map((r) => r.exhaust!)],
+      () => finishPass.render(world!.scene, camera, 0, 1),
+    );
     $<HTMLButtonElement>('start').disabled = false;
     $<HTMLButtonElement>('showcase').disabled = false;
     $('start-label').textContent = 'TAKE IT TO THE TRACK';
@@ -374,6 +424,14 @@ function ensureWorld() {
   applyQuality(activeTier);
   contactShadows.forEach((s) => world!.scene.add(s));
   tyreFeedback = createTyreFeedback(world.scene);
+  rivals.forEach(
+    (r) =>
+      (r.exhaust = createExhaust(
+        r.root,
+        runtime.parts.exhaustPoints || [],
+        runtime.parts.exhaustDirection?.z || -1,
+      )),
+  );
   effects = createRaceEffects(
     world.scene,
     car,
@@ -392,9 +450,10 @@ function startRace(demo = false) {
   nearMissTimes.clear();
   nearMissAhead.clear();
   pendingImpacts.length = 0;
+  rivalImpactTimes.clear();
   impactFlash = 0;
   impactCooldown = 0;
-  outOfBoundsTime = 0;
+  playerRecovery.reset();
   showcase = demo;
   if (!ready) return;
   ensureWorld();
@@ -409,7 +468,7 @@ function startRace(demo = false) {
   impact = 0;
   view = 0;
   accumulator = 0;
-  lastPlace = 4;
+  lastPlace = 8;
   bestLap = Infinity;
   if (!demo)
     try {
@@ -424,38 +483,34 @@ function startRace(demo = false) {
   car.visible = true;
   car.rotation.set(0, 0, 0);
   runtime.parts.wheels?.forEach(resetWheel);
-  player.reset(GRID[3].distance, GRID[3].lane);
+  player.reset(RACE_GRID[7].distance, RACE_GRID[7].lane);
   state = player.state;
+  playerDriver.reset(RACE_GRID[7].lane);
+  playerDriver.fixedLine = raceMode.id === 'stunt';
+  playerDriver.preferredLane = raceMode.id === 'stunt' ? -5.2 : 1.75;
   road = track.nearest(state.x, state.z);
   progress = new LapProgress(track.length, road.distance);
-  progress.progress = GRID[3].distance;
+  progress.progress = RACE_GRID[7].distance;
   rivals.forEach((r, i) => {
-    r.distance = GRID[i].distance;
-    r.previousDistance = r.distance;
-    r.aiTimer = 1;
-    r.offTrackTime = 0;
-    r.spin = 0;
-    r.wheels.forEach(resetWheel);
+    r.distance = RACE_GRID[i].distance;
     r.speed = 0;
     r.finished = false;
     r.finishTime = 0;
-    r.lane = GRID[i].lane;
-    r.previousLane = r.lane;
-    r.targetLane = r.lane;
-    r.laneVelocity = 0;
-    r.headingOffset = 0;
-    const gridPoint = track.at(r.distance);
-    r.yaw = r.previousYaw = Math.atan2(-gridPoint.t.x, -gridPoint.t.z);
+    r.lane = RACE_GRID[i].lane;
+    r.exhaust?.reset();
+    r.driver.reset(r.lane);
+    r.recovery.reset();
+    r.wheels.forEach(resetWheel);
     world!.scene.add(r.root);
     r.physical!.reset(r.distance, r.lane);
     r.lap = new LapProgress(track.length, track.at(r.distance).distance);
     r.lap.progress = r.distance;
   });
   // Settle the suspension before showing the starting grid. No pose clamping.
-  for (let i = 0; i < 120; i++)
+  for (let i = 0; i < 60; i++)
     dynamics.step(
       dynamics.cars.map(() => ({ throttle: 0, brake: 0, steer: 0, handbrake: false })),
-      dynamics.cars.map(() => TUNES[selected]),
+      [TUNES[selected], ...rivals.map((r) => TUNES[r.tune])],
     );
   player.render(car, runtime.parts.wheels || [], 1);
   rivals.forEach((r) => r.physical!.render(r.root, r.wheels, 1));
@@ -497,6 +552,8 @@ $('sound').onclick = () => {
 };
 function pauseRace() {
   if (mode !== 'racing' && mode !== 'countdown' && mode !== 'intro') return;
+  document.body.classList.remove('stunt-cinematic');
+  stuntHud.classList.remove('visible');
   pausedFrom = mode;
   mode = 'paused';
   clearInput();
@@ -554,15 +611,12 @@ function cycleCamera() {
 $('camera').onclick = cycleCamera;
 function reset() {
   if (mode !== 'racing') return;
-  const charge = state.nitro,
-    damage = state.damage;
-  player.reset(road.distance, 0);
+  restoreCheckpoint(player, safeCheckpoint(road.distance));
   state = player.state;
-  state.nitro = charge;
-  state.damage = damage;
+  playerDriver.reset(0);
   player.render(car, runtime.parts.wheels || [], 1);
   road = track.nearest(state.x, state.z);
-  progress.last = road.distance;
+  moveProgressToCheckpoint(progress, road.distance);
   impact = 0;
   snapCamera();
   setNotice('BACK ON TRACK · GO GET THEM', 2);
@@ -654,34 +708,70 @@ function input() {
 function finishRace() {
   mode = 'finished';
   clearInput();
-  const placement = 1 + rivals.filter((r) => r.finished).length;
+  const isStunt = raceMode.id === 'stunt';
+  if (isStunt) time = Math.min(time, raceMode.seconds);
+  const placement =
+    1 +
+    rivals.filter((r) => (isStunt ? r.physical!.stunt.score > player.stunt.score : r.finished))
+      .length;
   $('modal').hidden = false;
-  $('modal-eyebrow').textContent = 'ALPINE RUN / COMPLETE';
+  $('modal-eyebrow').textContent = `${raceMode.label} / COMPLETE`;
   $('modal-title').textContent =
-    placement === 1 ? 'Pole to podium.' : `P${placement}. Keep pushing.`;
-  $('modal-copy').textContent =
-    `${formatTime(time)} race time · ${Math.round(topSpeed * 3.6)} km/h top speed · ${TUNES[selected].name}`;
+    placement === 1
+      ? isStunt
+        ? player.stunt.score > 0
+          ? 'AIRBORNE KING.'
+          : 'TAKE THE LEAP.'
+        : 'VICTORY.'
+      : `P${placement}. Keep pushing.`;
+  $('modal-copy').textContent = isStunt
+    ? `${player.stunt.score.toLocaleString()} PTS · ${player.stunt.landings} landings · ${raceMode.seconds} seconds`
+    : `${formatTime(time)} race time · ${Math.round(topSpeed * 3.6)} km/h top speed · ${TUNES[selected].name}`;
   $('resume').hidden = true;
-  const rows = [
-    ...rivals
-      .filter((r) => r.finished)
-      .sort((a, b) => a.finishTime - b.finishTime)
-      .map((r) => ({ name: r.name, time: formatTime(r.finishTime), you: false })),
-    { name: 'YOU', time: formatTime(time), you: true },
-    ...rivals
-      .filter((r) => !r.finished)
-      .sort((a, b) => b.distance - a.distance)
-      .map((r) => ({ name: r.name, time: 'ON TRACK', you: false })),
-  ];
+  const rows = isStunt
+    ? [
+        ...rivals.map((r) => ({
+          name: r.name,
+          value: `${r.physical!.stunt.score.toLocaleString()} PTS`,
+          rank: r.physical!.stunt.score,
+          you: false,
+        })),
+        {
+          name: 'YOU',
+          value: `${player.stunt.score.toLocaleString()} PTS`,
+          rank: player.stunt.score,
+          you: true,
+        },
+      ].sort((a, b) => b.rank - a.rank)
+    : [
+        ...rivals
+          .filter((r) => r.finished)
+          .sort((a, b) => a.finishTime - b.finishTime)
+          .map((r) => ({ name: r.name, value: formatTime(r.finishTime), you: false })),
+        { name: 'YOU', value: formatTime(time), you: true },
+        ...rivals
+          .filter((r) => !r.finished)
+          .sort((a, b) => b.distance - a.distance)
+          .map((r) => ({ name: r.name, value: 'ON TRACK', you: false })),
+      ];
   $('results').innerHTML = rows
     .map(
       (r, i) =>
-        `<div class="${r.you ? 'you' : ''}"><span>${String(i + 1).padStart(2, '0')} &nbsp; ${r.name}</span><b>${r.time}</b></div>`,
+        `<div class="${r.you ? 'you' : ''}"><span>${String(i + 1).padStart(2, '0')} &nbsp; ${r.name}</span><b>${r.value}</b></div>`,
     )
     .join('');
+  if (placement === 1) audio.victory();
 }
 let activeDrive: DriveInput = input();
 function handleImpact(event: PhysicalImpact) {
+  for (const id of [event.a, event.b])
+    if (
+      id > 0 &&
+      time - (rivalImpactTimes.get(id) ?? -10) > 0.16 &&
+      registerCrash(dynamics.cars[id].state, event.speed)
+    )
+      rivalImpactTimes.set(id, time);
+
   if (
     event.speed > 0.3 &&
     event.speed < 7 &&
@@ -739,48 +829,50 @@ function flushImpactEffects() {
 }
 function physics(dt: number) {
   impactCooldown = Math.max(0, impactCooldown - dt);
-  const outside = track.nearest(state.x, state.z);
-  outOfBoundsTime = Math.abs(outside.offset) > BARRIER_OFFSET + 0.6 ? outOfBoundsTime + dt : 0;
-  if (player.current.position.y < outside.p.y - 12 || outOfBoundsTime > 4) {
+  const checkpoint = playerRecovery.update(player, track, dt, showcase || input().throttle > 0);
+  if (checkpoint !== null) {
     time += 3;
-    road = outside;
+    const point = track.at(checkpoint);
+    road = track.nearest(point.p.x, point.p.z);
     reset();
-    outOfBoundsTime = 0;
     setNotice('CHECKPOINT RECOVERY · +3s', 2);
   }
   scrapeCooldown = Math.max(0, scrapeCooldown - dt);
-  const drive = (activeDrive = showcase ? showcaseInput(track, state, road.distance) : input());
-  const rivalInputs = rivals.map((r, i) => {
+  const traffic = [
+    { id: 0, distance: progress.progress, lane: road.offset, speed: state.speed },
+    ...rivals.map((r, i) => ({ id: i + 1, distance: r.distance, lane: r.lane, speed: r.speed })),
+  ];
+  if (raceMode.id === 'stunt') {
+    const rollLine = road.distance > 470 && road.distance < 670;
+    const sidewinder = road.distance > 2030 && road.distance < 2260;
+    playerDriver.preferredLane = rollLine ? -5.2 : sidewinder ? 4.5 : 1.75;
+    playerDriver.fixedLine = rollLine || sidewinder;
+  }
+  const drive = (activeDrive = showcase
+    ? playerDriver.command(track, state, progress.progress, progress.progress, traffic, dt)
+    : input());
+  const rivalInputs = rivals.map((r) => {
     const c = r.physical!,
-      q = track.nearest(c.state.x, c.state.z);
-    r.offTrackTime = Math.abs(q.offset) > BARRIER_OFFSET + 0.6 ? (r.offTrackTime || 0) + dt : 0;
-    if (c.current.position.y < q.p.y - 12 || r.offTrackTime > 4) {
-      const charge = c.state.nitro,
-        damage = c.state.damage;
-      c.reset(q.distance, 0);
-      c.state.nitro = charge;
-      c.state.damage = damage;
-      r.lap!.last = q.distance;
-      r.offTrackTime = 0;
+      recovery = r.recovery.update(c, track, dt, true);
+    if (recovery !== null) {
+      restoreCheckpoint(c, recovery);
+      moveProgressToCheckpoint(r.lap!, recovery);
+      r.distance = r.lap!.progress;
+      r.driver.reset(0);
     }
-    // All drivers use the same suspension, engine forces and contact solver.
-    const command = showcaseInput(track, c.state, q.distance);
-    command.throttle *= 0.96 + i * 0.012;
+    const command = r.driver.command(track, c.state, r.distance, progress.progress, traffic, dt);
+    if (r.brakeMaterial) r.brakeMaterial.emissiveIntensity = command.brake > 0 ? 3.5 : 0.65;
     return command;
   });
-  dynamics.step(
-    [drive, ...rivalInputs],
-    [TUNES[selected], ...rivals.map((_, i) => TUNES[i % TUNES.length])],
-  );
+  dynamics.step([drive, ...rivalInputs], [TUNES[selected], ...rivals.map((r) => TUNES[r.tune])]);
   for (const r of rivals) {
     const c = r.physical!,
       q = track.nearest(c.state.x, c.state.z);
     r.lap!.update(q.distance);
     r.distance = r.lap!.progress;
     r.speed = c.state.speed;
-    r.yaw = c.state.yaw;
     r.lane = q.offset;
-    if (!r.finished && r.distance >= track.length * 2) {
+    if (!r.finished && raceMode.laps > 0 && r.distance >= track.length * raceMode.laps) {
       r.finished = true;
       r.finishTime = time;
     }
@@ -818,12 +910,19 @@ function physics(dt: number) {
         } catch {}
       $('best').textContent = formatTime(bestLap);
     }
-    if (progress.laps >= 2) finishRace();
-    else setNotice(`FINAL LAP · ${formatTime(lapTime)}`, 3);
+    if (raceMode.laps > 0 && isRaceComplete(raceMode, progress.laps, time)) finishRace();
+    else if (raceMode.laps > 0)
+      setNotice(
+        `${progress.laps === raceMode.laps - 1 ? 'FINAL LAP' : `LAP ${progress.laps + 1}`} · ${formatTime(lapTime)}`,
+        3,
+      );
   }
+  if (mode === 'racing' && raceMode.seconds && isRaceComplete(raceMode, progress.laps, time))
+    finishRace();
   topSpeed = Math.max(topSpeed, state.speed);
 }
 const hud = createLegacyHud(track);
+const frameProfiler = new FrameProfiler(location.search.includes('bench'));
 function updateRace(dt: number) {
   if (mode === 'intro') {
     introTime += dt;
@@ -849,7 +948,9 @@ function updateRace(dt: number) {
       world!.setGuide(guideEnabled);
       $('countdown').textContent = 'GO';
       setNotice(
-        showcase ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL' : '2 LAPS · MAKE IT COUNT',
+        showcase
+          ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL'
+          : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
         2.8,
       );
     }
@@ -872,6 +973,7 @@ function updateRace(dt: number) {
     }
     accumulator = Math.min(accumulator, PHYSICS_STEP);
   } else accumulator = 0;
+  frameProfiler.mark('physics');
   const alpha = mode === 'racing' ? accumulator / PHYSICS_STEP : 1;
   player.render(car, runtime.parts.wheels || [], alpha);
   const renderForward = new THREE.Vector3(0, 0, 1).applyQuaternion(car.quaternion);
@@ -885,24 +987,59 @@ function updateRace(dt: number) {
     runtime.parts.taillightMaterial.emissiveIntensity = activeDrive.brake ? 3.5 : 0.65;
   rivals.forEach((r, i) => {
     r.physical!.render(r.root, r.wheels, alpha);
-    r.root.visible = r.root.position.distanceTo(car.position) < 180;
+    r.exhaust?.update(dt, mode === 'racing' ? r.physical!.state.boost : 0);
+    const distance = r.root.position.distanceTo(car.position);
+    r.root.visible = distance < 180;
+    const cast = distance < 55;
+    if (cast !== r.castingShadow) {
+      r.castingShadow = cast;
+      r.shadowMeshes.forEach((m) => (m.castShadow = cast));
+    }
     contactShadows[i + 1].visible = r.root.visible && r.physical!.grounded > 0;
     contactShadows[i + 1].position.set(
       r.root.position.x,
       track.heightAt(r.root.position.x, r.root.position.z) + 0.018,
       r.root.position.z,
     );
-    contactShadows[i + 1].rotation.set(0, r.yaw, 0);
+    contactShadows[i + 1].rotation.set(0, r.physical!.state.yaw, 0);
   });
+  frameProfiler.mark('poses');
   flushImpactEffects();
+  frameProfiler.mark('damage');
   tyreFeedback.update(player, dt, activeDrive.handbrake);
   player.stunt.visual(dt);
-  document.body.classList.toggle('stunt-cinematic', player.stunt.cinematicRemaining > 0);
-  stuntHud.classList.toggle('visible', player.stunt.active || player.stunt.landingFlash > 0);
-  stuntHud.innerHTML = player.stunt.active
-    ? `<small>${player.stunt.ramp?.id}</small><strong>AIR TIME <b>${player.stunt.airtime.toFixed(2)}s</b></strong><span>${Math.floor(player.stunt.rotation / (Math.PI * 2))} ROLLS · ${player.stunt.score.toLocaleString()} PTS</span>`
-    : `<small>${player.stunt.perfect ? 'PERFECT LANDING' : 'TOUCHDOWN'}</small><strong>+${Math.round(player.stunt.airtime * 350) + (player.stunt.perfect ? 500 : 100)} <b>PTS</b></strong><span>${player.stunt.score.toLocaleString()} TOTAL</span>`;
-  impact = raceCamera.update({ mode, introTime, car, yaw, state, view, rivals, road, impact }, dt);
+  document.body.classList.toggle(
+    'stunt-cinematic',
+    mode === 'racing' && player.stunt.cinematicRemaining > 0,
+  );
+  stuntHud.classList.toggle(
+    'visible',
+    mode === 'racing' && (player.stunt.active || player.stunt.landingFlash > 0),
+  );
+  const stuntText = !stuntHud.classList.contains('visible')
+    ? lastStuntText
+    : player.stunt.active
+      ? `<small>${player.stunt.ramp?.id}</small><strong>AIR TIME <b>${player.stunt.airtime.toFixed(2)}s</b></strong><span>${Math.floor(player.stunt.rotation / (Math.PI * 2))} ROLLS · ${player.stunt.score.toLocaleString()} PTS</span>`
+      : `<small>${player.stunt.perfect ? 'PERFECT LANDING' : 'TOUCHDOWN'}</small><strong>+${player.stunt.lastAward} <b>PTS</b></strong><span>${player.stunt.score.toLocaleString()} TOTAL</span>`;
+  if (stuntText !== lastStuntText) {
+    stuntHud.innerHTML = lastStuntText = stuntText;
+  }
+  frameProfiler.mark('tyres-and-stunt-hud');
+  impact = raceCamera.update(
+    {
+      mode,
+      introTime,
+      car,
+      yaw,
+      state,
+      view,
+      rivals,
+      road,
+      impact,
+      timeScale: Math.min(crashSlowMo > 0 ? 0.2 : 1, player.stunt.timeScale),
+    },
+    dt,
+  );
   renderCamera = stuntDirector.update(camera, car, player.stunt);
   followShadow(world!.sun, world!.sunOffset, car.position);
   world!.update(road.distance, state.speed, activeDrive.brake, dt);
@@ -914,7 +1051,12 @@ function updateRace(dt: number) {
     noticeTimer -= dt;
     if (noticeTimer <= 0) $('notice').style.display = 'none';
   }
-  lastPlace = hud.update({ state, progress, time, mode, rivals }, dt) ?? lastPlace;
+  frameProfiler.mark('camera-and-effects');
+  lastPlace =
+    hud.update(
+      { state, progress, time, mode, rivals, raceMode, score: player.stunt.score },
+      mode === 'finished' ? 1 : dt,
+    ) ?? lastPlace;
   audio.update(
     state.rpm,
     activeDrive.throttle,
@@ -1000,6 +1142,7 @@ function samplePerformance(dt: number) {
 let previous = performance.now();
 function animate(now: number) {
   requestAnimationFrame(animate);
+  frameProfiler.begin();
   const elapsed = (now - previous) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previous = now;
@@ -1014,6 +1157,7 @@ function animate(now: number) {
     if (camera.view?.enabled) camera.clearViewOffset();
     if (mode !== 'paused' && mode !== 'finished') updateRace(dt);
     else audio.update(850, 0, 0, 0, false);
+    frameProfiler.mark('hud-and-audio');
     finishPass.render(
       world!.scene,
       renderCamera,
@@ -1022,6 +1166,8 @@ function animate(now: number) {
       impactFlash,
     );
   }
+  frameProfiler.mark('render');
+  frameProfiler.end(time);
 }
 requestAnimationFrame(animate);
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
@@ -1045,12 +1191,20 @@ if (location.search.includes('bench'))
             score: player.stunt.score,
             perfect: player.stunt.perfect,
             landings: player.stunt.landings,
+            rotation: player.stunt.rotation,
+            ramp: player.stunt.ramp?.kind,
             cinematicRemaining: player.stunt.cinematicRemaining,
           }
         : null,
       mode,
+      raceMode: raceMode.id,
+      targetLaps: raceMode.laps,
+      duration: raceMode.seconds,
+      fieldSize: rivals.length + 1,
+      slowFrames: frameProfiler.slow,
       time,
       progress: progress.progress,
+      laps: progress.laps,
       grounded: player?.grounded,
       position: player?.current.position.toArray(),
       rotation: player?.current.rotation.toArray(),
@@ -1060,6 +1214,7 @@ if (location.search.includes('bench'))
         distance: r.distance,
         speed: r.speed,
         grounded: r.physical?.grounded,
+        score: r.physical?.stunt.score,
       })),
       speed: state.speed,
       damage: state.damage,

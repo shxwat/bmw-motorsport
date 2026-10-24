@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createExhaust } from './exhaust.ts';
 /** Fixed-size GPU buffers: impacts reuse particles; no per-frame allocations or extra lights. */
 export function createRaceEffects(
   scene: THREE.Scene,
@@ -36,37 +37,8 @@ export function createRaceEffects(
   );
   particles.frustumCulled = false;
   scene.add(particles);
-  let cursor = 0,
-    elapsed = 0;
-  const flameMaterial = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: { time: { value: 0 }, power: { value: 0 } },
-    vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 vUv;uniform float time;uniform float power;void main(){float x=abs(vUv.x-.5)*2.,y=vUv.y;float edge=1.-smoothstep((1.-y)*.62,(1.-y)*.94+.02,x);float tip=smoothstep(0.,.1,y)*(1.-smoothstep(.55,1.,y));float ripple=.7+.3*sin(y*34.-time*45.);vec3 c=mix(vec3(.06,.25,1.),vec3(.45,.93,1.),pow(1.-x,4.));gl_FragColor=vec4(c*2.,edge*tip*ripple*power);}`,
-  });
-  const flames = new THREE.Group();
-  flames.name = 'NitroExhaust';
-  car.add(flames);
-  for (const tip of exhaustPoints) {
-    const group = new THREE.Group();
-    group.position.copy(tip);
-    group.position.y += 0.015;
-    group.rotation.y = exhaustDirection < 0 ? Math.PI : 0;
-    for (const angle of [0, Math.PI / 2]) {
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.15, 1.45).rotateX(Math.PI / 2).translate(0, 0, 0.68),
-        flameMaterial,
-      );
-      mesh.rotation.z = angle;
-      mesh.layers.enable(1);
-      group.add(mesh);
-    }
-    flames.add(group);
-  }
-  flames.visible = false;
+  let cursor = 0;
+  const exhaust = createExhaust(car, exhaustPoints, exhaustDirection);
   const inward = new THREE.Vector3();
   return {
     impact(point: THREE.Vector3, normal: THREE.Vector3, strength: number) {
@@ -85,11 +57,7 @@ export function createRaceEffects(
       }
     },
     update(dt: number, boost: number) {
-      elapsed += dt;
-      flames.visible = boost > 0.04;
-      for (const tip of flames.children) tip.scale.z = 0.5 + boost * 0.9;
-      flameMaterial.uniforms.time.value = elapsed;
-      flameMaterial.uniforms.power.value = boost;
+      exhaust.update(dt, boost);
       for (let i = 0; i < capacity; i++) {
         if (life[i] <= 0) continue;
         life[i] -= dt;
@@ -114,7 +82,7 @@ export function createRaceEffects(
       life.fill(0);
       positions.fill(-1000);
       geometry.getAttribute('position').needsUpdate = true;
-      flames.visible = false;
+      exhaust.reset();
     },
   };
 }

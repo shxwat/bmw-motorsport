@@ -14,6 +14,7 @@ interface CameraFrame {
   rivals: { root: THREE.Object3D }[];
   road: RoadPoint;
   impact: number;
+  timeScale?: number;
 }
 /** Velocity-fed spring camera; physical chassis pose remains the anchor. */
 export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) {
@@ -97,7 +98,9 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           desired.z -= cameraRoad.right.z * correction;
         }
         desired.y = Math.max(desired.y, track.heightAt(desired.x, desired.z, road.index) + 0.7);
-        targetVelocity.set(state.vx, 0, state.vz);
+        // Body velocity is in simulation seconds; the camera spring advances in real seconds.
+        const scale = frame.timeScale ?? 1;
+        targetVelocity.set(state.vx * scale, 0, state.vz * scale);
         if (view === 1) camera.position.copy(desired);
         else springFollow(camera.position, velocity, desired, targetVelocity, dt, 10);
         cameraLook.lerp(look, 1 - Math.exp(-(view === 1 ? 24 : 9) * dt));
