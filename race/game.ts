@@ -30,10 +30,12 @@ import { arcadeShowcaseInput as showcaseInput } from './modes/showcase-driver.ts
 import { GRID } from './track/venue.ts';
 import { INTRO_SECONDS, LIGHTS_SECONDS, startLightCount } from './camera/start-sequence.ts';
 import { createDamageRig } from './vehicle/damage.ts';
+import { createTyreFeedback } from './fx/tyre-feedback.ts';
+import { rewardNitro } from './vehicle/nitro.ts';
 import { createRaceEffects } from './fx/effects.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
 import { createFinishPass } from './fx/finish-pass.ts';
-import { createLegacyRaceCamera } from './camera/legacy-chase.ts';
+import { createRaceCamera } from './camera/chase.ts';
 import { createLegacyHud } from './ui/legacy-hud.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -99,6 +101,11 @@ const track = makeTrack();
 $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
 let world: ReturnType<typeof createWorld> | undefined;
 let effects: ReturnType<typeof createRaceEffects> | undefined;
+let tyreFeedback: ReturnType<typeof createTyreFeedback>;
+let crashSlowMo = 0,
+  scrapeCooldown = 0;
+const nearMissTimes = new Map<number, number>(),
+  nearMissAhead = new Map<number, number>();
 const damageRigs: ReturnType<typeof createDamageRig>[] = [];
 let impactCooldown = 0,
   impactFlash = 0;
@@ -128,7 +135,7 @@ let state = makeVehicle(),
   road = track.nearest(0, 0),
   progress = new LapProgress(track.length, 0);
 let showcase = false;
-const raceCamera = createLegacyRaceCamera(camera, track);
+const raceCamera = createRaceCamera(camera, track);
 let guideEnabled = false;
 const keys = new Set<string>(),
   touch = new Set<string>();
@@ -337,6 +344,7 @@ function ensureWorld() {
   world.scene.updateMatrixWorld(true);
   pmrem.dispose();
   contactShadows.forEach((s) => world!.scene.add(s));
+  tyreFeedback = createTyreFeedback(world.scene);
   effects = createRaceEffects(
     world.scene,
     car,
@@ -350,6 +358,10 @@ function snapCamera() {
 function startRace(demo = false) {
   damageRigs.forEach((r) => r.reset());
   effects?.reset();
+  tyreFeedback?.reset();
+  crashSlowMo = 0;
+  nearMissTimes.clear();
+  nearMissAhead.clear();
   pendingImpacts.length = 0;
   impactFlash = 0;
   impactCooldown = 0;
@@ -638,6 +650,21 @@ function finishRace() {
 }
 let activeDrive: DriveInput = input();
 function handleImpact(event: PhysicalImpact) {
+  if (
+    event.speed > 0.3 &&
+    event.speed < 7 &&
+    (event.a < 0 || event.b < 0) &&
+    (event.a === 0 || event.b === 0) &&
+    Math.abs(state.speed) > 12 &&
+    scrapeCooldown <= 0
+  ) {
+    effects?.impact(
+      new THREE.Vector3(event.x, event.y, event.z),
+      new THREE.Vector3(event.nx, 0, event.nz),
+      3,
+    );
+    scrapeCooldown = 0.06;
+  }
   if (event.speed > 2) {
     const existing = pendingImpacts.findIndex((e) => e.a === event.a && e.b === event.b);
     if (existing < 0) pendingImpacts.push(event);
@@ -649,6 +676,7 @@ function handleImpact(event: PhysicalImpact) {
     if (impactCooldown <= 0 && registerCrash(state, event.speed)) {
       impactCooldown = 0.16;
       audio.crash(event.speed);
+      if (event.speed > 10) crashSlowMo = 0.14;
       if (state.wrecked > 0) setNotice('HEAVY IMPACT · R TO RECOVER', 2);
       else if (event.speed > 8) setNotice('CONTACT · BODY DAMAGE', 1.1);
     }
@@ -679,6 +707,7 @@ function flushImpactEffects() {
 }
 function physics(dt: number) {
   impactCooldown = Math.max(0, impactCooldown - dt);
+  scrapeCooldown = Math.max(0, scrapeCooldown - dt);
   const drive = (activeDrive = showcase ? showcaseInput(track, state, road.distance) : input());
   const rivalInputs = rivals.map((r, i) => {
     const c = r.physical!,
@@ -706,6 +735,27 @@ function physics(dt: number) {
     }
   }
   road = track.nearest(state.x, state.z, road.index);
+  for (const [i, r] of rivals.entries()) {
+    const delta = r.physical!.current.position.clone().sub(player.current.position);
+    const ahead = delta.dot(player.forward),
+      side = Math.abs(delta.dot(player.right));
+    const previousAhead = nearMissAhead.get(i) ?? ahead;
+    if (
+      previousAhead > 0 &&
+      ahead <= 0 &&
+      side > 2 &&
+      side < 3.8 &&
+      Math.abs(delta.y) < 1 &&
+      state.speed > 18 &&
+      time - (nearMissTimes.get(i) ?? -10) > 3 &&
+      impactCooldown === 0
+    ) {
+      rewardNitro(state, 0.18);
+      nearMissTimes.set(i, time);
+      setNotice('NEAR MISS · +NITRO', 1.1);
+    }
+    nearMissAhead.set(i, ahead);
+  }
   if (progress.update(road.distance)) {
     const lapTime = time - lapStart;
     lapStart = time;
@@ -722,26 +772,6 @@ function physics(dt: number) {
   }
   topSpeed = Math.max(topSpeed, state.speed);
 }
-const skidGeo = new THREE.PlaneGeometry(0.25, 1.2);
-skidGeo.rotateX(-Math.PI / 2);
-const skidMat = new THREE.MeshBasicMaterial({
-  color: 0x151a18,
-  transparent: true,
-  opacity: 0.48,
-  depthWrite: false,
-});
-const skids = new THREE.InstancedMesh(skidGeo, skidMat, 900);
-skids.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-skids.frustumCulled = false;
-let skidIndex = 0,
-  skidTimer = 0;
-const dummy = new THREE.Object3D();
-for (let i = 0; i < 900; i++) {
-  dummy.position.y = -100;
-  dummy.updateMatrix();
-  skids.setMatrixAt(i, dummy.matrix);
-}
-let skidsAdded = false;
 const hud = createLegacyHud(track);
 function updateRace(dt: number) {
   if (mode === 'intro') {
@@ -781,7 +811,8 @@ function updateRace(dt: number) {
     }
   }
   if (mode === 'racing') {
-    accumulator += dt;
+    accumulator += dt * (crashSlowMo > 0 ? 0.2 : 1);
+    crashSlowMo = Math.max(0, crashSlowMo - dt);
     let steps = 0;
     while (accumulator >= PHYSICS_STEP && steps++ < 6 && mode === 'racing') {
       time += PHYSICS_STEP;
@@ -813,29 +844,7 @@ function updateRace(dt: number) {
     contactShadows[i + 1].rotation.set(0, r.yaw, 0);
   });
   flushImpactEffects();
-  if (!skidsAdded) {
-    world!.scene.add(skids);
-    skidsAdded = true;
-  }
-  skidTimer += dt;
-  if (
-    (state.slip > 0.9 || activeDrive.handbrake) &&
-    Math.abs(state.speed) > 7 &&
-    skidTimer > 0.035
-  ) {
-    skidTimer = 0;
-    const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)),
-      right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    [-0.85, 0.85].forEach((side) => {
-      dummy.position.copy(car.position).addScaledVector(f, -1.5).addScaledVector(right, side);
-      dummy.position.y = track.heightAt(dummy.position.x, dummy.position.z, road.index) + 0.035;
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      skids.setMatrixAt(skidIndex++ % 900, dummy.matrix);
-    });
-    skids.instanceMatrix.needsUpdate = true;
-  }
+  tyreFeedback.update(player, dt, activeDrive.handbrake);
   impact = raceCamera.update({ mode, introTime, car, yaw, state, view, rivals, road, impact }, dt);
   const anchor = car.position.clone();
   anchor.x = Math.round(anchor.x * 8) / 8;
@@ -981,5 +990,10 @@ if (location.search.includes('bench'))
       speed: state.speed,
       damage: state.damage,
       engine: 'rapier-raycast-vehicle',
+      cameraFov: camera.fov,
+      crashSlowMo,
+      feedback: tyreFeedback?.stats(),
+      boost: state.boost,
+      nitro: state.nitro,
     }),
   });

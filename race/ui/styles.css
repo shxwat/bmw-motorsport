@@ -1764,3 +1764,27 @@ body.racing .vignette {
     height: 26px;
   }
 }
+
+/* Peripheral streaks animate independently from the world simulation. */
+.nitro-vignette::after {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  opacity: 0.45;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 6deg,
+    #b5f4ff99 6.1deg 6.25deg,
+    transparent 6.4deg 13deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 30%, #000 78%);
+  animation: nitro-streak 0.22s linear infinite;
+}
+@keyframes nitro-streak {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}

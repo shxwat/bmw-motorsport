@@ -100,7 +100,7 @@ export class DrivingAudio {
       this.previousGear = gear;
     }
     const shift = t < this.shiftUntil ? 0.24 : 1,
-      rev = rpm / 60;
+      rev = (rpm / 60) * (1 + boost * 0.18);
     this.banks.forEach((o, i) =>
       o.frequency.setTargetAtTime(Math.max(18, rev * (i === 2 ? 1 : i === 1 ? 2 : 4)), t, 0.035),
     );

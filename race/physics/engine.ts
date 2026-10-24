@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { roadRibbon } from '../track/ribbon.ts';
 import { ROAD_HALF, type Track } from '../track/path.ts';
 import { makeVehicle, type DriveInput, type Tune } from '../vehicle/state.ts';
+import { updateNitro } from '../vehicle/nitro.ts';
 import { setWheelMotion } from '../../src/wheel-motion.ts';
 
 export const PHYSICS_STEP = 1 / 60;
@@ -151,16 +152,7 @@ export class PhysicsCar {
     this.right.set(1, 0, 0).applyQuaternion(this.current.rotation);
     this.up.copy(UP).applyQuaternion(this.current.rotation);
     s.wrecked = Math.max(0, s.wrecked - dt);
-    if (!input.nitro && s.nitro > 0.12) s.boostLocked = false;
-    const boosting =
-      !!input.nitro && !s.boostLocked && s.nitro > 0.005 && !s.wrecked && !input.brake;
-    s.nitro = THREE.MathUtils.clamp(
-      s.nitro + (boosting ? -0.235 : 0.065 + (s.slip > 1.5 ? 0.045 : 0)) * dt,
-      0,
-      1,
-    );
-    if (s.nitro <= 0.005) s.boostLocked = true;
-    s.boost = THREE.MathUtils.damp(s.boost, Number(boosting), 12, dt);
+    const boosting = updateNitro(s, input, dt, this.grounded);
     const limit = 0.58 / (1 + speed * 0.019);
     s.steer = THREE.MathUtils.damp(s.steer, input.steer * limit, 10, dt);
     const thrust =
@@ -182,6 +174,22 @@ export class PhysicsCar {
     }
     if (this.grounded >= 2) {
       // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
+      if (input.handbrake && speed > 7) {
+        const maxYaw = (tune.grip * 1.25) / Math.max(8, speed);
+        const targetYaw = THREE.MathUtils.clamp(
+          (s.speed / 2.98) * Math.tan(s.steer),
+          -maxYaw,
+          maxYaw,
+        );
+        this.body.addTorque(
+          {
+            x: 0,
+            y: THREE.MathUtils.clamp((targetYaw - this.body.angvel().y) * 28000, -65000, 65000),
+            z: 0,
+          },
+          true,
+        );
+      }
       const lateral = this.velocity.dot(this.right);
       const correction = -lateral * MASS * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * dt));
       this.body.applyImpulse(this.right.clone().multiplyScalar(correction), true);
@@ -335,7 +343,7 @@ export class RacePhysics {
       if (a < 0 && b < 0) return;
       const speed =
         (event.totalForceMagnitude() * PHYSICS_STEP) / (b >= 0 && a >= 0 ? MASS * 0.5 : MASS);
-      if (speed < 2) return;
+      if (speed < 0.3) return;
       this.world.contactPair(c1, c2, (manifold) => {
         if (!manifold.numSolverContacts()) return;
         const point = manifold.solverContactPoint(0),

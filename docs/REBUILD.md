@@ -46,3 +46,13 @@ The arcade layer applies forces, impulses and torques: lateral grip assistance, 
 `tests/physics.test.ts` exercises suspension equilibrium, acceleration/braking pitch, corner roll, vertical falling/landing, car momentum transfer, 75 m/s wall contact with CCD, flip recovery, interpolation, a complete circuit and a physical four-car two-lap race. The original planar tests are retained as legacy regression fixtures; those solvers no longer drive gameplay.
 
 Phase 1 browser gate: two laps finished in **3:29.08**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors (Apple M4, 1440×900 DPR 1). Start, corner and finish images inspected. 42 tests pass. Stunt captures remain unavailable until Phase 3.
+
+## Phase 2 implementation
+
+The chase camera uses a critically damped spring with chassis-velocity feed-forward, preventing the old follow distance from growing with cruising speed. FOV grows from 60° to 85°, with a separate nitro punch, high-speed vibration and contact kick. The fixed physics step remains independent of camera rendering; heavy impacts briefly slow simulation to 0.2×.
+
+Nitro now earns a much larger recharge from grounded drifting than passive recharge. Clean near misses award charge with a per-rival cooldown; stunt/landing rewards connect in Phase 3. Exhaust flames, animated peripheral speed streaks, radial sampling and an engine pitch jump accompany boost. Rear-wheel contact points emit pooled expanding smoke and connected tyre-mark ribbons; airborne wheels cannot leave marks. Rapier manifold contacts drive scrape sparks and impact-local panel/glass damage.
+
+Additional checks cover spring stability at 30/60/120 Hz, nitro energy rules and smoke/ribbon emission from physical wheels with bounded buffers. The browser runner additionally captures and checks a manual nitro launch, handbrake drift and wall crash after its timed lap measurement.
+
+Phase 2 browser gate: two laps finished in **3:34.42**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors. Six captures inspected: grid, corner, finish, nitro, drift and a fresh heavy impact. The heavy-impact check observes active slow motion and new damage, rather than accepting old damage. 46 tests pass, including bounded drift yaw.

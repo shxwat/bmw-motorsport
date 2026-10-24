@@ -1,0 +1,145 @@
+{
+  "phase": "phase2",
+  "base": "http://127.0.0.1:5183",
+  "renderer": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  },
+  "featureChecks": {
+    "nitro": {
+      "stuntsAvailable": false,
+      "mode": "racing",
+      "time": 1.8999999999999981,
+      "progress": 11.785247969761713,
+      "grounded": 4,
+      "position": [
+        -0.17080135643482208,
+        2.569930076599121,
+        -11.779620170593262
+      ],
+      "rotation": [
+        -0.0028088486287742853,
+        -0.9970330595970154,
+        -0.015128114260733128,
+        0.07542189210653305
+      ],
+      "wheelLengths": [
+        0.30339276790618896,
+        0.307919979095459,
+        0.20256173610687256,
+        0.20839622616767883
+      ],
+      "speed": 35.61951041382612,
+      "damage": 0.06475960034999692,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 78.01834148692059,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 0.9999999998469107,
+      "nitro": 0.6060013195344816
+    },
+    "drift": {
+      "stuntsAvailable": false,
+      "mode": "racing",
+      "time": 2.6833333333333287,
+      "progress": 34.22464273822925,
+      "grounded": 4,
+      "position": [
+        -10.495850563049316,
+        2.5909230709075928,
+        -33.91957473754883
+      ],
+      "rotation": [
+        6.594480510102585e-06,
+        -0.7375177145004272,
+        0.009372562170028687,
+        0.6752628087997437
+      ],
+      "wheelLengths": [
+        0.26105552911758423,
+        0.27925264835357666,
+        0.2746204137802124,
+        0.2938515245914459
+      ],
+      "speed": 1.2376892309794225,
+      "damage": 0.21542163124956604,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 67.9680395533237,
+      "crashSlowMo": 0.09009999999997674,
+      "feedback": {
+        "marks": 88,
+        "smoke": 30
+      },
+      "boost": 8.272406554396792e-05,
+      "nitro": 0.5226019754081432
+    },
+    "crash": {
+      "stuntsAvailable": false,
+      "mode": "racing",
+      "time": 6.26666666666665,
+      "progress": 164.1388902712447,
+      "grounded": 4,
+      "position": [
+        4.684902667999268,
+        2.492281436920166,
+        -164.35191345214844
+      ],
+      "rotation": [
+        0.030211742967367172,
+        -0.961917519569397,
+        -0.001460609375499189,
+        -0.27166110277175903
+      ],
+      "wheelLengths": [
+        0.2843562960624695,
+        0.25733548402786255,
+        0.2650841474533081,
+        0.23999813199043274
+      ],
+      "speed": 26.186157055790368,
+      "damage": 0.9774587289972143,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 74.70967624641065,
+      "crashSlowMo": 0.14,
+      "feedback": {
+        "marks": 102,
+        "smoke": 4
+      },
+      "boost": 6.772832035111597e-05,
+      "nitro": 0.02350661143208636
+    }
+  },
+  "averageFps": 60.002422624632196,
+  "worstFrameMs": 16.800000000017462,
+  "p95FrameMs": 16.70000000001164,
+  "samples": 13424,
+  "result": "P4. Keep pushing.",
+  "raceTime": "03:34.42",
+  "captures": {
+    "race-start": "qa/verification/phase2/race-start.png",
+    "mid-corner": "qa/verification/phase2/mid-corner.png",
+    "finish": "qa/verification/phase2/finish.png",
+    "nitro": "qa/verification/phase2/nitro.png",
+    "drift": "qa/verification/phase2/drift.png",
+    "crash": "qa/verification/phase2/crash.png"
+  },
+  "errors": [],
+  "stuntMilestones": "not available before stunt phase",
+  "checks": {
+    "testsPassed": 46,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "format": "passed",
+    "screenshotsInspected": [
+      "race-start",
+      "mid-corner",
+      "finish",
+      "nitro",
+      "drift",
+      "crash"
+    ]
+  }
+}

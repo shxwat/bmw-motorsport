@@ -92,10 +92,51 @@ try {
       raceTime: document.querySelector('#timer')?.textContent,
     };
   });
+  const featureChecks = {};
+  if (phase === 'phase2') {
+    await page.locator('#restart').click();
+    await page.locator('#skip-intro').click();
+    await page.waitForFunction(() => window.__raceQA?.mode === 'racing');
+    await page.keyboard.down('w');
+    await page.keyboard.down('Shift');
+    await page.waitForFunction(() => window.__raceQA?.speed > 30 && window.__raceQA?.boost > 0.8);
+    await capture('nitro');
+    featureChecks.nitro = await page.evaluate(() => window.__raceQA);
+    await page.keyboard.up('Shift');
+    await page.keyboard.down(' ');
+    await page.keyboard.down('ArrowLeft');
+    await page.waitForTimeout(650);
+    await capture('drift');
+    featureChecks.drift = await page.evaluate(() => window.__raceQA);
+    await page.keyboard.up(' ');
+    await page.keyboard.up('ArrowLeft');
+    await page.keyboard.up('w');
+    await page.keyboard.press('r');
+    const damageBefore = await page.evaluate(() => window.__raceQA.damage);
+    await page.keyboard.down('w');
+    await page.keyboard.down('Shift');
+    await page.waitForFunction(() => window.__raceQA.speed > 45, null, { timeout: 12000 });
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(
+      (before) => window.__raceQA.damage > before + 0.02 && window.__raceQA.crashSlowMo > 0,
+      damageBefore,
+      { timeout: 15000 },
+    );
+    featureChecks.crash = await page.evaluate(() => window.__raceQA);
+    await capture('crash');
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('w');
+    if (featureChecks.nitro.boost < 0.8 || featureChecks.nitro.cameraFov < 67)
+      throw new Error('Nitro feedback not active');
+    if (!featureChecks.drift.feedback?.marks || !featureChecks.drift.feedback?.smoke)
+      throw new Error('Drift feedback missing');
+  }
   const report = {
     phase,
     base,
     renderer,
+    featureChecks,
     ...summary,
     captures,
     errors,
