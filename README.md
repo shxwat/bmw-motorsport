@@ -6,7 +6,7 @@ A playable Three.js racing game built on the original M5 interactive studio. The
 
 Choose one of three M5 setups and six factory paint finishes, then race three computer drivers over two laps of a procedural GP circuit. All selections use the same F90 model; Clubsport and Drift Works are fictional game tunes, not additional BMW production cars.
 
-- Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause.
+- Keyboard: **WASD / arrows** to drive, **Space** for handbrake, **C** for camera, **R** to reset to the road, **Escape** to pause, **L** to toggle the optional racing line.
 - Touch: steering, brake, accelerator and handbrake buttons.
 - Speed-dependent steering/grip, momentum, braking, rear slip, road barriers and car contacts.
 - Animated wheel pivots, body pitch/roll, brake lights, tyre marks, continuous synthesised engine and road audio.
@@ -23,15 +23,15 @@ npm run build        # Includes racing and the original studio
 
 The driving model is an approachable game simulation; it is not a validated vehicle dynamics model. Best laps stay on the current browser/device and setup.
 
-The car GLB and required Draco decoder ship locally. Optional Google Fonts fall back to system fonts when unavailable. Audio starts after a user gesture and is initially muted.
+The car GLB and required Draco decoder ship locally. Optional Google Fonts fall back to system fonts when unavailable. Audio starts after the race-start or sound-button gesture. Sound is enabled by default and can be muted from the top bar.
 
 ## Driving and rendering update
 
 The race now projects onto the exact road triangles continuously instead of snapping elevation to sample points. Four tyre contact patches set the chassis position and orientation; fixed-step physics is interpolated for display, and both camera position and aim are damped. Tighter turns were rounded and keyboard steering now uses progressive corner drag and a smooth grip limit. Oriented car footprints resolve contacts without repeatedly erasing forward momentum.
 
-Race-only batching combines body meshes by material, omits small hidden interior details and shares geometry with rivals. Distant rivals are culled, AI speed planning runs at 10 Hz, foliage uses cutout cards, shadows use a smaller map, and Auto graphics adjusts resolution under load. High and Performance graphics are selectable.
+Race-only batching combines body meshes by material, omits small hidden interior details and shares geometry with rivals. Distant rivals are culled, AI speed planning runs at 10 Hz, foliage uses shared, instanced canopy geometry, car and venue shadows use a local shadow map, and Auto graphics adjusts resolution under load. High and Performance graphics are selectable.
 
-**Watch Hot Lap** drives the actual car with the same physics; press a driving key or touch a driving control to take over. **C** cycles chase, bonnet and a low cinematic camera. A colour-changing guide marks upcoming corners. The main straight now has a permanent pit complex and a covered grandstand.
+**Watch Hot Lap** drives the actual car with the same physics; press a driving key or touch a driving control to take over. **C** cycles chase, bonnet and a low cinematic camera. The racing line is off by default; **L** toggles the optional corner guide. The main straight now has a permanent pit complex and a covered grandstand.
 
 `/?bench` exposes local frame timing, draw calls and triangle counts for development QA. It does not send telemetry. Tests cover continuous road seams, wheel contact on hills and sideways headings, heading-wrap interpolation, two-lap driving, batching bounds and car contacts.
 
@@ -44,6 +44,12 @@ A covered grandstand on one side holds **1,174 deterministic spectators**. The p
 Starting a race plays a venue flyover, a low M5 hero shot and a rear-grid camera handoff. Five red start lights build up, hold, then release the race. **Enter / Skip Cinematic** skips the camera sequence while preserving the lights. Race timing begins at the green signal, and input cannot move cars before it.
 
 Car paint and glass use a single precomputed environment capture of the actual venue. It is prepared while the garage loads, not rendered again every frame. Small static minimap strokes are cached. Cinematic shots and moving gameplay are checked in the browser as well as with the automated driving/contact tests.
+
+## Track-day presentation
+
+The race uses a warm afternoon sun, an HDR colour resolve, restrained highlight bloom, peripheral motion sampling, worn aggregate/rubber textures and instanced three-dimensional broadleaf trees. Static venue reflections are still captured once. Auto uses a two-sample render target, High uses four, and Performance bypasses the finish pass and shadows. Canopy geometry is shared and smoothed; no per-tree animation or downloaded assets are needed.
+
+A lower chase camera follows the car without climbing above opponents unless the camera itself would intersect a roof. The compact classification shows real race order and estimated time gaps calculated from distance and speed. The lap progress strip follows signed track progress. Exhaust harmonics, shift cuts, tyre scrub, road noise and wind respond to the actual driving state. The engine audio is synthesised; it is not a recording of a BMW engine.
 
 ## Original studio and asset credits
 

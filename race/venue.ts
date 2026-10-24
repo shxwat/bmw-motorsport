@@ -20,7 +20,7 @@ export function createVenue(track:Track,scene:THREE.Scene){
  const glass=new THREE.MeshPhysicalMaterial({color:0x283e49,metalness:.5,roughness:.12,clearcoat:1,envMapIntensity:1.3});
  const matrix=new THREE.Object3D();
  function batch(geo:THREE.BufferGeometry,mat:THREE.Material,list:Placement[]){const m=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((p,i)=>{matrix.position.set(p.x,p.y,p.z);matrix.rotation.set(0,p.ry||0,p.rz||0);matrix.scale.set(p.sx||1,p.sy||1,p.sz||1);matrix.updateMatrix();m.setMatrixAt(i,matrix.matrix);if(p.color!==undefined)m.setColorAt(i,new THREE.Color(p.color));});m.computeBoundingSphere();m.receiveShadow=true;root.add(m);return m;}
- function box(x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:THREE.Material){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);m.receiveShadow=true;root.add(m);return m;}
+ function box(x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:THREE.Material){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);m.position.set(x,y,z);m.receiveShadow=true;m.castShadow=true;root.add(m);return m;}
  function sign(text:string,x:number,y:number,z:number,w:number,h:number,ry:number,bg='#15242b',fg='#e5ebea'){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:venueLabel(text,bg,fg),side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=ry;root.add(m);return m;}
  // A proper left-side stand: concrete risers, individual seats, a concourse and a steel canopy.
  const risers:Placement[]=[],seats:Placement[]=[],columns:Placement[]=[],beams:Placement[]=[];

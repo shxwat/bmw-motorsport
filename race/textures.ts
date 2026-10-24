@@ -14,3 +14,24 @@ export function pineTexture(){
  for(let row=0;row<70;row++){const y=30+row*6.3,w=8+row*1.35;for(let side=-1;side<=1;side+=2){for(let j=0;j<12;j++){const reach=w*r(),px=128+side*reach,py=y+reach*.22+r()*12;const shade=Math.floor(26+r()*25+(side===-1?10:0));ctx.strokeStyle=`rgb(${shade*.64},${shade},${shade*.68})`;ctx.lineWidth=1+r()*2.5;ctx.beginPath();ctx.moveTo(128,y-6);ctx.lineTo(px,py);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(px-3-r()*5,py+7);ctx.lineTo(px,py-8-r()*5);ctx.lineTo(px+4+r()*4,py+8);ctx.fill();}}}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
+/** Eight metres of worn aggregate, with fine grain and faint longitudinal rubber. */
+export function asphaltTexture(){
+ const c=document.createElement('canvas');c.width=c.height=1024;const ctx=c.getContext('2d')!,image=ctx.createImageData(1024,1024);
+ for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
+  const grain=noise(x,y),patch=Math.sin(x*.012+Math.sin(y*.007)*.4)*Math.sin(y*.014)*2;
+  const rubber=(Math.exp(-Math.pow((x-330)/85,2))+Math.exp(-Math.pow((x-700)/85,2)))*3.4;
+  const n=49+grain*15+patch-rubber,i=(y*1024+x)*4;image.data[i]=n*.96;image.data[i+1]=n;image.data[i+2]=n*1.035;image.data[i+3]=255;
+ }
+ ctx.putImageData(image,0,0);ctx.strokeStyle='#12191b20';ctx.lineWidth=.7;
+ for(let i=0;i<160;i++){const x=noise(i,3)*1024,y=noise(i,9)*1024;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+noise(i,5)*5,y+10+noise(i,8)*100);ctx.stroke();}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t;
+}
+/** Continuous, irregular tyre deposits; alpha avoids a second opaque road surface. */
+export function rubberTexture(){
+ const c=document.createElement('canvas');c.width=512;c.height=1024;const ctx=c.getContext('2d')!;
+ for(let i=0;i<100;i++){
+  const x=170+noise(i,10)*170,alpha=.012+noise(i,4)*.03;ctx.strokeStyle=`rgba(4,8,10,${alpha})`;ctx.lineWidth=1+noise(i,7)*3;
+  ctx.beginPath();for(let y=0;y<=1024;y+=8){const px=x+Math.sin(y*.006+i)*8;y===0?ctx.moveTo(px,y):ctx.lineTo(px,y);}ctx.stroke();
+ }
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t;
+}
