@@ -35,6 +35,7 @@ import { rewardNitro } from './vehicle/nitro.ts';
 import { createRaceEffects } from './fx/effects.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
 import { createFinishPass } from './fx/finish-pass.ts';
+import { createStuntDirector } from './camera/stunt-director.ts';
 import { createRaceCamera } from './camera/chase.ts';
 import { createLegacyHud } from './ui/legacy-hud.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -136,6 +137,15 @@ let state = makeVehicle(),
   progress = new LapProgress(track.length, 0);
 let showcase = false;
 const raceCamera = createRaceCamera(camera, track);
+const stuntDirector = createStuntDirector();
+let renderCamera: THREE.PerspectiveCamera = camera;
+const stuntHud = document.createElement('div');
+stuntHud.className = 'stunt-hud';
+document.body.append(stuntHud);
+const stuntBars = document.createElement('div');
+stuntBars.className = 'stunt-bars';
+stuntBars.innerHTML = '<i></i><i></i>';
+document.body.append(stuntBars);
 let guideEnabled = false;
 const keys = new Set<string>(),
   touch = new Set<string>();
@@ -313,6 +323,11 @@ runtime.onReady(() => {
       radius: w.userData.rollingRadius || 0.35,
     }));
     player = dynamics.addCar(0, mounts);
+    player.stunt.onEvent = (stage) => {
+      if (stage === 'ramp-takeoff') audio.whoosh();
+      if (stage === 'landing')
+        setNotice(player.stunt.perfect ? 'PERFECT LANDING · +45% NITRO' : 'LANDING · +NITRO', 1.8);
+    };
     rivals.forEach((r, i) => {
       r.physical = dynamics.addCar(i + 1, mounts);
       r.lap = new LapProgress(track.length, 0);
@@ -490,7 +505,8 @@ $('garage-button').onclick = () => {
   mode = 'garage';
   effects?.reset();
   damageRigs.forEach((r) => r.reset());
-  document.body.classList.remove('boosting');
+  document.body.classList.remove('boosting', 'stunt-cinematic');
+  stuntHud.classList.remove('visible');
   $('impact-flash').style.opacity = '0';
   clearInput();
   $('modal').hidden = true;
@@ -811,7 +827,7 @@ function updateRace(dt: number) {
     }
   }
   if (mode === 'racing') {
-    accumulator += dt * (crashSlowMo > 0 ? 0.2 : 1);
+    accumulator += dt * Math.min(crashSlowMo > 0 ? 0.2 : 1, player.stunt.timeScale);
     crashSlowMo = Math.max(0, crashSlowMo - dt);
     let steps = 0;
     while (accumulator >= PHYSICS_STEP && steps++ < 6 && mode === 'racing') {
@@ -845,7 +861,14 @@ function updateRace(dt: number) {
   });
   flushImpactEffects();
   tyreFeedback.update(player, dt, activeDrive.handbrake);
+  player.stunt.visual(dt);
+  document.body.classList.toggle('stunt-cinematic', player.stunt.cinematicRemaining > 0);
+  stuntHud.classList.toggle('visible', player.stunt.active || player.stunt.landingFlash > 0);
+  stuntHud.innerHTML = player.stunt.active
+    ? `<small>${player.stunt.ramp?.id}</small><strong>AIR TIME <b>${player.stunt.airtime.toFixed(2)}s</b></strong><span>${Math.floor(player.stunt.rotation / (Math.PI * 2))} ROLLS · ${player.stunt.score.toLocaleString()} PTS</span>`
+    : `<small>${player.stunt.perfect ? 'PERFECT LANDING' : 'TOUCHDOWN'}</small><strong>+${Math.round(player.stunt.airtime * 350) + (player.stunt.perfect ? 500 : 100)} <b>PTS</b></strong><span>${player.stunt.score.toLocaleString()} TOTAL</span>`;
   impact = raceCamera.update({ mode, introTime, car, yaw, state, view, rivals, road, impact }, dt);
+  renderCamera = stuntDirector.update(camera, car, player.stunt);
   const anchor = car.position.clone();
   anchor.x = Math.round(anchor.x * 8) / 8;
   anchor.z = Math.round(anchor.z * 8) / 8;
@@ -959,7 +982,7 @@ function animate(now: number) {
     else audio.update(850, 0, 0, 0, false);
     finishPass.render(
       world!.scene,
-      camera,
+      renderCamera,
       state.speed,
       mode === 'racing' ? state.boost : 0,
       impactFlash,
@@ -979,7 +1002,18 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 if (location.search.includes('bench'))
   Object.defineProperty(window, '__raceQA', {
     get: () => ({
-      stuntsAvailable: false,
+      stuntsAvailable: true,
+      milestones: player?.stunt.milestones,
+      stuntPhase: player?.stunt.phase,
+      stunt: player
+        ? {
+            airtime: player.stunt.airtime,
+            score: player.stunt.score,
+            perfect: player.stunt.perfect,
+            landings: player.stunt.landings,
+            cinematicRemaining: player.stunt.cinematicRemaining,
+          }
+        : null,
       mode,
       time,
       progress: progress.progress,
@@ -990,7 +1024,7 @@ if (location.search.includes('bench'))
       speed: state.speed,
       damage: state.damage,
       engine: 'rapier-raycast-vehicle',
-      cameraFov: camera.fov,
+      cameraFov: renderCamera.fov,
       crashSlowMo,
       feedback: tyreFeedback?.stats(),
       boost: state.boost,

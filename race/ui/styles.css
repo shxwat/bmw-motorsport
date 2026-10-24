@@ -1788,3 +1788,77 @@ body.racing .vignette {
     transform: scale(1.12);
   }
 }
+.stunt-bars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+.stunt-bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #03080d;
+  transition: height 0.24s ease;
+}
+.stunt-bars i:first-child {
+  top: 0;
+}
+.stunt-bars i:last-child {
+  bottom: 0;
+}
+.stunt-cinematic .stunt-bars i {
+  height: 8vh;
+}
+.stunt-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 15%;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  text-align: center;
+  z-index: 45;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  text-shadow: 0 4px 22px #001a;
+}
+.stunt-hud.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.stunt-hud small {
+  display: block;
+  color: #7ceeff;
+  font-size: 11px;
+  letter-spacing: 5px;
+  font-weight: 700;
+}
+.stunt-hud strong {
+  display: block;
+  font:
+    700 clamp(25px, 4vw, 54px)/1.3 'Barlow Condensed',
+    sans-serif;
+  font-style: italic;
+  color: #fff;
+  white-space: nowrap;
+}
+.stunt-hud strong b {
+  color: #84f4ff;
+}
+.stunt-hud span {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #d5e5ea;
+}
+.stunt-cinematic .speed-cluster,
+.stunt-cinematic .classification,
+.stunt-cinematic .map-wrap {
+  opacity: 0.2;
+}
+body:not(.racing) .stunt-hud,
+body:not(.racing) .stunt-bars {
+  display: none;
+}

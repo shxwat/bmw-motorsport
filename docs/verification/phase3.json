@@ -1,0 +1,182 @@
+{
+  "phase": "phase3",
+  "base": "http://127.0.0.1:5183",
+  "renderer": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  },
+  "featureChecks": {},
+  "stuntChecks": {
+    "ramp-takeoff": {
+      "stuntsAvailable": true,
+      "milestones": [
+        "ramp-takeoff"
+      ],
+      "stuntPhase": "ramp-takeoff",
+      "stunt": {
+        "airtime": 0.016666666666666666,
+        "score": 0,
+        "perfect": false,
+        "landings": 0,
+        "cinematicRemaining": 1.1832000000000007
+      },
+      "mode": "racing",
+      "time": 5.983333333333317,
+      "progress": 155.0274242893911,
+      "grounded": 0,
+      "position": [
+        -5.291980743408203,
+        4.417551040649414,
+        -154.92491149902344
+      ],
+      "rotation": [
+        0.006370733492076397,
+        -0.9978289604187012,
+        -0.06357141584157944,
+        0.01598350517451763
+      ],
+      "wheelLengths": [
+        0.3199999928474426,
+        0.3199999928474426,
+        0.3199999928474426,
+        0.3199999928474426
+      ],
+      "speed": 63.717718032763486,
+      "damage": 0,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 53,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 0.6550694426162469,
+      "nitro": 0.39739999999999864
+    },
+    "airborne": {
+      "stuntsAvailable": true,
+      "milestones": [
+        "ramp-takeoff",
+        "airborne"
+      ],
+      "stuntPhase": "airborne",
+      "stunt": {
+        "airtime": 0.13333333333333333,
+        "score": 0,
+        "perfect": false,
+        "landings": 0,
+        "cinematicRemaining": 0.7666000000000018
+      },
+      "mode": "racing",
+      "time": 6.099999999999984,
+      "progress": 162.39663086403925,
+      "grounded": 0,
+      "position": [
+        -5.542694568634033,
+        5.345749855041504,
+        -162.28981018066406
+      ],
+      "rotation": [
+        0.013328177854418755,
+        -0.9987226128578186,
+        -0.0463225357234478,
+        0.015162837691605091
+      ],
+      "wheelLengths": [
+        0.3199999928474426,
+        0.3199999928474426,
+        0.3199999928474426,
+        0.3199999928474426
+      ],
+      "speed": 63.4463205819969,
+      "damage": 0,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 53,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 0,
+        "smoke": 0
+      },
+      "boost": 0.9149411717784804,
+      "nitro": 0.3699833333333319
+    },
+    "landing": {
+      "stuntsAvailable": true,
+      "milestones": [
+        "ramp-takeoff",
+        "airborne",
+        "landing"
+      ],
+      "stuntPhase": "landing",
+      "stunt": {
+        "airtime": 1.9833333333333312,
+        "score": 1194,
+        "perfect": true,
+        "landings": 1,
+        "cinematicRemaining": 0
+      },
+      "mode": "racing",
+      "time": 7.949999999999977,
+      "progress": 276.19954614781454,
+      "grounded": 4,
+      "position": [
+        -9.207768440246582,
+        2.3800392150878906,
+        -276.3142395019531
+      ],
+      "rotation": [
+        0.00019115976465400308,
+        -0.9992448687553406,
+        0.011199193075299263,
+        -0.03720419853925705
+      ],
+      "wheelLengths": [
+        0.09598535299301147,
+        0.0930667519569397,
+        0.17350226640701294,
+        0.1720171868801117
+      ],
+      "speed": 58.79057017042331,
+      "damage": 0,
+      "engine": "rapier-raycast-vehicle",
+      "cameraFov": 80.41984709708242,
+      "crashSlowMo": 0,
+      "feedback": {
+        "marks": 1,
+        "smoke": 2
+      },
+      "boost": 1.125157487857772e-07,
+      "nitro": 0.7243999999999998
+    }
+  },
+  "averageFps": 60.00240559472603,
+  "worstFrameMs": 16.800000000046566,
+  "p95FrameMs": 16.70000000001164,
+  "samples": 15714,
+  "result": "P3. Keep pushing.",
+  "raceTime": "04:07.27",
+  "captures": {
+    "race-start": "qa/verification/phase3/race-start.png",
+    "ramp-takeoff": "qa/verification/phase3/ramp-takeoff.png",
+    "airborne": "qa/verification/phase3/airborne.png",
+    "landing": "qa/verification/phase3/landing.png",
+    "mid-corner": "qa/verification/phase3/mid-corner.png",
+    "finish": "qa/verification/phase3/finish.png"
+  },
+  "errors": [],
+  "stuntMilestones": "captured",
+  "checks": {
+    "testsPassed": 50,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "format": "passed",
+    "screenshotsInspected": [
+      "race-start",
+      "ramp-takeoff",
+      "airborne",
+      "landing",
+      "mid-corner",
+      "finish"
+    ]
+  }
+}

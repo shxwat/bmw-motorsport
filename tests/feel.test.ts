@@ -87,7 +87,7 @@ test('full-lock handbrake drift has bounded yaw rate instead of an instant spin'
   const e = await createRacePhysics(makeTrack());
   try {
     const car = e.addCar(0);
-    car.reset(90, 0);
+    car.reset(10, 0);
     for (let i = 0; i < 210; i++) e.step([{ ...idle, throttle: 1 }], [TUNES[0]]);
     let max = 0;
     for (let i = 0; i < 45; i++) {

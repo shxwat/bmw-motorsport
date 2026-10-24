@@ -56,3 +56,15 @@ Nitro now earns a much larger recharge from grounded drifting than passive recha
 Additional checks cover spring stability at 30/60/120 Hz, nitro energy rules and smoke/ribbon emission from physical wheels with bounded buffers. The browser runner additionally captures and checks a manual nitro launch, handbrake drift and wall crash after its timed lap measurement.
 
 Phase 2 browser gate: two laps finished in **3:34.42**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors. Six captures inspected: grid, corner, finish, nitro, drift and a fresh heavy impact. The heavy-impact check observes active slow motion and new damage, rather than accepting old damage. 46 tests pass, including bounded drift yaw.
+
+## Phase 3 implementation
+
+Six curved, physical ramp decks share their geometry between rendering and collision: Air Gate, Roll Line, Sky Bridge, Sidewinder, Underpass Leap and Final Flight. Side kickers add a torque impulse for an exaggerated barrel roll. The underpass removes the actual road triangles and terrain cover; a raycast at its centre hits the lower underpass floor instead of an invisible road.
+
+A takeoff requires a real loss of wheel contact, upward velocity and proximity to a ramp. The player gets 0.25× simulation speed for 1.2 real seconds, a separate orbit camera, letterbox bars and a bass sweep. The chase spring keeps running during the cut, blends back before landing, and tracks vertical aim immediately so the landing does not leave the car below the frame. Air control includes damped leveling assistance; the first second of a barrel roll preserves the trick momentum.
+
+Airtime and completed rotations earn points. Four wheel contacts within 15° of level award PERFECT LANDING and 45% nitro. Other landings award a smaller recharge. All six launch/landing cases, both barrel rolls, the real gap and landing rewards have physics tests. Multi-car tests query solved shape poses rather than cached pre-solve manifold depths. Wheel rays ignore only their own chassis, allowing physical tyre contact with other cars. A blocked showcase driver reverses using normal controls, and resetting a car clears its recovery state.
+
+The scripted driver limits its underpass approach speed so the landing zone ends before the following tight bend. The whole-circuit assertion allows lateral flight within the usable road width rather than demanding the earlier ground-only centreline tolerance; it still requires the entire car to fit on asphalt.
+
+Phase 3 browser gate: two laps finished P3 in **4:07.27**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors. All six required captures inspected. Live telemetry confirms zero wheel contacts during takeoff/flight and four contacts on a perfect landing; 1.98 s airtime earned 1,194 points. 50 tests pass.

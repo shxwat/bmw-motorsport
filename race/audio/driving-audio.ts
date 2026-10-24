@@ -144,6 +144,23 @@ export class DrivingAudio {
     noise.start(t);
     noise.stop(t + 0.3);
   }
+  whoosh() {
+    this.start();
+    const ctx = this.ctx!,
+      t = ctx.currentTime;
+    const oscillator = ctx.createOscillator(),
+      gain = ctx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(170, t);
+    oscillator.frequency.exponentialRampToValueAtTime(34, t + 1.1);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(0.7, t + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    oscillator.connect(gain);
+    gain.connect(this.master!);
+    oscillator.start(t);
+    oscillator.stop(t + 1.25);
+  }
   beep(frequency = 440) {
     this.start();
     const o = this.ctx!.createOscillator(),

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { STUNT_GAP } from './stunt-layout.ts';
+import { createStuntFeatures } from './ramps.ts';
 import { roadRibbon } from './ribbon.ts';
 import { createVenue } from './venue.ts';
 import { createArcadeScenery } from './scenery.ts';
@@ -66,6 +68,7 @@ export function createWorld(track: Track) {
     scene.add(m);
     return m;
   }
+  createStuntFeatures(scene, track);
   const asphaltTex = asphaltTexture();
   ribbon(
     -ROAD_HALF,
@@ -207,6 +210,25 @@ export function createWorld(track: Track) {
       roughness: 1,
     }),
   );
+  const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
+  terrain.material.onBeforeCompile = (shader) => {
+    shader.uniforms.gapCenter = { value: gap.p };
+    shader.uniforms.gapRight = { value: gap.right };
+    shader.uniforms.gapForward = { value: gap.t };
+    shader.vertexShader = 'varying vec3 vGapWorld;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvGapWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
+    );
+    shader.fragmentShader =
+      'varying vec3 vGapWorld; uniform vec3 gapCenter;uniform vec3 gapRight;uniform vec3 gapForward;\n' +
+      shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      '#include <clipping_planes_fragment>\nvec3 gd=vGapWorld-gapCenter;if(abs(dot(gd,gapRight))<20. && abs(dot(gd,gapForward))<14.1)discard;',
+    );
+  };
+  terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut';
   terrain.receiveShadow = true;
   scene.add(terrain);
   // A continuous ridged massif: layered frequencies make irregular rock faces and summits.

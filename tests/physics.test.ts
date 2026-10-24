@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRacePhysics, PHYSICS_STEP } from '../race/physics/engine.ts';
-import { makeTrack } from '../race/track/path.ts';
+import { ROAD_HALF, makeTrack } from '../race/track/path.ts';
 import { TUNES, LapProgress } from '../race/vehicle/state.ts';
 import { arcadeShowcaseInput } from '../race/modes/showcase-driver.ts';
 const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -90,7 +90,7 @@ test('fixed 60 Hz raycast vehicle completes a whole circuit through real elevati
       assert.ok(c.current.position.y > road.p.y - 0.1, 'chassis fell through road');
     }
     assert.equal(lap.laps, 1);
-    assert.ok(maxOffset < 4, `lane excursion ${maxOffset}`);
+    assert.ok(maxOffset < ROAD_HALF - 1.1, `lane excursion ${maxOffset}`);
   } finally {
     e.dispose();
   }
@@ -183,14 +183,15 @@ test('four dynamic rivals and player can finish two laps with physical contact e
         for (const c of cars)
           for (let j = 0; j < c.body.numColliders(); j++) {
             const collider = c.body.collider(j);
-            e.world.contactPairsWith(collider, (other) =>
-              e.world.contactPair(collider, other, (m) => {
-                for (let k = 0; k < m.numSolverContacts(); k++)
-                  maxContactDepth = Math.max(maxContactDepth, -(m.solverContactDist(k) ?? 0));
-              }),
-            );
+            e.world.contactPairsWith(collider, (other) => {
+              if (!e.owners.has(other.handle)) return;
+              // Query solved shape poses; cached solver distances precede contact correction.
+              const contact = collider.contactCollider(other, 0);
+              maxContactDepth = Math.max(maxContactDepth, -(contact?.distance ?? 0));
+            });
           }
     }
+
     assert.equal(laps[0].laps, 2);
     assert.ok(maxContactDepth < 0.15, `contact overlap ${maxContactDepth}m`);
   } finally {

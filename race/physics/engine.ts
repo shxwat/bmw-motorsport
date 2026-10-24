@@ -1,5 +1,9 @@
+import { resetDriver } from '../modes/driver-recovery.ts';
+import { StuntTracker } from '../modes/stunts.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { rampGeometry } from '../track/ramps.ts';
+import { RAMPS, STUNT_GAP } from '../track/stunt-layout.ts';
 import { roadRibbon } from '../track/ribbon.ts';
 import { ROAD_HALF, type Track } from '../track/path.ts';
 import { makeVehicle, type DriveInput, type Tune } from '../vehicle/state.ts';
@@ -38,6 +42,7 @@ export class PhysicsCar {
   readonly body: RAPIER.RigidBody;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
   readonly state = makeVehicle();
+  readonly stunt: StuntTracker;
   readonly previous = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   readonly current = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   readonly wheelLength = new Float32Array(4).fill(0.32);
@@ -53,10 +58,12 @@ export class PhysicsCar {
   flippedTime = 0;
   recovering = false;
   airborneTime = 0;
+  airTrick = false;
   readonly engine: RacePhysics;
   readonly id: number;
   readonly mounts: WheelMount[];
   constructor(engine: RacePhysics, id: number, mounts: WheelMount[]) {
+    this.stunt = new StuntTracker(engine.track);
     this.engine = engine;
     this.id = id;
     this.mounts = mounts;
@@ -91,7 +98,7 @@ export class PhysicsCar {
           .setDensity(0)
           .setFriction(0.22)
           .setRestitution(0.08)
-          .setContactSkin(0.015)
+          .setContactSkin(0.04)
           .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
           .setContactForceEventThreshold(1000),
         this.body,
@@ -132,6 +139,9 @@ export class PhysicsCar {
     this.body.resetTorques(true);
     Object.assign(this.state, makeVehicle(pos.x, pos.z, Math.atan2(-q.t.x, -q.t.z)));
     this.flippedTime = this.airborneTime = 0;
+    this.airTrick = false;
+    this.stunt.reset();
+    resetDriver(this.state);
     this.recovering = false;
     this.angles.fill(0);
     this.previousAngles.fill(0);
@@ -174,7 +184,7 @@ export class PhysicsCar {
     }
     if (this.grounded >= 2) {
       // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
-      if (input.handbrake && speed > 7) {
+      if ((input.handbrake || s.slip > 2.5) && speed > 7) {
         const maxYaw = (tune.grip * 1.25) / Math.max(8, speed);
         const targetYaw = THREE.MathUtils.clamp(
           (s.speed / 2.98) * Math.tan(s.steer),
@@ -201,8 +211,19 @@ export class PhysicsCar {
         true,
       );
     } else {
-      const pitch = this.right.clone().multiplyScalar((input.brake - input.throttle) * 1000);
-      pitch.addScaledVector(this.forward, -input.steer * 1300);
+      const angular = new THREE.Vector3().copy(this.body.angvel());
+      const localYaw = this.up.clone().multiplyScalar(angular.dot(this.up));
+      const tiltRate = angular.sub(localYaw);
+      if (!this.airTrick || this.airborneTime > 1.0) {
+        const leveling = this.up
+          .clone()
+          .cross(UP)
+          .multiplyScalar(9000)
+          .addScaledVector(tiltRate, -3700);
+        this.body.addTorque(leveling, true);
+      }
+      const pitch = this.right.clone().multiplyScalar((input.brake - input.throttle) * 220);
+      pitch.addScaledVector(this.forward, -input.steer * 350);
       this.body.addTorque(pitch, true);
     }
     if (this.up.y < 0.15 && speed < 6) this.flippedTime += dt;
@@ -220,7 +241,9 @@ export class PhysicsCar {
     }
     this.controller.updateVehicle(
       dt,
-      RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      (collider) => this.engine.owners.get(collider.handle) !== this.id,
     );
   }
   capture() {
@@ -300,6 +323,22 @@ export class RacePhysics {
       );
       geometry.dispose();
     }
+    for (const ramp of RAMPS) {
+      const g = rampGeometry(track, ramp);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.trimesh(
+          new Float32Array(g.attributes.position.array),
+          new Uint32Array(g.index!.array),
+        ).setFriction(0.9),
+      );
+      g.dispose();
+    }
+    const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(17, 0.25, 18)
+        .setTranslation(gap.p.x, gap.p.y - 6, gap.p.z)
+        .setRotation(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(gap.t.x, gap.t.z))),
+    );
     // Continuous full-height walls, including the space beneath the visible metal rails.
     for (let d = 0; d < track.length; d += 6) {
       const a = track.at(d),
@@ -361,7 +400,10 @@ export class RacePhysics {
         });
       });
     });
-    for (const car of this.cars) car.capture();
+    for (const car of this.cars) {
+      car.capture();
+      car.stunt.step(car, PHYSICS_STEP);
+    }
   }
   dispose() {
     this.queue.free();

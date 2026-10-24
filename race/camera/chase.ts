@@ -100,6 +100,7 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
         if (view === 1) camera.position.copy(desired);
         else springFollow(camera.position, velocity, desired, targetVelocity, dt, 10);
         cameraLook.lerp(look, 1 - Math.exp(-(view === 1 ? 24 : 9) * dt));
+        cameraLook.y = look.y;
         if (view !== 1) {
           for (const r of rivals) {
             if (

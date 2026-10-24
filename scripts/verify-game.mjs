@@ -21,7 +21,10 @@ const page = await browser.newPage({
   deviceScaleFactor: 1,
 });
 const errors = [];
-page.on('pageerror', (error) => errors.push(error.message));
+page.on('pageerror', (error) => {
+  errors.push(error.message);
+  console.error('BROWSER ERROR:', error.message);
+});
 page.on('console', (message) => {
   if (message.type() === 'error' && !message.text().includes('fonts.googleapis'))
     errors.push(message.text());
@@ -62,21 +65,30 @@ try {
   await page.locator('#showcase').click();
   await page.locator('#start-lights:not([hidden])').waitFor({ timeout: 20000 });
   await capture('race-start');
-  await page.waitForFunction(
-    () => document.querySelector('#timer')?.textContent.startsWith('00:20'),
-    null,
-    { timeout: 50000 },
-  );
-  await capture('mid-corner');
   const telemetry = await page.evaluate(() => !!window.__raceQA?.stuntsAvailable);
-  if (telemetry) {
-    for (const milestone of ['ramp-takeoff', 'airborne', 'landing']) {
-      await page.waitForFunction((name) => window.__raceQA?.milestones?.includes(name), milestone, {
-        timeout: 120000,
-      });
-      await capture(milestone);
-    }
-  }
+  const stuntChecks = {};
+  await Promise.all([
+    (async () => {
+      await page.waitForFunction(
+        () => document.querySelector('#timer')?.textContent.startsWith('00:20'),
+        null,
+        { timeout: 60000 },
+      );
+      await capture('mid-corner');
+    })(),
+    (async () => {
+      if (!telemetry) return;
+      for (const milestone of ['ramp-takeoff', 'airborne', 'landing']) {
+        await page.waitForFunction((name) => window.__raceQA?.stuntPhase === name, milestone, {
+          timeout: 120000,
+        });
+        stuntChecks[milestone] = await page.evaluate(() => window.__raceQA);
+        await capture(milestone);
+      }
+      if (stuntChecks.airborne.grounded !== 0 || !stuntChecks.landing.stunt.landings)
+        throw new Error('Stunt telemetry does not match physical flight/landing');
+    })(),
+  ]);
   await page.locator('#modal:not([hidden])').waitFor({ timeout: 340000 });
   await capture('finish');
   const summary = await page.evaluate(() => {
@@ -137,6 +149,7 @@ try {
     base,
     renderer,
     featureChecks,
+    stuntChecks,
     ...summary,
     captures,
     errors,
@@ -145,6 +158,15 @@ try {
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   if (errors.length) throw new Error(`Browser errors: ${errors.join('\n')}`);
+} catch (error) {
+  await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});
+  const qa = await page.evaluate(() => window.__raceQA).catch(() => null);
+  await writeFile(
+    path.join(output, 'failure.json'),
+    JSON.stringify({ errors, qa, error: String(error) }, null, 2),
+  );
+  console.error(JSON.stringify({ errors, qa }));
+  throw error;
 } finally {
   await browser.close();
 }
