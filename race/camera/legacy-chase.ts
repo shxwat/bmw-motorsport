@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Track, RoadPoint } from '../track/path.ts';
-import type { VehicleState } from '../vehicle/legacy-model.ts';
+import type { VehicleState } from '../vehicle/state.ts';
 import { interpolateHeading } from '../vehicle/road-pose.ts';
 import { introShot } from './start-sequence.ts';
 interface CameraFrame {

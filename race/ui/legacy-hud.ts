@@ -1,5 +1,5 @@
 import type { Track } from '../track/path.ts';
-import { formatTime, type VehicleState, type LapProgress } from '../vehicle/legacy-model.ts';
+import { formatTime, type VehicleState, type LapProgress } from '../vehicle/state.ts';
 interface HudRival {
   root: { position: { x: number; z: number } };
   distance: number;

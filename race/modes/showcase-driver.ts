@@ -1,5 +1,5 @@
 import type { Track } from '../track/path.ts';
-import type { VehicleState, DriveInput } from '../vehicle/legacy-model.ts';
+import type { VehicleState, DriveInput } from '../vehicle/state.ts';
 /** Used by the visible hot-lap showcase and the circuit driving regression. */
 export function showcaseInput(track: Track, s: VehicleState, distance: number): DriveInput {
   const target = track.at(distance + 6 + Math.abs(s.speed) * 0.25);

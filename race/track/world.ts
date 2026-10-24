@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roadRibbon } from './ribbon.ts';
 import { createVenue } from './venue.ts';
 import { createArcadeScenery } from './scenery.ts';
 import { surfaceTexture, asphaltTexture, rubberTexture } from './textures.ts';
@@ -59,29 +60,7 @@ export function createWorld(track: Track) {
   const random = seeded(9142);
   // A sampled continuous road surface is also the height source for cars and terrain.
   function ribbon(inner: number, outer: number, material: THREE.Material, height = 0) {
-    const verts: number[] = [],
-      uvs: number[] = [],
-      indices: number[] = [];
-    for (let i = 0; i <= track.samples.length; i++) {
-      const q = track.samples[i % track.samples.length];
-      for (const r of [inner, outer]) {
-        const p = q.p.clone().addScaledVector(q.right, r);
-        verts.push(p.x, p.y + height, p.z);
-        uvs.push(
-          (r + ROAD_HALF) / (ROAD_HALF * 2),
-          ((i / track.samples.length) * track.length) / 32,
-        );
-      }
-      if (i < track.samples.length) {
-        const k = i * 2;
-        indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    g.setIndex(indices);
-    g.computeVertexNormals();
+    const g = roadRibbon(track, inner, outer, height);
     const m = new THREE.Mesh(g, material);
     m.receiveShadow = true;
     scene.add(m);

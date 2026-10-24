@@ -1,0 +1,366 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import { roadRibbon } from '../track/ribbon.ts';
+import { ROAD_HALF, type Track } from '../track/path.ts';
+import { makeVehicle, type DriveInput, type Tune } from '../vehicle/state.ts';
+import { setWheelMotion } from '../../src/wheel-motion.ts';
+
+export const PHYSICS_STEP = 1 / 60;
+const MASS = 1450;
+const VISUAL_OFFSET = new THREE.Vector3(0, -0.5, 0);
+const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
+const UP = new THREE.Vector3(0, 1, 0);
+const init = RAPIER.init();
+export interface PhysicalImpact {
+  a: number;
+  b: number;
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  speed: number;
+}
+export interface WheelMount {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+export const DEFAULT_MOUNTS: WheelMount[] = [
+  { x: -0.83, y: 0.2, z: 1.6, radius: 0.35 },
+  { x: 0.83, y: 0.2, z: 1.6, radius: 0.35 },
+  { x: -0.83, y: 0.2, z: -1.38, radius: 0.35 },
+  { x: 0.83, y: 0.2, z: -1.38, radius: 0.35 },
+];
+export class PhysicsCar {
+  readonly body: RAPIER.RigidBody;
+  readonly controller: RAPIER.DynamicRayCastVehicleController;
+  readonly state = makeVehicle();
+  readonly previous = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
+  readonly current = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
+  readonly wheelLength = new Float32Array(4).fill(0.32);
+  readonly previousWheelLength = new Float32Array(4).fill(0.32);
+  readonly angles = new Float64Array(4);
+  readonly previousAngles = new Float64Array(4);
+  readonly velocity = new THREE.Vector3();
+  readonly forward = new THREE.Vector3();
+  readonly right = new THREE.Vector3();
+  readonly up = new THREE.Vector3();
+  previousSteer = 0;
+  grounded = 0;
+  flippedTime = 0;
+  recovering = false;
+  airborneTime = 0;
+  readonly engine: RacePhysics;
+  readonly id: number;
+  readonly mounts: WheelMount[];
+  constructor(engine: RacePhysics, id: number, mounts: WheelMount[]) {
+    this.engine = engine;
+    this.id = id;
+    this.mounts = mounts;
+    this.body = engine.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(0, 4, 0)
+        .setCcdEnabled(true)
+        .setCanSleep(false)
+        .setLinearDamping(0.015)
+        .setAngularDamping(0.65)
+        .setAdditionalSolverIterations(6)
+        .setAdditionalMassProperties(
+          MASS,
+          { x: 0, y: -0.22, z: 0 },
+          { x: 3100, y: 3400, z: 700 },
+          IDENTITY,
+        ),
+    );
+    for (const [half, center] of [
+      [
+        [0.96, 0.28, 2.45],
+        [0, -0.1, 0],
+      ],
+      [
+        [0.78, 0.28, 1.28],
+        [0, 0.43, -0.18],
+      ],
+    ]) {
+      const collider = engine.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(...(half as [number, number, number]))
+          .setTranslation(...(center as [number, number, number]))
+          .setDensity(0)
+          .setFriction(0.22)
+          .setRestitution(0.08)
+          .setContactSkin(0.015)
+          .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+          .setContactForceEventThreshold(1000),
+        this.body,
+      );
+      engine.owners.set(collider.handle, id);
+    }
+    this.controller = engine.world.createVehicleController(this.body);
+    this.controller.indexUpAxis = 1;
+    this.controller.setIndexForwardAxis = 2;
+    for (const [i, m] of mounts.entries()) {
+      // At static equilibrium the axle sits at its authored height relative to the shell.
+      this.controller.addWheel(
+        { x: m.x, y: m.y - 0.18, z: m.z },
+        { x: 0, y: -1, z: 0 },
+        { x: -1, y: 0, z: 0 },
+        0.32,
+        m.radius,
+      );
+      this.controller.setWheelSuspensionStiffness(i, 34);
+      this.controller.setWheelSuspensionCompression(i, 4.8);
+      this.controller.setWheelSuspensionRelaxation(i, 3.4);
+      this.controller.setWheelMaxSuspensionTravel(i, 0.24);
+      this.controller.setWheelMaxSuspensionForce(i, 70000);
+      this.controller.setWheelFrictionSlip(i, 4.5);
+      this.controller.setWheelSideFrictionStiffness(i, 1.5);
+    }
+  }
+  reset(distance: number, lane: number, height = 0) {
+    const q = this.engine.track.at(distance);
+    const pos = q.p.clone().addScaledVector(q.right, lane);
+    pos.y += 0.75 + height;
+    const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), q.t);
+    this.body.setTranslation(pos, true);
+    this.body.setRotation(rotation, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.resetForces(true);
+    this.body.resetTorques(true);
+    Object.assign(this.state, makeVehicle(pos.x, pos.z, Math.atan2(-q.t.x, -q.t.z)));
+    this.flippedTime = this.airborneTime = 0;
+    this.recovering = false;
+    this.angles.fill(0);
+    this.previousAngles.fill(0);
+    this.capture();
+    this.previous.position.copy(this.current.position);
+    this.previous.rotation.copy(this.current.rotation);
+  }
+  before(input: DriveInput, tune: Tune, dt: number) {
+    this.previous.position.copy(this.current.position);
+    this.previous.rotation.copy(this.current.rotation);
+    this.previousWheelLength.set(this.wheelLength);
+    this.previousAngles.set(this.angles);
+    this.previousSteer = this.state.steer;
+    const s = this.state,
+      speed = Math.abs(s.speed);
+    this.velocity.copy(this.body.linvel());
+    this.forward.set(0, 0, 1).applyQuaternion(this.current.rotation);
+    this.right.set(1, 0, 0).applyQuaternion(this.current.rotation);
+    this.up.copy(UP).applyQuaternion(this.current.rotation);
+    s.wrecked = Math.max(0, s.wrecked - dt);
+    if (!input.nitro && s.nitro > 0.12) s.boostLocked = false;
+    const boosting =
+      !!input.nitro && !s.boostLocked && s.nitro > 0.005 && !s.wrecked && !input.brake;
+    s.nitro = THREE.MathUtils.clamp(
+      s.nitro + (boosting ? -0.235 : 0.065 + (s.slip > 1.5 ? 0.045 : 0)) * dt,
+      0,
+      1,
+    );
+    if (s.nitro <= 0.005) s.boostLocked = true;
+    s.boost = THREE.MathUtils.damp(s.boost, Number(boosting), 12, dt);
+    const limit = 0.58 / (1 + speed * 0.019);
+    s.steer = THREE.MathUtils.damp(s.steer, input.steer * limit, 10, dt);
+    const thrust =
+      (Math.max(input.throttle, Number(boosting)) * tune.acceleration * (1 - s.damage * 0.22) +
+        s.boost * 18) *
+      MASS *
+      Math.max(0, 1 - (Math.max(0, s.speed) / (tune.topSpeed * (1 + s.boost * 0.28))) ** 1.8);
+    const reverse = input.brake && s.speed < 0.5 && !input.throttle ? -MASS * 4 : 0;
+    for (let i = 0; i < 4; i++) {
+      const rear = this.mounts[i].z < 0;
+      this.controller.setWheelEngineForce(i, s.wrecked ? 0 : (thrust + reverse) / 4);
+      this.controller.setWheelBrake(
+        i,
+        (input.brake && s.speed > 0.3 ? (MASS * 19 * dt) / 4 : 0) +
+          (input.handbrake && rear ? (MASS * 14 * dt) / 2 : 0),
+      );
+      this.controller.setWheelSteering(i, rear ? 0 : s.steer);
+      this.controller.setWheelFrictionSlip(i, rear && (input.handbrake || s.slip > 7) ? 1.25 : 4.5);
+    }
+    if (this.grounded >= 2) {
+      // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
+      const lateral = this.velocity.dot(this.right);
+      const correction = -lateral * MASS * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * dt));
+      this.body.applyImpulse(this.right.clone().multiplyScalar(correction), true);
+      this.body.addForce({ x: 0, y: -0.65 * speed * speed, z: 0 }, true);
+      this.body.addForce(
+        this.forward
+          .clone()
+          .multiplyScalar(-Math.sign(s.speed) * MASS * (0.18 + speed * speed * 0.0007)),
+        true,
+      );
+    } else {
+      const pitch = this.right.clone().multiplyScalar((input.brake - input.throttle) * 1000);
+      pitch.addScaledVector(this.forward, -input.steer * 1300);
+      this.body.addTorque(pitch, true);
+    }
+    if (this.up.y < 0.15 && speed < 6) this.flippedTime += dt;
+    else this.flippedTime = 0;
+    if (this.flippedTime > 1.2) this.recovering = true;
+    if (this.recovering && this.up.y > 0.96 && this.grounded >= 3) this.recovering = false;
+    if (this.recovering) {
+      const axis = this.up.clone().cross(UP);
+      if (axis.lengthSq() < 0.0001) axis.copy(this.forward);
+      axis.normalize().multiplyScalar(Math.acos(THREE.MathUtils.clamp(this.up.y, -1, 1)) * 6500);
+      const angular = new THREE.Vector3().copy(this.body.angvel());
+      angular.addScaledVector(UP, -angular.dot(UP));
+      axis.addScaledVector(angular, -2500);
+      this.body.addTorque(axis, true);
+    }
+    this.controller.updateVehicle(
+      dt,
+      RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    );
+  }
+  capture() {
+    this.current.position.copy(this.body.translation());
+    this.current.rotation.copy(this.body.rotation());
+    this.velocity.copy(this.body.linvel());
+    this.forward.set(0, 0, 1).applyQuaternion(this.current.rotation);
+    this.right.set(1, 0, 0).applyQuaternion(this.current.rotation);
+    const s = this.state,
+      old = s.speed;
+    s.x = this.current.position.x;
+    s.z = this.current.position.z;
+    s.yaw = Math.atan2(-this.forward.x, -this.forward.z);
+    s.vx = this.velocity.x;
+    s.vz = this.velocity.z;
+    s.speed = this.velocity.dot(this.forward);
+    s.slip = Math.abs(this.velocity.dot(this.right));
+    s.acceleration = THREE.MathUtils.lerp(s.acceleration, (s.speed - old) / PHYSICS_STEP, 0.12);
+    s.gear = s.speed < -0.4 ? -1 : Math.min(7, 1 + Math.floor(Math.abs(s.speed) / 14));
+    s.rpm = 850 + Math.min(1, (Math.abs(s.speed) % 14) / 14) * 6000;
+    this.grounded = 0;
+    for (let i = 0; i < 4; i++) {
+      this.wheelLength[i] = this.controller.wheelSuspensionLength(i) ?? 0.32;
+      this.angles[i] += (s.speed * PHYSICS_STEP) / this.mounts[i].radius;
+      if (this.controller.wheelIsInContact(i)) this.grounded++;
+    }
+    this.airborneTime = this.grounded ? 0 : this.airborneTime + PHYSICS_STEP;
+  }
+  render(root: THREE.Object3D, wheels: THREE.Object3D[], alpha: number) {
+    root.quaternion.slerpQuaternions(this.previous.rotation, this.current.rotation, alpha);
+    root.position
+      .lerpVectors(this.previous.position, this.current.position, alpha)
+      .add(VISUAL_OFFSET.clone().applyQuaternion(root.quaternion));
+    wheels.forEach((wheel, i) => {
+      const mount = this.mounts[i];
+      if (!mount) return;
+      wheel.position.y =
+        mount.y +
+        0.32 -
+        THREE.MathUtils.lerp(this.previousWheelLength[i], this.wheelLength[i], alpha);
+      setWheelMotion(
+        wheel,
+        THREE.MathUtils.lerp(this.previousAngles[i], this.angles[i], alpha),
+        mount.z > 0 ? THREE.MathUtils.lerp(this.previousSteer, this.state.steer, alpha) : 0,
+      );
+    });
+  }
+}
+export class RacePhysics {
+  readonly world: RAPIER.World;
+  readonly queue: RAPIER.EventQueue;
+  readonly cars: PhysicsCar[] = [];
+  readonly owners = new Map<number, number>();
+  onImpact?: (event: PhysicalImpact) => void;
+  readonly track: Track;
+  constructor(track: Track) {
+    this.track = track;
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.world.timestep = PHYSICS_STEP;
+    this.world.numSolverIterations = 8;
+    this.queue = new RAPIER.EventQueue(true);
+    for (const [a, b, h] of [
+      [-ROAD_HALF, ROAD_HALF, 0],
+      [-12.5, -ROAD_HALF, -0.012],
+      [ROAD_HALF, 12.5, -0.012],
+      [-19, -12.5, -0.07],
+      [12.5, 19, -0.07],
+    ]) {
+      const geometry = roadRibbon(track, a, b, h);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.trimesh(
+          new Float32Array(geometry.attributes.position.array),
+          new Uint32Array(geometry.index!.array),
+        )
+          .setFriction(0.8)
+          .setRestitution(0),
+      );
+      geometry.dispose();
+    }
+    // Continuous full-height walls, including the space beneath the visible metal rails.
+    for (let d = 0; d < track.length; d += 6) {
+      const a = track.at(d),
+        b = track.at(d + 6);
+      for (const side of [-1, 1]) {
+        const start = a.p.clone().addScaledVector(a.right, side * 12.8),
+          end = b.p.clone().addScaledVector(b.right, side * 12.8);
+        const center = start.clone().add(end).multiplyScalar(0.5);
+        center.y += 0.5;
+        const rotation = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          end.clone().sub(start).normalize(),
+        );
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(0.25, 0.65, start.distanceTo(end) / 2 + 0.08)
+            .setTranslation(center.x, center.y, center.z)
+            .setRotation(rotation)
+            .setFriction(0.15)
+            .setRestitution(0.08),
+        );
+      }
+    }
+  }
+  addCar(id: number, mounts = DEFAULT_MOUNTS) {
+    const car = new PhysicsCar(this, id, mounts);
+    this.cars.push(car);
+    return car;
+  }
+  step(inputs: DriveInput[], tunes: Tune[]) {
+    for (const [i, car] of this.cars.entries()) {
+      car.body.resetForces(true);
+      car.body.resetTorques(true);
+      car.before(inputs[i], tunes[i], PHYSICS_STEP);
+    }
+    this.world.step(this.queue);
+    this.queue.drainContactForceEvents((event) => {
+      const c1 = this.world.getCollider(event.collider1()),
+        c2 = this.world.getCollider(event.collider2());
+      const a = this.owners.get(c1.handle) ?? -1,
+        b = this.owners.get(c2.handle) ?? -1;
+      if (a < 0 && b < 0) return;
+      const speed =
+        (event.totalForceMagnitude() * PHYSICS_STEP) / (b >= 0 && a >= 0 ? MASS * 0.5 : MASS);
+      if (speed < 2) return;
+      this.world.contactPair(c1, c2, (manifold) => {
+        if (!manifold.numSolverContacts()) return;
+        const point = manifold.solverContactPoint(0),
+          normal = manifold.normal();
+        if (!point || Math.abs(normal.y) > 0.75) return;
+        this.onImpact?.({
+          a,
+          b,
+          x: point.x,
+          y: point.y,
+          z: point.z,
+          nx: normal.x,
+          nz: normal.z,
+          speed,
+        });
+      });
+    });
+    for (const car of this.cars) car.capture();
+  }
+  dispose() {
+    this.queue.free();
+    this.world.free();
+  }
+}
+export async function createRacePhysics(track: Track) {
+  await init;
+  return new RacePhysics(track);
+}

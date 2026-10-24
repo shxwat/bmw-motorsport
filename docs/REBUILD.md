@@ -36,3 +36,13 @@ Before stunts exist, takeoff/airborne/landing captures are explicitly unavailabl
 Phase 0 baseline: 59.75 average FPS, 416.7 ms worst frame, 16.7 ms p95; two laps finished in 4:00.31 with no browser errors. The worst frame is logged even though average FPS is close to 60. Subsequent physics/render work must address spikes, not hide them behind the average.
 
 Phase 0 refactored build: 60.00 average FPS, 16.8 ms worst frame, 16.7 ms p95; two laps finished in 4:00.33 with no browser errors. Start, corner and finish PNGs were inspected. The 19 mechanically moved engine modules retain identical executable ASTs; all 35 legacy tests, typecheck, formatting and production build pass. The baseline and second run can differ in cache/warm-up effects; the refactor is not claimed as a fix for the underlying physics or rendering spikes.
+
+## Phase 1 implementation
+
+`@dimforge/rapier3d-compat` is pinned to **0.21.0**. `physics/engine.ts` owns a 60 Hz Rapier world, 1450 kg dynamic chassis bodies, CCD, compound chassis colliders and four native `DynamicRayCastVehicleController` suspension rays per car. All competitors run the same physical engine. The visual road and road collider use the shared `track/ribbon.ts` triangles; fixed wall colliders cover the entire circuit. There is no runtime SAT car separation, road-height pose clamp, kinematic rival movement or synthetic body roll.
+
+The arcade layer applies forces, impulses and torques: lateral grip assistance, reduced rear friction during a drift, speed-dependent downforce, airborne pitch/roll input and a damped torque-based flip recovery. Render positions, quaternions, wheel travel, wheel rotation and steering interpolate between fixed snapshots. Wheel mount/radius data comes from the shipped model, with its measured axle/camber retained.
+
+`tests/physics.test.ts` exercises suspension equilibrium, acceleration/braking pitch, corner roll, vertical falling/landing, car momentum transfer, 75 m/s wall contact with CCD, flip recovery, interpolation, a complete circuit and a physical four-car two-lap race. The original planar tests are retained as legacy regression fixtures; those solvers no longer drive gameplay.
+
+Phase 1 browser gate: two laps finished in **3:29.08**, **60.00 average FPS**, **16.8 ms worst**, **16.7 ms p95**, no browser errors (Apple M4, 1440×900 DPR 1). Start, corner and finish images inspected. 42 tests pass. Stunt captures remain unavailable until Phase 3.

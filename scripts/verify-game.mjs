@@ -41,7 +41,7 @@ try {
     window.__verificationFrames = samples;
     let last = performance.now();
     function measure(now) {
-      if (!document.hidden && now - last < 1000) samples.push(now - last);
+      if (!document.hidden) samples.push(now - last);
       last = now;
       requestAnimationFrame(measure);
     }
@@ -64,10 +64,11 @@ try {
   await capture('race-start');
   await page.waitForFunction(
     () => document.querySelector('#timer')?.textContent.startsWith('00:20'),
+    null,
     { timeout: 50000 },
   );
   await capture('mid-corner');
-  const telemetry = await page.evaluate(() => !!window.__raceQA);
+  const telemetry = await page.evaluate(() => !!window.__raceQA?.stuntsAvailable);
   if (telemetry) {
     for (const milestone of ['ramp-takeoff', 'airborne', 'landing']) {
       await page.waitForFunction((name) => window.__raceQA?.milestones?.includes(name), milestone, {

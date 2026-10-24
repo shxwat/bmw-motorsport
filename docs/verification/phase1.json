@@ -1,0 +1,32 @@
+{
+  "phase": "phase1",
+  "base": "http://127.0.0.1:5183",
+  "renderer": {
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+  },
+  "averageFps": 60.00241436326656,
+  "worstFrameMs": 16.800000000017462,
+  "p95FrameMs": 16.70000000001164,
+  "samples": 13122,
+  "result": "P4. Keep pushing.",
+  "raceTime": "03:29.08",
+  "captures": {
+    "race-start": "qa/verification/phase1/race-start.png",
+    "mid-corner": "qa/verification/phase1/mid-corner.png",
+    "finish": "qa/verification/phase1/finish.png"
+  },
+  "errors": [],
+  "stuntMilestones": "not available before stunt phase",
+  "checks": {
+    "testsPassed": 42,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "format": "passed",
+    "screenshotsInspected": [
+      "race-start",
+      "mid-corner",
+      "finish"
+    ]
+  }
+}
