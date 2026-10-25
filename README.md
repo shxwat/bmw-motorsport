@@ -4,13 +4,15 @@ A Three.js arcade racer with a Rapier 3D vehicle foundation. The original intera
 
 ## Race modes
 
-Choose from four actual BMW model assets — F90 M5 Competition, G82 M4 CSL, E89 Z4 GT3 and E36 M3 — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
+Choose from four actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3 and E36 M3 — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
 
 - **Quick Race**: one lap, twelve cars, finish classification.
 - **Grand Prix**: three laps with lap timing and a final result.
 - **Stunt Run**: a 90-second score attack for airtime, complete barrel rolls and clean landings.
 
 The mixed twelve-car field uses all four distinct GLBs with independent paints, liveries, numbers and tunes. Each model has measured wheel centres, axle orientation and rolling radii, plus a matching chassis footprint. The Z4 importer recovers complete tyre islands from a material merged with the chassis. Clubsport and Drift Works are fictional game setups. This is a single-player browser game with computer rivals.
+
+Selected cars are prepared once and switch without another asset download or shader preparation. The current presentation/loading changes and reproducible checks are documented in [POLISH.md](docs/POLISH.md).
 
 ## Driving
 
@@ -32,7 +34,7 @@ The race uses pinned **Rapier 0.21.0**: dynamic 1450 kg compound chassis, four n
 
 Arcade forces add grip, drift assistance, speed-dependent downforce, air control and torque-based flip recovery. Body pitch/roll comes from the rigid body and suspension. Wheel axes and mounting points are measured from the model.
 
-Six physical ramps use anti-slip steel deck panels, bolted seams, hazard edges and batched structural braces, with side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, a world-up orbit camera with eased entry/exit and distinct jump/barrel lenses, letterbox bars and a bass sweep. Touchdown adds a short bass thump, camera kick and contact-only tyre dust. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
+Six physical ramps use anti-slip steel deck panels, bolted seams, hazard edges and batched structural braces, with side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, six ramp-specific film shots with alternate takes, a stable horizon and eased entry/exit, letterbox bars and a bass sweep. Touchdown adds a short bass thump, camera kick and contact-only tyre dust. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
 
 Nitro earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine pitch and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
 

@@ -50,8 +50,11 @@ export const RIVAL_SPECS = [
   { name: 'C. ROSSI', color: '#0e547b', accent: '#ffffff', number: '55', tune: 1, pace: 1.0 },
   { name: 'A. MEYER', color: '#d4ddc5', accent: '#1a283d', number: '92', tune: 2, pace: 0.96 },
 ];
-export function isRaceComplete(mode: RaceMode, laps: number, seconds: number) {
-  return mode.seconds > 0 ? seconds >= mode.seconds : laps >= mode.laps;
+export function isRaceComplete(mode: RaceMode, laps: number, seconds: number, activeStunt = false) {
+  if (!mode.seconds) return laps >= mode.laps;
+  // Settle the final physical landing before classification, with a hard cap
+  // for a car that never finds the road. This cannot start another scored run.
+  return seconds >= mode.seconds && (!activeStunt || seconds >= mode.seconds + 5);
 }
 export function modeDetail(mode: RaceMode) {
   return mode.seconds ? `${mode.seconds} SEC` : `${mode.laps} ${mode.laps === 1 ? 'LAP' : 'LAPS'}`;

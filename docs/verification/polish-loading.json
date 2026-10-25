@@ -1,0 +1,176 @@
+{
+  "timing": {
+    "firstCarMs": 869.8999999985099,
+    "readyMs": 1874.3000000044703,
+    "switches": [
+      0.3999999985098839,
+      0.3999999985098839,
+      0.20000000298023224,
+      0.10000000149011612,
+      0.20000000298023224,
+      0,
+      0.10000000149011612,
+      0.10000000149011612
+    ]
+  },
+  "build": "http://127.0.0.1:5183/assets/main-GTmYJI7m.js",
+  "cold": [
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-m4-competition.glb",
+      "transferBytes": 3887132,
+      "durationMs": 15.899999998509884
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-z4.glb",
+      "transferBytes": 1407400,
+      "durationMs": 12.600000001490116
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-e36-m3.glb",
+      "transferBytes": 2543808,
+      "durationMs": 69.40000000596046
+    },
+    {
+      "name": "http://127.0.0.1:5183/car.glb",
+      "transferBytes": 4065680,
+      "durationMs": 59.399999998509884
+    }
+  ],
+  "frames": {
+    "count": 105,
+    "worstMs": 16.800000000000182,
+    "averageFps": 60.00342876735813
+  },
+  "switches": [
+    {
+      "id": "m4",
+      "handlerMs": 0.3999999985098839,
+      "nextFrameMs": 8.5,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758,
+        0.0175443605857582,
+        -0.0005279297593378529,
+        -0.000510051653168142
+      ]
+    },
+    {
+      "id": "z4",
+      "handlerMs": 0.3999999985098839,
+      "nextFrameMs": 18.19999999552965,
+      "ready": true,
+      "visible": "visible",
+      "selected": "z4",
+      "wheelBottoms": [
+        -0.005771774967790189,
+        -0.006083802604227695,
+        -0.007328819644664086,
+        -0.005792260324311904
+      ]
+    },
+    {
+      "id": "m3",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 16.399999998509884,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m3",
+      "wheelBottoms": [
+        0.002289353756841528,
+        0.0023120946611552284,
+        0.0019109555291912939,
+        0.0018193802300087158
+      ]
+    },
+    {
+      "id": "m5",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 18.799999997019768,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m5",
+      "wheelBottoms": [
+        0.011877878588204771,
+        0.01034808204128207,
+        0.002654664288535946,
+        0.0025413404315239307
+      ]
+    },
+    {
+      "id": "m4",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 11.800000004470348,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758,
+        0.0175443605857582,
+        -0.0005279297593378529,
+        -0.000510051653168142
+      ]
+    },
+    {
+      "id": "m3",
+      "handlerMs": 0,
+      "nextFrameMs": 8.399999998509884,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m3",
+      "wheelBottoms": [
+        0.002289353756841528,
+        0.0023120946611552284,
+        0.0019109555291912939,
+        0.0018193802300087158
+      ]
+    },
+    {
+      "id": "z4",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 10,
+      "ready": true,
+      "visible": "visible",
+      "selected": "z4",
+      "wheelBottoms": [
+        -0.005771774967790189,
+        -0.006083802604227695,
+        -0.007328819644664086,
+        -0.005792260324311904
+      ]
+    },
+    {
+      "id": "m4",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 12.199999995529652,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758,
+        0.0175443605857582,
+        -0.0005279297593378529,
+        -0.000510051653168142
+      ]
+    }
+  ],
+  "modelRequests": [
+    "http://127.0.0.1:5183/cars/bmw-m4-competition.glb",
+    "http://127.0.0.1:5183/cars/bmw-z4.glb",
+    "http://127.0.0.1:5183/cars/bmw-e36-m3.glb",
+    "http://127.0.0.1:5183/car.glb"
+  ],
+  "delayedM5": {
+    "firstCarMs": 511.8999999985099,
+    "readyMs": 4279,
+    "switches": [
+      0.29999999701976776
+    ]
+  },
+  "errors": [],
+  "visualInspection": {
+    "date": "2026-10-25",
+    "notes": "Inspected the M4 visibly rendered while the original M5 request was delayed by three seconds. Repeated model switches preserve tyre clearance."
+  }
+}

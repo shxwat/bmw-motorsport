@@ -1,5 +1,7 @@
 # Motorsport collection update
 
+Historical verification for commit `c6e2449` (24 October). The current M4 Competition, cached loading and six-shot film direction are described in [POLISH.md](POLISH.md).
+
 This pass adds three distinct authored BMW assets to the existing M5: the G82 M4 CSL, E89 Z4 GT3 and E36 M3. All four can be selected in the garage and driven. The twelve-car single-player field mixes all four models, with eleven AI drivers and independent paint/livery materials. Arcade setups remain fictional game tuning.
 
 ## Vehicle binding

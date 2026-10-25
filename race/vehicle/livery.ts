@@ -36,6 +36,7 @@ export function applyRaceLivery(
       shader.uniforms.raceInk = { value: new THREE.Color(accent) };
       shader.uniforms.raceNumber = { value: texture };
       shader.uniforms.racePattern = { value: index % 3 };
+      shader.uniforms.raceAero = { value: root.userData.modelId === 'm4' ? 1 : 0 };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -47,11 +48,13 @@ export function applyRaceLivery(
         );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;',
+        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;',
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+    float aero=raceAero*max((1.-smoothstep(.27,.32,vRacePos.y))*smoothstep(1.75,1.85,-vRacePos.z),max((1.-smoothstep(.015,.045,vRacePos.y))*smoothstep(1.8,1.95,vRacePos.z),smoothstep(1.12,1.2,vRacePos.y)*(1.-smoothstep(.65,.85,abs(vRacePos.z)))));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.016,.022),aero);
     float top=smoothstep(.35,.7,abs(normalize(vRaceNormal).y))*smoothstep(.45,.8,vRacePos.y);
     float stripe=1.-smoothstep(.055,.075,abs(abs(vRacePos.x)-.18));
     if(racePattern==1)stripe=1.-smoothstep(.11,.13,abs(vRacePos.x+.12*vRacePos.z));
@@ -61,7 +64,7 @@ export function applyRaceLivery(
     #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
     ink*=vColor.rgb;
     #endif
-    diffuseColor.rgb=mix(diffuseColor.rgb,ink,stripe*.93);
+    diffuseColor.rgb=mix(diffuseColor.rgb,ink,stripe*.93*(1.-aero));
     vec2 numberUv=vec2(.5+vRacePos.z/.75,(vRacePos.y-.48)/.44);
     if(abs(normalize(vRaceNormal).x)>.65 && numberUv.x>0. && numberUv.x<1. && numberUv.y>0. && numberUv.y<1.){
      numberUv.x=mix(numberUv.x,1.-numberUv.x,step(0.,vRacePos.x));
@@ -73,8 +76,17 @@ export function applyRaceLivery(
     }
    `,
       );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.65,aero);',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.08,aero);',
+        );
     };
-    material.customProgramCacheKey = () => `race-livery-v1-${index % 3}`;
+    material.customProgramCacheKey = () => `race-livery-v2-${index % 3}`;
     material.needsUpdate = true;
   });
 }

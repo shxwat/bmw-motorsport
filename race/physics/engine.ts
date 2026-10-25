@@ -18,7 +18,8 @@ import { makeVehicle, type DriveInput, type Tune } from '../vehicle/state.ts';
 import { updateNitro } from '../vehicle/nitro.ts';
 import { setWheelMotion } from '../../src/wheel-motion.ts';
 
-export const PHYSICS_STEP = 1 / 60;
+import { PHYSICS_STEP } from './constants.ts';
+export { PHYSICS_STEP } from './constants.ts';
 const MASS = 1450;
 const VISUAL_OFFSET = new THREE.Vector3(0, -0.5, 0);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };

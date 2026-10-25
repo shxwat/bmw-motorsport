@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BARRIER_OFFSET, type Track } from './path.ts';
-/** Original arcade-racing venue: concrete underpasses, lit chevrons and a distant skyline. */
+/** Original arcade-racing venue: concrete underpasses and circuit direction boards. */
 export function createArcadeScenery(track: Track, scene: THREE.Scene) {
   const concrete = new THREE.MeshStandardMaterial({ color: 0x737d7b, roughness: 0.9 });
   const steel = new THREE.MeshStandardMaterial({
@@ -50,51 +50,6 @@ export function createArcadeScenery(track: Track, scene: THREE.Scene) {
     for (const side of [-1, 1])
       box(group, 0, 7.85, side * 8.3, BARRIER_OFFSET * 2 + 1, 0.075, 0.2, cyan);
   }
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#23343e';
-  ctx.fillRect(0, 0, 256, 512);
-  let seed = 937;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let y = 8; y < 512; y += 16)
-    for (let x = 5; x < 256; x += 13) {
-      ctx.fillStyle = random() > 0.88 ? '#98a6a3' : random() > 0.5 ? '#4d626b' : '#304952';
-      ctx.fillRect(x, y, 9, 11);
-    }
-  const windows = new THREE.CanvasTexture(canvas);
-  windows.colorSpace = THREE.SRGBColorSpace;
-  windows.anisotropy = 8;
-  const buildings = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({
-      map: windows,
-      color: 0x8a9eaa,
-      roughness: 0.34,
-      metalness: 0.45,
-    }),
-    32,
-  );
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 32; i++) {
-    let x = 0,
-      z = 0;
-    for (let tries = 0; tries < 100; tries++) {
-      x = 130 + random() * 430;
-      z = -320 - random() * 360;
-      if (track.nearest(x, z).error > 55) break;
-    }
-    const h = 8 + random() * 22;
-    dummy.position.set(x, h / 2 - 2, z);
-    dummy.scale.set(15 + random() * 30, h, 15 + random() * 25);
-    dummy.updateMatrix();
-    buildings.setMatrixAt(i, dummy.matrix);
-  }
-  scene.add(buildings);
   const arrowCanvas = document.createElement('canvas');
   arrowCanvas.width = 512;
   arrowCanvas.height = 128;
@@ -119,6 +74,7 @@ export function createArcadeScenery(track: Track, scene: THREE.Scene) {
     new THREE.MeshBasicMaterial({ map: arrowMap, side: THREE.DoubleSide }),
     24,
   );
+  const dummy = new THREE.Object3D();
   for (let i = 0; i < 24; i++) {
     const d = 210 + i * 125,
       q = track.at(d),

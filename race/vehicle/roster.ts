@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { WheelMount } from '../physics/engine.ts';
 import { wheelFrame } from '../../src/wheel-motion.ts';
 import { wheelIslands } from './wheel-islands.ts';
+import { addRaceDriver } from './driver.ts';
 
 export const BMW_MODELS = [
   {
@@ -20,14 +21,14 @@ export const BMW_MODELS = [
   },
   {
     id: 'm4',
-    name: 'M4 CSL',
-    chassis: 'G82 / LIGHTWEIGHT COUPÉ',
-    power: '543',
+    name: 'M4 Competition',
+    chassis: 'G82 / M PERFORMANCE',
+    power: '503',
     length: 4.79,
     yaw: 0,
-    file: 'bmw-m4-csl.glb',
-    paint: /M4xNME_Paint$/,
-    wheel: /wheels_enkei|brakedisc|Object_4/i,
+    file: 'bmw-m4-competition.glb',
+    paint: /^(Mesheszx1Mtl|Meshesbody151Mtl|Mesheslivery1Mtl)$/,
+    wheel: /^Meshesm8rim(?:001)?1Mtl$/,
   },
   {
     id: 'z4',
@@ -111,46 +112,82 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
   const wheelClouds: THREE.Vector3[][] = [[], [], [], []];
   const discClouds: THREE.Vector3[][] = [[], [], [], []];
   const pieces: { geo: THREE.BufferGeometry; material: THREE.Material; wheel: number }[] = [];
-  const materialCache = new Map<THREE.Material, THREE.Material>();
+  const materialCache = new Map<THREE.Material | string, THREE.Material>();
   let brake: THREE.MeshStandardMaterial | undefined;
   for (const mesh of sources) {
     const original = mesh.material as THREE.MeshStandardMaterial;
-    let material = materialCache.get(original);
+    // These two authored panels share the grille material, not the shell material.
+    const panel = id === 'm4' && /^(Object_24|Object_30)$/.test(mesh.name);
+    const grille = id === 'm4' && mesh.name === 'Object_9';
+    const paint = spec.paint.test(original.name) || panel;
+    const materialKey = panel ? 'm4-shared-panels' : grille ? 'm4-grille' : original;
+    let material = materialCache.get(materialKey);
     if (!material) {
-      const paint = spec.paint.test(original.name);
       material = paint
         ? new THREE.MeshPhysicalMaterial({
             color: 0xcdd1d3,
-            map: original.map,
-            normalMap: original.normalMap,
+            map: id === 'm4' ? null : original.map,
+            normalMap: id === 'm4' ? null : original.normalMap,
             roughness: 0.27,
-            metalness: 0.45,
+            metalness: 0.28,
             clearcoat: 1,
             clearcoatRoughness: 0.18,
             envMapIntensity: 0.8,
           })
         : original.clone();
+      if (/glass|windows|headlight51/i.test(original.name)) {
+        material = new THREE.MeshPhysicalMaterial({
+          color: 0x18222b,
+          transparent: true,
+          opacity: 0.6,
+          depthWrite: false,
+          roughness: 0.07,
+          clearcoat: 1,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 1.1,
+        });
+      }
       material.name = original.name;
       if (material instanceof THREE.MeshStandardMaterial) {
         material.envMapIntensity = 0.8;
-        if (/glass|windows/i.test(original.name)) {
+        if (/glass|windows|headlight51/i.test(original.name)) {
           material.color.set(0x18222b);
           material.transparent = true;
-          material.opacity = 0.72;
+          material.opacity = 0.6;
           material.depthWrite = false;
-          material.roughness = 0.14;
+          material.roughness = 0.07;
         }
-        if (/taillight_top|RearLights/i.test(original.name)) {
+        if (/taillight_top|RearLights|redlight1Mtl/i.test(original.name)) {
           material.emissive.set(0xe21718);
           material.emissiveIntensity = 0.65;
           brake = material;
         }
-        if (/runningY|^Light$|HeadLights/i.test(original.name)) {
-          material.emissive.set(id === 'm4' ? 0xffc63c : 0xb7d9ff);
+        if (/runningY|^Light$|HeadLights|led111/i.test(original.name)) {
+          material.emissive.set(0xc8e5ff);
           material.emissiveIntensity = 1.1;
         }
+        if (id === 'm4' && !paint) {
+          if (/m8rim001/.test(original.name)) {
+            material.color.set(0x17191c);
+            material.roughness = 0.88;
+          } else if (/m8rim1Mtl/.test(original.name)) {
+            material.color.set(0x616772);
+            material.metalness = 0.88;
+            material.roughness = 0.24;
+          } else if (/Caliper/.test(original.name)) {
+            material.color.set(0xb51b20);
+            material.metalness = 0.35;
+            material.roughness = 0.4;
+          } else if (grille || /piggrill/.test(original.name)) {
+            material.color.set(0x15181d);
+            material.metalness = 0.35;
+            material.roughness = 0.35;
+          } else if (!material.transparent) {
+            material.roughness = Math.max(0.3, material.roughness);
+          }
+        }
       }
-      materialCache.set(original, material);
+      materialCache.set(materialKey, material);
     }
     // Remove hidden engine/suspension internals before batching; preserve cabin silhouettes.
     if (
@@ -194,7 +231,7 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
         'uv',
         new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2),
       );
-    const wheel = spec.wheel.test(id === 'm4' ? mesh.name : original.name);
+    const wheel = spec.wheel.test(original.name);
     const islands =
       !wheel && id === 'z4' && /Chassis1Mtl|Miscellaneous1Mtl/.test(original.name)
         ? wheelIslands(geo)
@@ -267,6 +304,7 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
     (wheel < 0 ? body : wheelGroups[wheel]).add(mesh);
     geometries.forEach((g) => g.dispose());
   });
+  addRaceDriver(root, id === 'z4');
   root.userData.modelId = id;
   return {
     id,
@@ -290,7 +328,12 @@ export function cloneRaceModel(source: RaceModel, color?: string): RaceModel {
     const clone = (m: THREE.Material) => {
       if (!cache.has(m)) {
         const copy = m.clone();
-        if (copy instanceof THREE.MeshPhysicalMaterial && copy.clearcoat > 0 && color) {
+        if (
+          copy instanceof THREE.MeshPhysicalMaterial &&
+          !copy.transparent &&
+          copy.clearcoat > 0 &&
+          color
+        ) {
           copy.color.set(color);
           copy.onBeforeCompile = () => {};
         }

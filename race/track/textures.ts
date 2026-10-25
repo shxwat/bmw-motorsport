@@ -30,7 +30,10 @@ export function surfaceTexture(kind: 'grass' | 'rock') {
           value(x, y, 8) * 0.25 +
           value(x, y, 16) * 0.18 +
           value(x, y, 32) * 0.12;
-      const n = kind === 'grass' ? 85 + coarse * 130 + fine * 40 : 75 + coarse * 145 + fine * 35;
+      const n =
+        kind === 'grass'
+          ? 170 + (coarse - 0.5) * 35 + (fine - 0.5) * 12
+          : 75 + coarse * 145 + fine * 35;
       const i = (y * 256 + x) * 4;
       im.data[i] = n;
       im.data[i + 1] = n;

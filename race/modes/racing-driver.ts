@@ -20,10 +20,10 @@ export function rubberBandPace(playerDistance: number, ownDistance: number, skil
 export function safeRampLane(distance: number, lane: number, focus = false) {
   for (const ramp of RAMPS) {
     if (distance < ramp.distance - 60 || distance > ramp.distance + ramp.length + 30) continue;
+    if (focus) return ramp.lane;
     const lateral = Math.abs(lane - ramp.lane),
       half = ramp.width / 2;
     if (lateral < half - 1.2 || lateral > half + 1.2) continue;
-    if (focus) return ramp.lane;
     if (ramp.lane === 0) return THREE.MathUtils.clamp(lane, -half + 1.3, half - 1.3);
     return Math.sign(ramp.lane) * (Math.abs(ramp.lane) - half - 1.3);
   }

@@ -140,6 +140,7 @@ try {
     });
   const telemetry = await page.evaluate(() => !!window.__raceQA?.stuntsAvailable);
   const stuntChecks = {};
+  const cinematicChecks = [];
   await Promise.all([
     (async () => {
       await page.waitForFunction(
@@ -164,29 +165,64 @@ try {
         await capture(milestone);
       }
       if (process.env.GAME_MODE === 'stunt') {
-        await page.waitForFunction(
-          () =>
-            window.__raceQA?.stunt?.ramp === 'barrel' &&
-            window.__raceQA.stunt.rotation > 2 &&
-            window.__raceQA.stunt.rotation < 5 &&
-            window.__raceQA.stuntPhase === 'airborne',
-          null,
-          { timeout: 120000 },
-        );
-        stuntChecks.barrel = await page.evaluate(() => window.__raceQA);
-        await capture('barrel-roll');
-        await page.waitForFunction(
-          () =>
-            window.__raceQA?.stunt?.ramp === 'barrel' && window.__raceQA.stuntPhase === 'landing',
-          null,
-          { timeout: 120000 },
-        );
-        stuntChecks.barrelLanding = await page.evaluate(() => window.__raceQA);
+        if (stuntChecks.airborne.stunt.ramp === 'barrel') {
+          // Traffic may make the kicker the first actual flight of the run.
+          stuntChecks.barrel = stuntChecks.airborne;
+          stuntChecks.barrelLanding = stuntChecks.landing;
+          captures['barrel-roll'] = captures.airborne;
+        } else {
+          await page.waitForFunction(
+            () =>
+              window.__raceQA?.stunt?.ramp === 'barrel' &&
+              window.__raceQA.stunt.rotation > 2 &&
+              window.__raceQA.stunt.rotation < 5 &&
+              window.__raceQA.stuntPhase === 'airborne',
+            null,
+            { timeout: 120000 },
+          );
+          stuntChecks.barrel = await page.evaluate(() => window.__raceQA);
+          await capture('barrel-roll');
+          await page.waitForFunction(
+            () =>
+              window.__raceQA?.stunt?.ramp === 'barrel' && window.__raceQA.stuntPhase === 'landing',
+            null,
+            { timeout: 120000 },
+          );
+          stuntChecks.barrelLanding = await page.evaluate(() => window.__raceQA);
+        }
         if (stuntChecks.barrelLanding.stunt.rotation < Math.PI * 2)
           throw new Error('A full barrel roll was not completed');
       }
       if (stuntChecks.airborne.grounded !== 0 || !stuntChecks.landing.stunt.landings)
         throw new Error('Stunt telemetry does not match physical flight/landing');
+    })(),
+    (async () => {
+      if (!telemetry) return;
+      const seen = [];
+      while (true) {
+        const handle = await page.waitForFunction(
+          (seen) => {
+            const q = window.__raceQA;
+            if (q?.mode === 'finished') return { done: true };
+            if (
+              q?.cinematicShot &&
+              q.cinematicShot !== 'chase' &&
+              !seen.includes(q.cinematicShot) &&
+              q.stunt.cinematicRemaining < 0.85 &&
+              q.stunt.cinematicRemaining > 0.4
+            )
+              return { name: q.cinematicShot, state: q };
+            return false;
+          },
+          seen,
+          { timeout: process.env.GAME_MODE === 'gp' ? 720000 : 340000 },
+        );
+        const shot = await handle.jsonValue();
+        if (shot.done) break;
+        seen.push(shot.name);
+        cinematicChecks.push(shot);
+        await capture(`cinematic-${shot.name}`);
+      }
     })(),
   ]);
   await page
@@ -304,6 +340,7 @@ try {
     profiling: !!profiler,
     featureChecks,
     stuntChecks,
+    cinematicChecks,
     ...summary,
     finalState,
     captures,

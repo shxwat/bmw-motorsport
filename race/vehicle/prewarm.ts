@@ -13,21 +13,33 @@ export async function prewarmRace(
   rivals: THREE.Object3D[],
   effects: WarmEffects[],
   render: () => void,
+  additional: THREE.Object3D[] = [],
 ) {
-  const canvas = renderer.domElement,
-    visibility = canvas.style.visibility;
-  canvas.style.visibility = 'hidden';
-  scene.add(car, ...rivals);
+  const objects = [car, ...rivals, ...additional];
+  const parents = objects.map((object) => object.parent);
+  const restore = () =>
+    objects.forEach((object, i) => {
+      if (parents[i]) parents[i]!.add(object);
+      else object.removeFromParent();
+    });
+  scene.add(...objects);
   try {
     effects.forEach((fx) => fx.update(0, 1));
-    await renderer.compileAsync(scene, camera);
+    // compileAsync traverses synchronously, then waits for the GPU. Keep the
+    // visible garage car in its original scene while that promise is pending.
+    const compilation = renderer.compileAsync(scene, camera);
+    restore();
+    await compilation;
+    garage.add(car, ...additional);
+    const garageCompilation = renderer.compileAsync(garage, camera);
+    restore();
+    await garageCompilation;
+    scene.add(...objects);
     render();
   } finally {
     effects.forEach((fx) => fx.reset());
-    scene.remove(...rivals);
-    garage.add(car);
+    restore();
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.render(garage, camera);
-    canvas.style.visibility = visibility;
   }
 }

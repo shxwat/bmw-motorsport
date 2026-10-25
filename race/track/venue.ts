@@ -373,7 +373,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
     for (const [i, txt] of ['150', '100', '50'].entries()) {
       const q = track.at(distance + i * 40);
       const m = new THREE.Mesh(boardGeometry, boardMaterials.get(txt)!);
-      m.position.copy(q.p).addScaledVector(q.right, 14);
+      m.position.copy(q.p).addScaledVector(q.right, BARRIER_OFFSET - 1.3);
       m.position.y += 1.4;
       m.rotation.y = Math.atan2(-q.t.x, -q.t.z);
       scene.add(m);

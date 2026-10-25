@@ -101,7 +101,7 @@ test('blocked showcase driver reverses through normal controls and reset clears 
   assert.equal(recoverDriver(s, command).throttle, 1);
 });
 
-test('stunt orbit preserves chase state and blends continuously back before touchdown', async () => {
+test('stunt film camera preserves chase state and blends continuously back before touchdown', async () => {
   const THREE = await import('three');
   const { createStuntDirector } = await import('../race/camera/stunt-director.ts');
   const { StuntTracker } = await import('../race/modes/stunts.ts');
@@ -113,6 +113,8 @@ test('stunt orbit preserves chase state and blends continuously back before touc
     car = new THREE.Group();
   const stunt = new StuntTracker(makeTrack());
   stunt.launchForward.set(0, 0, -1);
+  stunt.ramp = RAMPS[0];
+  stunt.takeoffs = 1;
   stunt.cinematicRemaining = 1.2;
   const director = createStuntDirector();
   const orbit = director.update(chase, car, stunt);

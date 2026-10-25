@@ -220,3 +220,18 @@ test('pooled tangent look-ahead preserves the exact road query angles across cir
     original,
   );
 });
+
+test('a timed final stunt resolves its real landing before results, with a bounded grace period', () => {
+  const stunt = RACE_MODES.find((mode) => mode.id === 'stunt')!;
+  assert.equal(isRaceComplete(stunt, 0, 89.9, true), false);
+  assert.equal(isRaceComplete(stunt, 0, 90, true), false, 'the car froze in mid-roll');
+  assert.equal(isRaceComplete(stunt, 0, 91.2, false), true, 'landing did not release results');
+  assert.equal(isRaceComplete(stunt, 0, 95, true), true, 'grace period could run forever');
+  assert.equal(isRaceComplete(RACE_MODES[0], 1, 100, true), true);
+});
+
+test('stunt approach centres the full wheel pair on each ramp even from a safe passing lane', () => {
+  assert.equal(safeRampLane(545, -4.1, true), -5.2);
+  assert.equal(safeRampLane(2110, -5.2, true), 4.5);
+  assert.equal(safeRampLane(3270, 4.5, true), -4);
+});

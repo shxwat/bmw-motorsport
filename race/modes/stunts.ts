@@ -15,6 +15,7 @@ export class StuntTracker {
   rotation = 0;
   perfect = false;
   landings = 0;
+  takeoffs = 0;
   cinematicRemaining = 0;
   landingFlash = 0;
   active = false;
@@ -26,6 +27,7 @@ export class StuntTracker {
   }
   reset() {
     this.score = this.airtime = this.rotation = this.landings = this.lastAward = 0;
+    this.takeoffs = 0;
     this.phase = 'idle';
     this.ramp = undefined;
     this.cinematicRemaining = this.landingFlash = this.landingWait = 0;
@@ -49,6 +51,7 @@ export class StuntTracker {
           Math.abs(q.offset - r.lane) < r.width / 2 + 1,
       );
       if (ramp) {
+        this.takeoffs++;
         this.ramp = ramp;
         this.active = true;
         this.airtime = this.rotation = this.landingWait = 0;

@@ -195,11 +195,10 @@ export function createWorld(track: Track) {
   const ground = terrainGeometry(track),
     colors: number[] = [];
   for (let i = 0; i < ground.attributes.position.count; i++) {
-    const c = new THREE.Color().setHSL(
-      0.21 + random() * 0.035,
-      0.2 + random() * 0.1,
-      0.13 + random() * 0.035,
-    );
+    const x = ground.attributes.position.getX(i),
+      z = ground.attributes.position.getZ(i);
+    const variation = 0.96 + Math.sin(x * 0.019 + Math.sin(z * 0.011)) * Math.cos(z * 0.023) * 0.07;
+    const c = new THREE.Color(0x435441).multiplyScalar(variation);
     colors.push(c.r, c.g, c.b);
   }
   ground.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -346,7 +345,7 @@ export function createWorld(track: Track) {
       highPosts.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * 13)
+          .addScaledVector(q.right, side * (BARRIER_OFFSET + 0.15))
           .add(new THREE.Vector3(0, 1.8, 0)),
         yaw: 0,
       });
