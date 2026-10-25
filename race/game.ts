@@ -74,6 +74,7 @@ import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
 import { CIRCUITS, activateCircuit, circuitById } from './track/circuits.ts';
 import { createCircuitRuntime } from './track/runtime.ts';
 import { createSpray } from './track/zones.ts';
+import { setTextureUploader } from './track/pbr.ts';
 // The circuit is chosen before anything reads the shared ramp tables or builds geometry.
 const circuit = activateCircuit(
   circuitById(
@@ -102,6 +103,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').appendChild(renderer.domElement);
 const finishPass = createPostPipeline(renderer);
+setTextureUploader(renderer);
 renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 6000);
 camera.position.set(6.6, 2.7, 7.3);
@@ -667,6 +669,9 @@ void (async () => {
     props = createPropVisuals(world!.scene, layout);
     props.update(dynamics.props, dynamics.props.keys());
     dynamics.onPropHit = handlePropHit;
+    // Upload every world texture in ~10 ms slices across frames before compiling shaders, so
+    // preparation never blocks the page for one long stretch (it matters most on phones).
+    await uploadTexturesGradually(world!.scene);
     await prewarmRace(
       renderer,
       camera,
@@ -700,6 +705,24 @@ void (async () => {
     $('start-label').textContent = 'TAKE IT TO THE TRACK';
   });
 })();
+async function uploadTexturesGradually(scene: THREE.Scene) {
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((o) => {
+    const materials = (o as THREE.Mesh).material;
+    if (!materials) return;
+    for (const m of Array.isArray(materials) ? materials : [materials])
+      for (const value of Object.values(m))
+        if (value instanceof THREE.Texture && value.image) textures.add(value);
+  });
+  let budget = performance.now();
+  for (const texture of textures) {
+    renderer.initTexture(texture);
+    if (performance.now() - budget > 10) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      budget = performance.now();
+    }
+  }
+}
 function setNotice(text: string, duration = 2) {
   $('notice').textContent = text;
   $('notice').style.display = 'block';

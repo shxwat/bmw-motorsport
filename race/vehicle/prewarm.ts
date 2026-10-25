@@ -28,6 +28,9 @@ export async function prewarmRace(
     // compileAsync traverses synchronously, then waits for the GPU. Keep the
     // visible garage car in its original scene while that promise is pending.
     const compilation = renderer.compileAsync(scene, camera);
+    // The traversal above already collected the effect materials; hide them again so the
+    // garage never shows a nitro flame while the GPU finishes compiling.
+    effects.forEach((fx) => fx.reset());
     restore();
     await compilation;
     garage.add(car, ...additional);

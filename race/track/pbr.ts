@@ -18,6 +18,19 @@ export type SurfaceSet =
   | 'brick_wall_10'
   | 'dirty_concrete';
 const loader = new THREE.TextureLoader();
+// Decoded images are uploaded one per frame instead of all on the first race frame.
+const uploads: THREE.Texture[] = [];
+let uploader: THREE.WebGLRenderer | undefined;
+function pump() {
+  const texture = uploads.shift();
+  if (texture && uploader) uploader.initTexture(texture);
+  if (uploads.length) requestAnimationFrame(pump);
+}
+/** Spread GPU texture uploads across frames while the garage is idle. */
+export function setTextureUploader(renderer: THREE.WebGLRenderer) {
+  uploader = renderer;
+  if (uploads.length) requestAnimationFrame(pump);
+}
 const cache = new Map<string, THREE.Texture>(),
   views = new Map<string, THREE.Texture[]>();
 function load(set: SurfaceSet, map: 'diff' | 'nor_gl' | 'arm') {
@@ -26,9 +39,11 @@ function load(set: SurfaceSet, map: 'diff' | 'nor_gl' | 'arm') {
   if (!texture) {
     views.set(key, []);
     // Repeat views share the image source but need their own version bump once it arrives.
-    texture = loader.load(`/textures/pbr/${key}.webp`, () =>
-      views.get(key)!.forEach((v) => (v.needsUpdate = true)),
-    );
+    texture = loader.load(`/textures/pbr/${key}.webp`, (loaded) => {
+      views.get(key)!.forEach((v) => (v.needsUpdate = true));
+      uploads.push(loaded);
+      if (uploader && uploads.length === 1) requestAnimationFrame(pump);
+    });
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = 8;
     texture.colorSpace = map === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;

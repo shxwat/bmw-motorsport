@@ -153,17 +153,33 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
   function tangentAngle(a: number, b: number) {
     return tangentAt(a, tangentA).angleTo(tangentAt(b, tangentB));
   }
+  // Consecutive segments grouped in blocks with a bounding circle. An unhinted query tests the
+  // most promising block first, then skips every block that cannot beat the best segment.
+  const BLOCK = 16,
+    blocks: { x: number; z: number; r: number; start: number }[] = [];
+  for (let start = 0; start < count; start += BLOCK) {
+    let x = 0,
+      z = 0,
+      n = 0;
+    for (let i = start; i <= Math.min(start + BLOCK, count); i++) {
+      x += samples[wrap(i)].p.x;
+      z += samples[wrap(i)].p.z;
+      n++;
+    }
+    x /= n;
+    z /= n;
+    let r = 0;
+    for (let i = start; i <= Math.min(start + BLOCK, count); i++)
+      r = Math.max(r, Math.hypot(samples[wrap(i)].p.x - x, samples[wrap(i)].p.z - z));
+    blocks.push({ x, z, r, start });
+  }
   // Project onto a continuous segment, never snap to a sampled point.
   function nearest(x: number, z: number, hint?: number) {
     let min = Infinity,
       best = 0,
       alpha = 0;
-    const radius = hint === undefined ? count : 20;
-    const start = hint === undefined ? 0 : hint - radius;
-    const end = hint === undefined ? count : hint + radius + 1;
-    for (let j = start; j < end; j++) {
-      const i = wrap(j),
-        a = samples[i].p,
+    const test = (i: number) => {
+      const a = samples[i].p,
         b = samples[wrap(i + 1)].p;
       const dx = b.x - a.x,
         dz = b.z - a.z;
@@ -173,11 +189,31 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
         1,
       );
       const d = (x - a.x - dx * u) ** 2 + (z - a.z - dz * u) ** 2;
-      if (d < min) {
+      // Ties go to the lower index, as a sequential scan would choose.
+      if (d < min || (d === min && i < best)) {
         min = d;
         best = i;
         alpha = u;
       }
+    };
+    if (hint === undefined) {
+      const bound = (b: (typeof blocks)[number]) =>
+        Math.max(0, Math.hypot(x - b.x, z - b.z) - b.r) ** 2;
+      let first = 0;
+      for (let k = 1; k < blocks.length; k++)
+        if (bound(blocks[k]) < bound(blocks[first])) first = k;
+      const run = (b: (typeof blocks)[number]) => {
+        for (let i = b.start; i < Math.min(b.start + BLOCK, count); i++) test(i);
+      };
+      run(blocks[first]);
+      for (let k = 0; k < blocks.length; k++)
+        if (k !== first && bound(blocks[k]) <= min) run(blocks[k]);
+    }
+    const radius = 20;
+    const start = hint === undefined ? 0 : hint - radius;
+    const end = hint === undefined ? 0 : hint + radius + 1;
+    for (let j = start; j < end; j++) {
+      test(wrap(j));
     }
     const q = interpolate(best, alpha);
     return {
