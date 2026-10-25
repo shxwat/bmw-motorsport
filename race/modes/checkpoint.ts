@@ -20,12 +20,16 @@ export function moveProgressToCheckpoint(progress: LapProgress, distance: number
 export class CheckpointRecovery {
   outsideTime = 0;
   stationaryTime = 0;
+  /** Legal ground beyond the barriers, such as a shortcut. */
+  allowOutside?: (x: number, z: number) => boolean;
   reset() {
     this.outsideTime = this.stationaryTime = 0;
   }
   update(car: PhysicsCar, track: Track, dt: number, attempting = false) {
     const q = track.nearest(car.state.x, car.state.z);
-    this.outsideTime = Math.abs(q.offset) > BARRIER_OFFSET + 0.6 ? this.outsideTime + dt : 0;
+    const outside =
+      Math.abs(q.offset) > BARRIER_OFFSET + 0.6 && !this.allowOutside?.(car.state.x, car.state.z);
+    this.outsideTime = outside ? this.outsideTime + dt : 0;
     this.stationaryTime = attempting && car.velocity.length() < 1.5 ? this.stationaryTime + dt : 0;
     if (car.current.position.y < q.p.y - 12 || this.outsideTime > 4 || this.stationaryTime > 8) {
       this.reset();

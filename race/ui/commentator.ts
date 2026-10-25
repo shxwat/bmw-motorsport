@@ -18,7 +18,10 @@ export type CommentaryEvent =
   | 'recover'
   | 'horn'
   | 'win'
-  | 'lose';
+  | 'lose'
+  | 'mud'
+  | 'water'
+  | 'shortcut';
 export const LINES: Record<CommentaryEvent, string[]> = {
   start: [
     'Lights out and away we go! Somebody check the insurance.',
@@ -101,6 +104,21 @@ export const LINES: Record<CommentaryEvent, string[]> = {
     'Beep beep, coming through!',
   ],
   win: ['WHAT A DRIVE! Put him on a stamp!', 'Victory! Somebody hand this driver a chai.'],
+  mud: [
+    'Mud bath! That is a premium spa treatment.',
+    'He is going to need a pressure washer and a priest.',
+    'Kichad mein BMW! Mummy will not be happy.',
+  ],
+  water: [
+    'SPLASH! Free car wash, courtesy of the river.',
+    'Is it a car or a boat? Nobody knows.',
+    'Hydroplaning like a pro. Or a duck.',
+  ],
+  shortcut: [
+    'He has found the secret road! Cheeky!',
+    'Shortcut! The rule book says nothing about this. Probably.',
+    'Bhai jugaad route le liya! Legend!',
+  ],
   lose: ['Not the win, but the bodyshop will remember you.', 'Next time, maybe use the brakes.'],
 };
 const COOLDOWN: Partial<Record<CommentaryEvent, number>> = {
@@ -110,6 +128,9 @@ const COOLDOWN: Partial<Record<CommentaryEvent, number>> = {
   overtaken: 8,
   crash: 5,
   horn: 10,
+  mud: 12,
+  water: 12,
+  shortcut: 15,
 };
 /** Picks a non-repeating line per event, respecting a global and a per-event cooldown. */
 export class Commentator {

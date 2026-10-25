@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BARRIER_OFFSET, type Track } from './path.ts';
+import type { CircuitRuntime } from './runtime.ts';
 /** Thin open strip extruded 3.12 m along Z; the profile is sampled as (x, y) pairs. */
 function stripGeometry(profile: [number, number][], length: number) {
   const positions: number[] = [],
@@ -51,6 +52,28 @@ export function kerbGeometry() {
     3,
   );
 }
+/** Concrete jersey barrier profile, symmetric, 0.82 m tall; extruded in 3.12 m segments. */
+export function jerseyGeometry() {
+  const g = stripGeometry(
+    [
+      [-0.31, 0],
+      [-0.29, 0.08],
+      [-0.13, 0.33],
+      [-0.08, 0.82],
+      [0.08, 0.82],
+      [0.13, 0.33],
+      [0.29, 0.08],
+      [0.31, 0],
+    ],
+    3.12,
+  );
+  // World-projected textures need UVs present; the projection overrides them.
+  g.setAttribute(
+    'uv',
+    new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2),
+  );
+  return g;
+}
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -62,7 +85,7 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   return t;
 }
 /** Stacked tyre walls along the outside of every fast direction change. */
-export function createTyreWalls(track: Track, scene: THREE.Scene) {
+export function createTyreWalls(track: Track, scene: THREE.Scene, runtime?: CircuitRuntime) {
   const stacks: { p: THREE.Vector3; yaw: number }[] = [];
   for (let d = 0; d < track.length; d += 0.78) {
     const before = track.at(d - 14),
@@ -70,6 +93,7 @@ export function createTyreWalls(track: Track, scene: THREE.Scene) {
     if (before.t.angleTo(after.t) < 0.42) continue;
     const q = track.at(d),
       outside = before.t.x * after.t.z - before.t.z * after.t.x > 0 ? -1 : 1;
+    if (runtime?.barrierOpen(d, outside)) continue;
     stacks.push({
       p: q.p.clone().addScaledVector(q.right, outside * (BARRIER_OFFSET - 0.42)),
       yaw: Math.atan2(q.t.x, q.t.z),
@@ -218,7 +242,7 @@ export function sponsorTexture(s: Sponsor, width = 1024, height = 256) {
   });
 }
 /** Barrier-mounted boards plus tall billboards on stilts behind the catch fence. */
-export function createSponsorBoards(track: Track, scene: THREE.Scene) {
+export function createSponsorBoards(track: Track, scene: THREE.Scene, billboards = true) {
   const textures = SPONSORS.map((s) => sponsorTexture(s));
   const boardGeometry = new THREE.PlaneGeometry(9, 1.05);
   const groups = textures.map(() => [] as THREE.Matrix4[]);
@@ -248,7 +272,7 @@ export function createSponsorBoards(track: Track, scene: THREE.Scene) {
   const steel = new THREE.MeshStandardMaterial({ color: 0x2b3034, metalness: 0.7, roughness: 0.5 });
   const legs: THREE.Matrix4[] = [];
   [70, 460, 1000, 1580, 2260, 2990, 3200].forEach((d, i) => {
-    if (d > track.length) return;
+    if (d > track.length || !billboards) return;
     const q = track.at(d),
       next = track.at(d + 40),
       bend = q.t.x * next.t.z - q.t.z * next.t.x > 0 ? 1 : -1;

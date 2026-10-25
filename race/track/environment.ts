@@ -4,8 +4,9 @@ export async function loadCircuitEnvironment(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   sky: THREE.Object3D,
+  file = 'kloppenheim_06_puresky_1k.hdr',
 ) {
-  const hdr = await new RGBELoader().loadAsync('/environments/kloppenheim_06_puresky_1k.hdr');
+  const hdr = await new RGBELoader().loadAsync(`/environments/${file}`);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();

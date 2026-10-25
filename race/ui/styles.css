@@ -2065,3 +2065,19 @@ body:not(.racing) .stunt-bars {
 .tune.active {
   border-color: #48b9ff;
 }
+.circuits {
+  margin-bottom: 6px;
+}
+.circuits button.active {
+  border-color: #ffb23e;
+  background: #ffb23e1c;
+}
+.circuits button.active span {
+  color: #ffcf85;
+}
+.circuit-tagline {
+  font-size: 9px !important;
+  letter-spacing: 0.4px;
+  margin: 0 0 4px !important;
+  color: #c9b58f !important;
+}

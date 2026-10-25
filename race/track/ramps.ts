@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ROAD_HALF, type Track } from './path.ts';
 import { RAMPS, STUNT_GAP, type RampSpec } from './stunt-layout.ts';
 import { surfaceMaterial } from './pbr.ts';
+import { waterMaterial } from './zones.ts';
 export function rampGeometry(track: Track, ramp: RampSpec) {
   const positions: number[] = [],
     uv: number[] = [],
@@ -51,7 +52,11 @@ export function rampGeometry(track: Track, ramp: RampSpec) {
   g.computeVertexNormals();
   return g;
 }
-export function createStuntFeatures(scene: THREE.Scene, track: Track) {
+export function createStuntFeatures(
+  scene: THREE.Scene,
+  track: Track,
+  theme: 'alpine' | 'jungle' | 'city' = 'alpine',
+) {
   const mat = surfaceMaterial('metal_plate', { color: 0xc9ced2, roughness: 1 });
   const overlay = new THREE.MeshStandardMaterial({
     map: deckPaint(),
@@ -140,11 +145,44 @@ export function createStuntFeatures(scene: THREE.Scene, track: Track) {
   braces.receiveShadow = true;
   braces.computeBoundingSphere();
   scene.add(braces);
+  if (STUNT_GAP.end <= STUNT_GAP.start) return undefined;
   const q = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2),
     yaw = Math.atan2(q.t.x, q.t.z);
   const underpass = new THREE.Group();
   underpass.position.copy(q.p);
   underpass.rotation.y = yaw;
+  scene.add(underpass);
+  if (theme !== 'alpine') {
+    // A river gorge (jungle) or a concrete canal (city) under the leap.
+    const water = waterMaterial(0.92);
+    water.material.color.set(theme === 'jungle' ? 0x2a4a3a : 0x23364a);
+    const surface = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 30).rotateX(-Math.PI / 2),
+      water.material,
+    );
+    surface.position.y = -4.4;
+    underpass.add(surface);
+    const bed = new THREE.Mesh(
+      new THREE.BoxGeometry(64, 0.5, 64),
+      theme === 'jungle'
+        ? surfaceMaterial('mossy_rock', { worldTile: 5, metalness: 0, color: 0x6f7563 })
+        : surfaceMaterial('dirty_concrete', { worldTile: 4, metalness: 0, color: 0x6c6f74 }),
+    );
+    bed.position.y = -6;
+    underpass.add(bed);
+    const wallMaterial =
+      theme === 'jungle'
+        ? surfaceMaterial('mossy_rock', { worldTile: 6, metalness: 0 })
+        : surfaceMaterial('dirty_concrete', { worldTile: 3, metalness: 0, color: 0xb9b6ae });
+    // Banks along both sides of the channel, flush with the road edges of the gap.
+    for (const z of [-14.6, 14.6]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(40, 7, 1.2), wallMaterial);
+      wall.position.set(0, -3, z);
+      wall.receiveShadow = true;
+      underpass.add(wall);
+    }
+    return water;
+  }
   const floor = new THREE.Mesh(
     new THREE.BoxGeometry(64, 0.5, 64),
     surfaceMaterial('concrete_wall_008', { color: 0x777c80, worldTile: 4 }),
@@ -164,7 +202,7 @@ export function createStuntFeatures(scene: THREE.Scene, track: Track) {
   strip.position.set(0, -4, 0);
   strip.layers.enable(1);
   underpass.add(strip);
-  scene.add(underpass);
+  return undefined;
 }
 /** Ramp-specific roasts on yellow construction boards, facing the approach. */
 export const RAMP_SIGNS: Record<string, string> = {
@@ -174,6 +212,18 @@ export const RAMP_SIGNS: Record<string, string> = {
   SIDEWINDER: 'HOLD MY CHAI',
   'UNDERPASS LEAP': 'IF YOU CAN READ THIS, FLOOR IT',
   'FINAL FLIGHT': 'NO REFUNDS. NO REGRETS.',
+  'GORGE LEAP': 'THE CROCODILES ARE HUNGRY',
+  'CANOPY KICK': 'WELCOME TO THE JUNGLE. GOOD LUCK.',
+  'SKY CANOPY': 'MONKEYS RATE YOU 2/10',
+  'MUD KICKER': 'CAR WASH NOT INCLUDED',
+  'TEMPLE ROLL': 'THE GODS ARE WATCHING. NO PRESSURE.',
+  'VINE ROLL': 'TARZAN DID THIS WITHOUT A CAR',
+  'TRUCK JUMP': 'DRIVER IS ON CHAI BREAK',
+  'BOULEVARD ROLL': 'SPEED CAMERA AHEAD. SMILE.',
+  'METRO HOP': 'MIND THE GAP',
+  'PLAZA ROLL': 'PIGEONS HAVE RIGHT OF WAY',
+  'CANAL LEAP': 'NO SWIMMING. FLYING IS FINE.',
+  'FINAL SEND': 'TELL MY MOM I WAS FAST',
 };
 function rampSign(track: Track, ramp: RampSpec) {
   const c = document.createElement('canvas');

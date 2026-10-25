@@ -9,3 +9,8 @@
 - SHA-256: 206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34
 
 This file is bundled locally; gameplay does not request it from Poly Haven.
+
+## Additional skies (CC0 1.0, Poly Haven)
+
+- `kloofendal_48d_partly_cloudy_puresky_1k.hdr` (Jungle Rush) — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+- `industrial_sunset_02_puresky_1k.hdr` (Neon Downtown) — https://polyhaven.com/a/industrial_sunset_02_puresky

@@ -66,13 +66,30 @@ import { RAMPS } from './track/stunt-layout.ts';
 import { createLegacyHud } from './ui/legacy-hud.ts';
 import { propLayout, createPropVisuals, type PropKind } from './track/props.ts';
 import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
+import { CIRCUITS, activateCircuit, circuitById } from './track/circuits.ts';
+import { createCircuitRuntime } from './track/runtime.ts';
+import { createSpray } from './track/zones.ts';
+// The circuit is chosen before anything reads the shared ramp tables or builds geometry.
+const circuit = activateCircuit(
+  circuitById(
+    new URLSearchParams(location.search).get('track') ??
+      (() => {
+        try {
+          return localStorage.getItem('m-drive-circuit');
+        } catch {
+          return null;
+        }
+      })(),
+  ),
+);
+const GARAGE_KEY = 'm-drive-garage';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = circuit.sky.exposure;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').appendChild(renderer.domElement);
@@ -145,12 +162,17 @@ const parts: ProceduralModelRuntime['parts'] = {};
 let bodyVisual: THREE.Object3D;
 garageScene.add(car);
 export const audio = new DrivingAudio();
-const track = makeTrack();
+const track = makeTrack(circuit.points);
+const circuitRuntime = createCircuitRuntime(circuit, track);
 $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
+let spray: ReturnType<typeof createSpray> | undefined;
+let shortcutAnnounced = false,
+  surfaceAnnounced: string | undefined;
 let world: ReturnType<typeof createWorld> | undefined;
 let effects: ReturnType<typeof createRaceEffects> | undefined;
 let tyreFeedback: ReturnType<typeof createTyreFeedback>;
 const playerRecovery = new CheckpointRecovery();
+playerRecovery.allowOutside = (x, z) => !!circuitRuntime.onShortcut(x, z);
 const playerDriver = new RacingDriver(0, 3.5, 1.04);
 let raceMode: RaceMode = RACE_MODES[0];
 let crashSlowMo = 0,
@@ -372,6 +394,40 @@ function configureMode(selected: RaceMode) {
   $('event-laps').textContent = modeDetail(selected);
   $('event-badge').textContent = selected.label;
 }
+function saveGarage() {
+  try {
+    sessionStorage.setItem(
+      GARAGE_KEY,
+      JSON.stringify({ model: selectedModel, tune: selected, finish, mode: raceMode.id }),
+    );
+  } catch {}
+}
+for (const option of CIRCUITS) {
+  const button = document.createElement('button');
+  button.dataset.circuit = option.id;
+  button.title = option.tagline;
+  button.className = option.id === circuit.id ? 'active' : '';
+  button.setAttribute('aria-pressed', String(option.id === circuit.id));
+  button.innerHTML = `<b>${option.name.toUpperCase()}</b><span>${option.theme.toUpperCase()}</span>`;
+  button.onclick = () => {
+    if (option.id === circuit.id) return;
+    saveGarage();
+    try {
+      localStorage.setItem('m-drive-circuit', option.id);
+    } catch {}
+    const url = new URL(location.href);
+    url.searchParams.set('track', option.id);
+    location.href = url.toString();
+  };
+  $('circuits').append(button);
+}
+const CIRCUIT_SHORT = { alpine: 'Alpine', jungle: 'Jungle', city: 'Downtown' }[circuit.theme];
+for (const mode of RACE_MODES) mode.title = mode.title.replace('Alpine', CIRCUIT_SHORT);
+$('circuit-tagline').textContent = circuit.tagline;
+document
+  .querySelectorAll('.circuit-name')
+  .forEach((el) => (el.textContent = circuit.name.toUpperCase()));
+$('intro-title').textContent = `${circuit.name.toUpperCase()} GRAND PRIX`;
 for (const option of RACE_MODES) {
   const button = document.createElement('button');
   button.dataset.raceMode = option.id;
@@ -563,9 +619,9 @@ void (async () => {
   requestAnimationFrame(async () => {
     ensureWorld();
     const preparation = await Promise.all([
-      loadCircuitEnvironment(renderer, world!.scene, world!.skyDome),
+      loadCircuitEnvironment(renderer, world!.scene, world!.skyDome, circuit.sky.hdr),
       physicsReady.then(({ createRacePhysics }) =>
-        createRacePhysics(track, world!.terrain.geometry),
+        createRacePhysics(track, world!.terrain.geometry, circuitRuntime),
       ),
     ]);
     dynamics = preparation[1];
@@ -615,6 +671,19 @@ void (async () => {
     );
     bootTiming.readyMs = performance.now();
     ready = true;
+    // Restore the garage after a circuit switch reloaded the page.
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(GARAGE_KEY) || 'null');
+      sessionStorage.removeItem(GARAGE_KEY);
+      if (saved) {
+        document.querySelector<HTMLButtonElement>(`[data-car-model="${saved.model}"]`)?.click();
+        document.querySelectorAll<HTMLButtonElement>('.tune')[saved.tune]?.click();
+        document.querySelectorAll<HTMLButtonElement>('.paint').forEach((b) => {
+          if (b.title === paintOptions.find((p) => p.id === saved.finish)?.name) b.click();
+        });
+        document.querySelector<HTMLButtonElement>(`[data-race-mode="${saved.mode}"]`)?.click();
+      }
+    } catch {}
     $<HTMLButtonElement>('start').disabled = false;
     $<HTMLButtonElement>('showcase').disabled = false;
     $('start-label').textContent = 'TAKE IT TO THE TRACK';
@@ -632,7 +701,8 @@ function clearInput() {
 }
 function ensureWorld() {
   if (world) return;
-  world = createWorld(track);
+  world = createWorld(track, circuitRuntime);
+  spray = createSpray(world.scene);
   applyQuality(activeTier);
   contactShadows.forEach((s) => world!.scene.add(s));
   tyreFeedback = createTyreFeedback(world.scene);
@@ -659,6 +729,9 @@ function startRace(demo = false) {
   pendingImpacts.length = 0;
   rivalImpactTimes.clear();
   dynamics?.resetProps();
+  spray?.reset();
+  shortcutAnnounced = false;
+  surfaceAnnounced = undefined;
   booth.reset();
   $('commentary').classList.remove('visible');
   impactFlash = 0;
@@ -1240,6 +1313,28 @@ function updateRace(dt: number) {
     );
     contactShadows[i + 1].rotation.set(0, r.physical!.state.yaw, 0);
   });
+  if (mode === 'racing' && spray) {
+    // Mud, water and dirt spray from every nearby car; broken tarmac rattles the camera.
+    dynamics.cars.forEach((c, i) => {
+      const kind = c.surface;
+      if (!kind || kind === 'broken' || Math.abs(c.state.speed) < 6) return;
+      if (i > 0 && c.current.position.distanceTo(player.current.position) > 90) return;
+      spray!.emit(kind, c.current.position, c.velocity, kind === 'water' ? 3 : 2);
+    });
+    if (player.surface === 'broken' && Math.abs(state.speed) > 14)
+      impact = Math.max(impact, 0.035 + Math.random() * 0.03);
+    if (player.surface !== surfaceAnnounced) {
+      if (player.surface === 'mud' || player.surface === 'water') commentate(player.surface);
+      surfaceAnnounced = player.surface;
+    }
+    const cut = circuitRuntime.onShortcut(state.x, state.z, 0);
+    if (cut && !shortcutAnnounced) {
+      setNotice(`SHORTCUT · ${cut.spec.id}`, 1.6);
+      commentate('shortcut', true);
+    }
+    shortcutAnnounced = !!cut;
+  }
+  spray?.update(dt);
   if (props && dynamics.movedProps.size) {
     props.update(dynamics.props, dynamics.movedProps);
     dynamics.movedProps.clear();

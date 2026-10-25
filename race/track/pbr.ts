@@ -6,7 +6,17 @@ export type SurfaceSet =
   | 'gravel_floor_02'
   | 'concrete_wall_008'
   | 'metal_plate'
-  | 'rusty_metal_02';
+  | 'rusty_metal_02'
+  | 'asphalt_02'
+  | 'road_damaged'
+  | 'brown_mud_leaves_01'
+  | 'red_dirt_mud_01'
+  | 'forrest_ground_01'
+  | 'mossy_rock'
+  | 'aerial_asphalt_01'
+  | 'concrete_pavement_02'
+  | 'brick_wall_10'
+  | 'dirty_concrete';
 const loader = new THREE.TextureLoader();
 const cache = new Map<string, THREE.Texture>(),
   views = new Map<string, THREE.Texture[]>();

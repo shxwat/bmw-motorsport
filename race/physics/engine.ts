@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { rampGeometry } from '../track/ramps.ts';
 import { RAMPS, STUNT_GAP } from '../track/stunt-layout.ts';
 import { PROP_SHAPES, type PropKind, type PropSpec } from '../track/props.ts';
+import { shortcutRibbon, type CircuitRuntime, type SurfaceKind } from '../track/runtime.ts';
 import { roadRibbon } from '../track/ribbon.ts';
 import {
   ROAD_HALF,
@@ -26,6 +27,13 @@ const VISUAL_OFFSET = new THREE.Vector3(0, -0.5, 0);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
 const init = RAPIER.init();
+const SURFACE_DRAG: Record<SurfaceKind, number> = {
+  mud: 0.26,
+  water: 0.34,
+  dirt: 0.07,
+  broken: 0.03,
+};
+const SURFACE_GRIP: Record<SurfaceKind, number> = { mud: 0.35, water: 0.5, dirt: 0.6, broken: 0.9 };
 /** Collider owner id for loose trackside props; never a car, never a barrier impact. */
 export const PROP_OWNER = -2;
 export interface PhysicalImpact {
@@ -71,6 +79,9 @@ export class PhysicsCar {
   recovering = false;
   airborneTime = 0;
   airTrick = false;
+  /** Loose or wet surface under the chassis this step, if any. */
+  surface: SurfaceKind | undefined;
+  private surfaceHint: number | undefined;
   readonly engine: RacePhysics;
   readonly id: number;
   readonly mounts: WheelMount[];
@@ -215,6 +226,29 @@ export class PhysicsCar {
       this.controller.setWheelSteering(i, rear ? 0 : s.steer);
       this.controller.setWheelFrictionSlip(i, rear && (input.handbrake || s.slip > 7) ? 1.25 : 4.5);
     }
+    this.surface = undefined;
+    if (this.grounded >= 2 && this.engine.runtime) {
+      const p = this.body.translation();
+      this.surface = this.engine.runtime.surfaceAt(p.x, p.z, this.surfaceHint);
+      this.surfaceHint = this.engine.track.nearest(p.x, p.z, this.surfaceHint).index;
+    }
+    // Mud and water drag the car down and let it slide; dirt is just loose.
+    const drag = this.surface ? SURFACE_DRAG[this.surface] : 0,
+      looseness = this.surface ? SURFACE_GRIP[this.surface] : 1;
+    if (drag) {
+      this.body.addForce(
+        this.velocity
+          .clone()
+          .setY(0)
+          .multiplyScalar(-drag * MASS),
+        true,
+      );
+      for (let i = 0; i < 4; i++)
+        this.controller.setWheelFrictionSlip(
+          i,
+          this.controller.wheelFrictionSlip(i)! * looseness + 0.4,
+        );
+    }
     if (this.grounded >= 2) {
       // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
       if ((input.handbrake || s.slip > 2.5) && speed > 7) {
@@ -234,7 +268,8 @@ export class PhysicsCar {
         );
       }
       const lateral = this.velocity.dot(this.right);
-      const correction = -lateral * MASS * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * dt));
+      const correction =
+        -lateral * MASS * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * looseness * dt));
       this.body.applyImpulse(this.right.clone().multiplyScalar(correction), true);
       this.body.addForce({ x: 0, y: -0.65 * speed * speed, z: 0 }, true);
       this.body.addForce(
@@ -358,8 +393,10 @@ export class RacePhysics {
   /** Indices of props that moved during the last step(), for instanced pose upload. */
   readonly movedProps = new Set<number>();
   readonly track: Track;
-  constructor(track: Track, terrain?: THREE.BufferGeometry) {
+  readonly runtime?: CircuitRuntime;
+  constructor(track: Track, terrain?: THREE.BufferGeometry, runtime?: CircuitRuntime) {
     this.track = track;
+    this.runtime = runtime;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = PHYSICS_STEP;
     this.world.numSolverIterations = 8;
@@ -394,12 +431,30 @@ export class RacePhysics {
       );
       g.dispose();
     }
-    const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
-    this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(32, 0.25, 32)
-        .setTranslation(gap.p.x, gap.p.y - 6, gap.p.z)
-        .setRotation(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(gap.t.x, gap.t.z))),
-    );
+    if (STUNT_GAP.end > STUNT_GAP.start) {
+      const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(32, 0.25, 32)
+          .setTranslation(gap.p.x, gap.p.y - 6, gap.p.z)
+          .setRotation(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(gap.t.x, gap.t.z))),
+      );
+    }
+    for (const path of runtime?.shortcuts ?? []) {
+      const g = shortcutRibbon(
+        path,
+        -path.spec.width / 2 - 4,
+        path.spec.width / 2 + 4,
+        -0.02,
+        0.25,
+      );
+      this.world.createCollider(
+        RAPIER.ColliderDesc.trimesh(
+          new Float32Array(g.attributes.position.array),
+          new Uint32Array(g.index!.array),
+        ).setFriction(0.8),
+      );
+      g.dispose();
+    }
     const earth = terrain || terrainGeometry(track);
     this.world.createCollider(
       RAPIER.ColliderDesc.trimesh(
@@ -413,6 +468,7 @@ export class RacePhysics {
       const a = track.at(d),
         b = track.at(d + 6);
       for (const side of [-1, 1]) {
+        if (runtime?.barrierOpen(d, side) || runtime?.barrierOpen(d + 6, side)) continue;
         const start = a.p.clone().addScaledVector(a.right, side * BARRIER_OFFSET),
           end = b.p.clone().addScaledVector(b.right, side * BARRIER_OFFSET);
         const center = start.clone().add(end).multiplyScalar(0.5);
@@ -541,7 +597,11 @@ export class RacePhysics {
     this.world.free();
   }
 }
-export async function createRacePhysics(track: Track, terrain?: THREE.BufferGeometry) {
+export async function createRacePhysics(
+  track: Track,
+  terrain?: THREE.BufferGeometry,
+  runtime?: CircuitRuntime,
+) {
   await init;
-  return new RacePhysics(track, terrain);
+  return new RacePhysics(track, terrain, runtime);
 }

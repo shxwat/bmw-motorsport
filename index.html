@@ -28,7 +28,8 @@
         ><i></i><b>M / DRIVE</b><span>MOTORSPORT UNLEASHED</span></a
       >
       <div class="topright">
-        <span class="online"><i></i> ALPINE GP</span><span id="performance" class="fps">— FPS</span
+        <span class="online"><i></i> <span class="circuit-name">ALPINE GP</span></span
+        ><span id="performance" class="fps">— FPS</span
         ><button id="quality" class="icon-button" title="Cycle graphics quality">
           QUALITY AUTO</button
         ><button id="sound" class="icon-button" aria-label="Mute sound" title="Sound">
@@ -75,6 +76,8 @@
             <span class="eyebrow">ROUND 01 / GP CIRCUIT</span
             ><span class="event-badge" id="event-badge">QUICK RACE</span>
           </div>
+          <div id="circuits" class="race-modes circuits" aria-label="Circuit"></div>
+          <p id="circuit-tagline" class="circuit-tagline"></p>
           <div id="race-modes" class="race-modes" aria-label="Race mode"></div>
           <h3 id="event-title">Alpine Sprint</h3>
           <p id="event-copy">One lap. Twelve BMWs. Fight for the podium.</p>
@@ -122,7 +125,8 @@
       </div>
       <div id="countdown" aria-live="polite"></div>
       <aside class="map-wrap">
-        <canvas id="map" width="240" height="200"></canvas><span>ALPINE GP <i>●</i></span>
+        <canvas id="map" width="240" height="200"></canvas
+        ><span><span class="circuit-name">ALPINE GP</span> <i>●</i></span>
       </aside>
       <div class="speed-cluster">
         <div class="gear"><span>GEAR</span><b id="gear">1</b></div>

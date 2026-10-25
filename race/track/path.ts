@@ -12,30 +12,98 @@ export interface RoadPoint {
   distance: number;
   index: number;
 }
-export function makeTrack() {
-  const points = [
-    [0, 2, 0],
-    [0, 2, -320],
-    [90, 3, -460],
-    [260, 5, -430],
-    [330, 6, -270],
-    [270, 5, -170],
-    [390, 4, -75],
-    [480, 3, 85],
-    [400, 2, 250],
-    [230, 2, 290],
-    [130, 3, 205],
-    [20, 4, 280],
-    [-130, 4, 245],
-    [-260, 3, 110],
-    [-280, 2, -80],
-    [-190, 2, -180],
-    [-110, 2, -90],
-    [-110, 2, 190],
-    [0, 2, 200],
-  ];
+/**
+ * Street-circuit helper: straight boulevards between corner vertices, each corner replaced by a
+ * circular fillet of the given radius, sampled densely enough for the spline to follow exactly.
+ */
+export function filletLoop(corners: [number, number, number][], radius: number, step = 8) {
+  const out: [number, number, number][] = [];
+  const n = corners.length;
+  const arcs = corners.map((c, i) => {
+    const prev = corners[(i + n - 1) % n],
+      next = corners[(i + 1) % n];
+    const a = new THREE.Vector2(prev[0] - c[0], prev[2] - c[2]).normalize(),
+      b = new THREE.Vector2(next[0] - c[0], next[2] - c[2]).normalize();
+    const theta = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+    const t = radius / Math.tan(theta / 2);
+    const start = new THREE.Vector2(c[0], c[2]).addScaledVector(a, t),
+      end = new THREE.Vector2(c[0], c[2]).addScaledVector(b, t);
+    const bisector = a.clone().add(b).normalize();
+    const center = new THREE.Vector2(c[0], c[2]).addScaledVector(
+      bisector,
+      radius / Math.sin(theta / 2),
+    );
+    return { start, end, center, y: c[1] };
+  });
+  arcs.forEach((arc, i) => {
+    const a0 = Math.atan2(arc.start.y - arc.center.y, arc.start.x - arc.center.x);
+    let a1 = Math.atan2(arc.end.y - arc.center.y, arc.end.x - arc.center.x);
+    if (a1 - a0 > Math.PI) a1 -= Math.PI * 2;
+    if (a1 - a0 < -Math.PI) a1 += Math.PI * 2;
+    const steps = Math.max(3, Math.ceil((Math.abs(a1 - a0) * radius) / step));
+    for (let k = 0; k <= steps; k++) {
+      const angle = a0 + ((a1 - a0) * k) / steps;
+      out.push([
+        arc.center.x + Math.cos(angle) * radius,
+        arc.y,
+        arc.center.y + Math.sin(angle) * radius,
+      ]);
+    }
+    const next = arcs[(i + 1) % n],
+      length = arc.end.distanceTo(next.start),
+      count = Math.floor(length / (step * 4));
+    for (let k = 1; k < count; k++) {
+      const p = arc.end.clone().lerp(next.start, k / count);
+      out.push([p.x, THREE.MathUtils.lerp(arc.y, next.y, k / count), p.y]);
+    }
+  });
+  return out;
+}
+/** Insert `start` on the nearest segment and rotate the loop so the circuit begins there. */
+export function startLoopAt(points: [number, number, number][], start: [number, number, number]) {
+  let best = 0,
+    min = Infinity;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length];
+    const dx = q[0] - p[0],
+      dz = q[2] - p[2];
+    const u = THREE.MathUtils.clamp(
+      ((start[0] - p[0]) * dx + (start[2] - p[2]) * dz) / (dx * dx + dz * dz),
+      0,
+      1,
+    );
+    const d = Math.hypot(p[0] + dx * u - start[0], p[2] + dz * u - start[2]);
+    if (d < min) {
+      min = d;
+      best = i;
+    }
+  });
+  return [start, ...points.slice(best + 1), ...points.slice(0, best + 1)];
+}
+export const ALPINE_POINTS: [number, number, number][] = [
+  [0, 2, 0],
+  [0, 2, -320],
+  [90, 3, -460],
+  [260, 5, -430],
+  [330, 6, -270],
+  [270, 5, -170],
+  [390, 4, -75],
+  [480, 3, 85],
+  [400, 2, 250],
+  [230, 2, 290],
+  [130, 3, 205],
+  [20, 4, 280],
+  [-130, 4, 245],
+  [-260, 3, 110],
+  [-280, 2, -80],
+  [-190, 2, -180],
+  [-110, 2, -90],
+  [-110, 2, 190],
+  [0, 2, 200],
+];
+export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
   const curve = new THREE.CatmullRomCurve3(
-    points.map((p) => new THREE.Vector3(...(p as [number, number, number]))),
+    points.map((p) => new THREE.Vector3(...p)),
     true,
     'catmullrom',
     0.5,
