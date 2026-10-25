@@ -40,7 +40,10 @@ try {
   await page.addStyleTag({ content: '#bench {display:none}' });
   // One animation frame after each switch includes GPU work, not merely handler time.
   const frames = [];
-  for (const id of ['m4', 'z4', 'm3', 'm5', 'm4', 'm3', 'z4', 'm4']) {
+  const collectionIds = await page
+    .locator('[data-car-model]')
+    .evaluateAll((buttons) => buttons.map((button) => button.dataset.carModel));
+  for (const id of [...collectionIds, ...collectionIds.toReversed(), 'm4']) {
     const result = await page.evaluate(async (id) => {
       const start = performance.now();
       document.querySelector(`[data-car-model="${id}"]`).click();
@@ -120,9 +123,56 @@ try {
   );
   assert.deepEqual(delayedErrors, []);
   await delayed.close();
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mobile.goto(url, { waitUntil: 'domcontentloaded' });
+  await mobile.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  await mobile.locator('[data-car-model="gtr"]').click();
+  await mobile.waitForFunction(() => window.__raceQA?.carModel === 'gtr');
+  await mobile.addStyleTag({ content: '#bench {display:none}' });
+  const mobileControls = await mobile
+    .locator('[data-car-model], #start, #showcase')
+    .evaluateAll((controls) =>
+      controls.map((control) => {
+        const box = control.getBoundingClientRect();
+        return {
+          name: control.textContent.trim(),
+          top: box.top,
+          bottom: box.bottom,
+          right: box.right,
+        };
+      }),
+    );
+  assert.ok(
+    mobileControls.every(
+      (control) => control.top >= 0 && control.bottom <= 844 && control.right <= 390,
+    ),
+    'The six-car collection pushed mobile controls outside the viewport',
+  );
+  const mobileLayout = await mobile.evaluate(() => ({
+    headingBottom: document.querySelector('.car-name').getBoundingClientRect().bottom,
+    collectionTop: document.querySelector('.configuration').getBoundingClientRect().top,
+  }));
+  assert.ok(
+    mobileLayout.headingBottom < mobileLayout.collectionTop,
+    'The mobile car heading overlaps the collection',
+  );
+  await mobile.screenshot({ path: path.join(output, 'garage-mobile-gtr.png') });
+  await mobile.close();
   await writeFile(
     path.join(output, 'loading.json'),
-    JSON.stringify({ ...summary, switches: frames, modelRequests, delayedM5, errors }, null, 2),
+    JSON.stringify(
+      {
+        ...summary,
+        switches: frames,
+        modelRequests,
+        delayedM5,
+        mobileControls,
+        mobileLayout,
+        errors,
+      },
+      null,
+      2,
+    ),
   );
   console.log(
     JSON.stringify({ timing: summary.timing, frames: summary.frames, switches: frames }, null, 2),

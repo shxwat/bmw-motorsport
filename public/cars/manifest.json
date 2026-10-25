@@ -3,17 +3,12 @@
     "id": "bmw-e36-m3",
     "brand": "BMW",
     "model": "E36 M3",
-    "years": [
-      0,
-      0
-    ],
+    "years": [0, 0],
     "category": "coupe",
     "file": "bmw-e36-m3.glb",
     "bytes": 2543508,
     "paint": {
-      "materials": [
-        "CarPaint"
-      ],
+      "materials": ["CarPaint"],
       "textured": false,
       "confidence": "m\u00e9dia"
     },
@@ -30,17 +25,12 @@
     "id": "bmw-z4",
     "brand": "BMW",
     "model": "Z4",
-    "years": [
-      2000,
-      2024
-    ],
+    "years": [2000, 2024],
     "category": "sports",
     "file": "bmw-z4.glb",
     "bytes": 1407100,
     "paint": {
-      "materials": [
-        "Body1Mtl"
-      ],
+      "materials": ["Body1Mtl"],
       "textured": false,
       "confidence": "alta"
     },
@@ -68,5 +58,43 @@
     },
     "distribution": "https://github.com/lukaizj/car-mod-saas/blob/main/public/models/ATTRIBUTION.md",
     "derivative": "Meshopt compression; WebP textures limited to 512px; hidden engine/cabin meshes omitted; no geometry simplification. Runtime paint replaces source wrap."
+  },
+  {
+    "id": "bmw-m3-e30",
+    "brand": "BMW",
+    "model": "M3 E30",
+    "years": [0, 0],
+    "category": "coupe",
+    "file": "bmw-m3-e30.glb",
+    "bytes": 1510836,
+    "paint": null,
+    "credit": {
+      "author": "Martin Trafas",
+      "authorUrl": "https://sketchfab.com/TinoD2",
+      "license": "CC Attribution",
+      "sourceName": "[FREE] BMW M3 E30",
+      "sourceUrl": "https://sketchfab.com/3d-models/free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422"
+    },
+    "derivative": "Meshopt compression; WebP textures limited to 1024px; no geometry simplification. Runtime separates wheels, removes display steer from front axles, adds M-colour stripes and impact deformation.",
+    "sha256": "b4f28c67d4f61f8ac2573538f63651c1e2e2a6518029dafb8a9fa93b377c0241"
+  },
+  {
+    "id": "bmw-m3-gtr-e46",
+    "brand": "BMW",
+    "model": "M3 GTR E46",
+    "years": [2001, 2001],
+    "category": "race",
+    "file": "bmw-m3-gtr-e46.glb",
+    "credit": {
+      "author": "Dave Love SketchFab",
+      "authorUrl": "https://sketchfab.com/Tyler_Dave",
+      "license": "CC BY 4.0",
+      "sourceName": "2001 BMW M3 GTR",
+      "sourceUrl": "https://sketchfab.com/3d-models/2001-bmw-m3-gtr-6bb4d180cd0d454ba62fbfae24fc5155"
+    },
+    "distribution": "https://github.com/SulemanAsif0911/BMW-M3-History/blob/main/2001_bmw_m3_gtr.glb",
+    "derivative": "Meshopt compression; WebP textures limited to 1024px; no geometry simplification. Runtime removes repeated coplanar instances, separates wheels and retains source #42 livery.",
+    "bytes": 631432,
+    "sha256": "f6e03555ed53de2f37a80a307b0b708e4ab89ceb3e1da299b69e0242c292f455"
   }
 ]

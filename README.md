@@ -4,13 +4,13 @@ A Three.js arcade racer with a Rapier 3D vehicle foundation. The original intera
 
 ## Race modes
 
-Choose from four actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3 and E36 M3 — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
+Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
 
 - **Quick Race**: one lap, twelve cars, finish classification.
 - **Grand Prix**: three laps with lap timing and a final result.
 - **Stunt Run**: a 90-second score attack for airtime, complete barrel rolls and clean landings.
 
-The mixed twelve-car field uses all four distinct GLBs with independent paints, liveries, numbers and tunes. Each model has measured wheel centres, axle orientation and rolling radii, plus a matching chassis footprint. The Z4 importer recovers complete tyre islands from a material merged with the chassis. Clubsport and Drift Works are fictional game setups. This is a single-player browser game with computer rivals.
+The mixed twelve-car field uses all six distinct GLBs with independent paints and tunes. The E30 defaults to M-colour stripes; the GTR retains its authored #42 race livery. Each model has measured wheel centres, axle orientation and rolling radii, plus a matching chassis footprint. The Z4 importer recovers complete tyre islands from a material merged with the chassis. Clubsport and Drift Works are fictional game setups. This is a single-player browser game with computer rivals.
 
 Selected cars are prepared once and switch without another asset download or shader preparation. The current presentation/loading changes and reproducible checks are documented in [POLISH.md](docs/POLISH.md).
 
@@ -72,7 +72,7 @@ GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-gp GAME_MODE=gp GAME_CAR=m3 npm
 GAME_URL=http://127.0.0.1:5183 GAME_PHASE=phase5-stunt GAME_MODE=stunt GAME_CAR=z4 npm run verify:game
 ```
 
-The runner switches through all four garage models and saves live start/corner/ramp-approach/takeoff/airborne/landing/finish PNGs, frame times, long tasks, quality changes and browser errors under ignored `qa/verification/`. Optional `GAME_PROFILE=1` saves a Chrome CPU profile. Bench reports also retain slow-frame stage costs. `/?bench` exposes local diagnostic telemetry and does not transmit it. Source verification reports and the phase history are in [docs/REBUILD.md](docs/REBUILD.md).
+The runner switches through every garage model and saves live start/corner/ramp-approach/takeoff/airborne/landing/finish PNGs, frame times, long tasks, quality changes and browser errors under ignored `qa/verification/`. Optional `GAME_PROFILE=1` saves a Chrome CPU profile. Bench reports also retain slow-frame stage costs. `/?bench` exposes local diagnostic telemetry and does not transmit it. Source verification reports and the phase history are in [docs/REBUILD.md](docs/REBUILD.md). Historic-model integration, asset preparation and current collection verification are in [docs/HERITAGE.md](docs/HERITAGE.md).
 
 With `ffmpeg` installed, `GAME_URL=http://127.0.0.1:5183 node scripts/record-demo.mjs` records actual Stunt Run gameplay and exports a silent 10-second barrel-roll MP4 in `qa/demo/`. Video encoding runs separately from the frame-time benchmark.
 

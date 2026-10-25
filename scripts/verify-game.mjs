@@ -121,7 +121,10 @@ try {
   if (process.env.GAME_MODE)
     await page.locator(`[data-race-mode="${process.env.GAME_MODE}"]`).click();
   if (phase.startsWith('phase5')) {
-    for (const id of ['m4', 'z4', 'm3', 'm5']) {
+    const collectionIds = await page
+      .locator('[data-car-model]')
+      .evaluateAll((buttons) => buttons.map((button) => button.dataset.carModel));
+    for (const id of collectionIds) {
       await page.locator(`[data-car-model="${id}"]`).click();
       await page.locator('#showcase:enabled').waitFor();
       await page.waitForTimeout(250);
@@ -318,8 +321,11 @@ try {
       throw new Error('Drift feedback missing');
   }
   const finalState = await page.evaluate(() => window.__raceQA);
-  if (phase.startsWith('phase5') && new Set(finalState.carModels).size !== 4)
-    throw new Error('Expected four distinct BMW model assets in the field');
+  const collectionIds = await page
+    .locator('[data-car-model]')
+    .evaluateAll((buttons) => buttons.map((button) => button.dataset.carModel));
+  if (phase.startsWith('phase5') && collectionIds.some((id) => !finalState.carModels.includes(id)))
+    throw new Error('Expected every selectable BMW model asset in the field');
   if (
     phase.startsWith('phase5') &&
     (finalState.fieldSize !== expectedField || finalState.mode !== 'finished')

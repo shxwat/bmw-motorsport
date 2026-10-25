@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { wheelIslands } from '../race/vehicle/wheel-islands.ts';
-import { bmwChassis, type BmwModelId } from '../race/vehicle/roster.ts';
+import { BMW_MODELS, bmwChassis, type BmwModelId } from '../race/vehicle/roster.ts';
 import { createRacePhysics, DEFAULT_MOUNTS, type WheelMount } from '../race/physics/engine.ts';
 import { makeTrack } from '../race/track/path.ts';
 import { RacingDriver } from '../race/modes/racing-driver.ts';
@@ -35,6 +35,13 @@ test('merged tyre islands separate all four wheels while retaining the body and 
     slots.slice(wheelTriangles * 4).every((value) => value === -1),
     'a body or duct island rotated with a tyre',
   );
+});
+
+test('every selectable BMW has measured wheel fixtures', () => {
+  const fixtures = JSON.parse(
+    readFileSync(new URL('./fixtures/bmw-wheel-mounts.json', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(Object.keys(fixtures).sort(), BMW_MODELS.map((model) => model.id).sort());
 });
 
 test('every BMW layout completes a physical barrel roll on both side kickers', async () => {
@@ -74,7 +81,7 @@ test('every BMW layout completes a physical barrel roll on both side kickers', a
     }
 });
 
-test('all four measured BMW layouts settle, jump and land with model-specific chassis shapes', async () => {
+test('all measured BMW layouts settle, jump and land with model-specific chassis shapes', async () => {
   const defaults = structuredClone(DEFAULT_MOUNTS);
   const fixtures = JSON.parse(
     readFileSync(new URL('./fixtures/bmw-wheel-mounts.json', import.meta.url), 'utf8'),

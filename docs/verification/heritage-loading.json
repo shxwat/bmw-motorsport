@@ -1,0 +1,273 @@
+{
+  "timing": {
+    "firstCarMs": 794.6999999955297,
+    "readyMs": 2019.2999999970198,
+    "switches": [
+      0.5, 0.3999999985098839, 0.19999999552965164, 0.5, 0.20000000298023224, 0.10000000149011612,
+      0.10000000149011612, 0.20000000298023224, 0.19999999552965164, 0.20000000298023224,
+      0.19999999552965164, 0.19999999552965164, 0.20000000298023224
+    ]
+  },
+  "build": "http://127.0.0.1:5183/assets/main-BWaVPbOc.js",
+  "cold": [
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-m4-competition.glb",
+      "transferBytes": 3887132,
+      "durationMs": 11.399999998509884
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-z4.glb",
+      "transferBytes": 1407400,
+      "durationMs": 5.600000001490116
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-m3-e30.glb",
+      "transferBytes": 1511136,
+      "durationMs": 6
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-e36-m3.glb",
+      "transferBytes": 2543808,
+      "durationMs": 73.70000000298023
+    },
+    {
+      "name": "http://127.0.0.1:5183/cars/bmw-m3-gtr-e46.glb",
+      "transferBytes": 631732,
+      "durationMs": 3.600000001490116
+    },
+    {
+      "name": "http://127.0.0.1:5183/car.glb",
+      "transferBytes": 4065680,
+      "durationMs": 65.59999999403954
+    }
+  ],
+  "frames": {
+    "count": 176,
+    "worstMs": 16.800000000000182,
+    "averageFps": 60.00272739669985
+  },
+  "switches": [
+    {
+      "id": "m5",
+      "handlerMs": 0.3999999985098839,
+      "nextFrameMs": 22,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m5",
+      "wheelBottoms": [
+        0.011877878588204771, 0.01034808204128207, 0.002654664288535946, 0.0025413404315239307
+      ]
+    },
+    {
+      "id": "m4",
+      "handlerMs": 0.19999999552965164,
+      "nextFrameMs": 12.899999998509884,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758, 0.0175443605857582, -0.0005279297593378529, -0.000510051653168142
+      ]
+    },
+    {
+      "id": "z4",
+      "handlerMs": 0.5,
+      "nextFrameMs": 23,
+      "ready": true,
+      "visible": "visible",
+      "selected": "z4",
+      "wheelBottoms": [
+        -0.005771774967790189, -0.006083802604227695, -0.007328819644664086, -0.005792260324311904
+      ]
+    },
+    {
+      "id": "m3",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 7.800000004470348,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m3",
+      "wheelBottoms": [
+        0.002289353756841528, 0.0023120946611552284, 0.0019109555291912939, 0.0018193802300087158
+      ]
+    },
+    {
+      "id": "e30",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 17.700000002980232,
+      "ready": true,
+      "visible": "visible",
+      "selected": "e30",
+      "wheelBottoms": [
+        -0.0013264320953568776, -0.001426938601603922, -0.0004008336386867595,
+        -0.0006134450083395415
+      ]
+    },
+    {
+      "id": "gtr",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 18.399999998509884,
+      "ready": true,
+      "visible": "visible",
+      "selected": "gtr",
+      "wheelBottoms": [
+        -0.00022215481724308095, 0.0007768372495499665, 0.004500871691712038, 0.0054997484762554505
+      ]
+    },
+    {
+      "id": "gtr",
+      "handlerMs": 0.10000000149011612,
+      "nextFrameMs": 13,
+      "ready": true,
+      "visible": "visible",
+      "selected": "gtr",
+      "wheelBottoms": [
+        -0.00022215481724308095, 0.0007768372495499665, 0.004500871691712038, 0.0054997484762554505
+      ]
+    },
+    {
+      "id": "e30",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 9,
+      "ready": true,
+      "visible": "visible",
+      "selected": "e30",
+      "wheelBottoms": [
+        -0.0013264320953568776, -0.001426938601603922, -0.0004008336386867595,
+        -0.0006134450083395415
+      ]
+    },
+    {
+      "id": "m3",
+      "handlerMs": 0.19999999552965164,
+      "nextFrameMs": 13.600000001490116,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m3",
+      "wheelBottoms": [
+        0.002289353756841528, 0.0023120946611552284, 0.0019109555291912939, 0.0018193802300087158
+      ]
+    },
+    {
+      "id": "z4",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 14.800000004470348,
+      "ready": true,
+      "visible": "visible",
+      "selected": "z4",
+      "wheelBottoms": [
+        -0.005771774967790189, -0.006083802604227695, -0.007328819644664086, -0.005792260324311904
+      ]
+    },
+    {
+      "id": "m4",
+      "handlerMs": 0.19999999552965164,
+      "nextFrameMs": 13.699999995529652,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758, 0.0175443605857582, -0.0005279297593378529, -0.000510051653168142
+      ]
+    },
+    {
+      "id": "m5",
+      "handlerMs": 0.19999999552965164,
+      "nextFrameMs": 12.299999997019768,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m5",
+      "wheelBottoms": [
+        0.011877878588204771, 0.01034808204128207, 0.002654664288535946, 0.0025413404315239307
+      ]
+    },
+    {
+      "id": "m4",
+      "handlerMs": 0.20000000298023224,
+      "nextFrameMs": 9.700000002980232,
+      "ready": true,
+      "visible": "visible",
+      "selected": "m4",
+      "wheelBottoms": [
+        0.01744682415383758, 0.0175443605857582, -0.0005279297593378529, -0.000510051653168142
+      ]
+    }
+  ],
+  "modelRequests": [
+    "http://127.0.0.1:5183/cars/bmw-m4-competition.glb",
+    "http://127.0.0.1:5183/cars/bmw-z4.glb",
+    "http://127.0.0.1:5183/cars/bmw-e36-m3.glb",
+    "http://127.0.0.1:5183/cars/bmw-m3-e30.glb",
+    "http://127.0.0.1:5183/cars/bmw-m3-gtr-e46.glb",
+    "http://127.0.0.1:5183/car.glb"
+  ],
+  "delayedM5": {
+    "firstCarMs": 641.5,
+    "readyMs": 4468.4000000059605,
+    "switches": [0.4000000059604645]
+  },
+  "mobileControls": [
+    {
+      "name": "M5 CompetitionF90 / SUPER SEDAN",
+      "top": 376,
+      "bottom": 419,
+      "right": 193
+    },
+    {
+      "name": "M4 CompetitionG82 / M PERFORMANCE",
+      "top": 376,
+      "bottom": 419,
+      "right": 362.703125
+    },
+    {
+      "name": "Z4 GT3E89 / ENDURANCE GT3",
+      "top": 423,
+      "bottom": 466,
+      "right": 193
+    },
+    {
+      "name": "M3 E36E36 / TOURING LEGEND",
+      "top": 423,
+      "bottom": 466,
+      "right": 362.703125
+    },
+    {
+      "name": "M3 E301986 / GROUP A ROOTS",
+      "top": 470,
+      "bottom": 513,
+      "right": 193
+    },
+    {
+      "name": "M3 GTR E462001 / ALMS GT LEGEND",
+      "top": 470,
+      "bottom": 513,
+      "right": 362.703125
+    },
+    {
+      "name": "TAKE IT TO THE TRACK\u2197",
+      "top": 724,
+      "bottom": 766,
+      "right": 346.703125
+    },
+    {
+      "name": "WATCH HOT LAP \u25b6",
+      "top": 770,
+      "bottom": 796,
+      "right": 346.703125
+    }
+  ],
+  "mobileLayout": {
+    "headingBottom": 159,
+    "collectionTop": 358
+  },
+  "errors": [],
+  "visualInspection": {
+    "inspected": true,
+    "frames": ["garage-e30", "garage-gtr", "garage-mobile-gtr"],
+    "notes": [
+      "Each classic has a distinct authored silhouette and its own paint treatment.",
+      "The portrait car preview sits above the six-model selector; heading and controls do not overlap.",
+      "Repeated switches preserve tyre ground clearance; the selected M4 remains visible while an intentionally delayed M5 loads."
+    ]
+  }
+}

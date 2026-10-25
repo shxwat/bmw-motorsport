@@ -123,7 +123,10 @@ spot.shadow.mapSize.set(1024, 1024);
 garageScene.add(spot, spot.target);
 const bootTiming = { firstCarMs: 0, readyMs: 0, switches: [] as number[] };
 // Fetch the selected car and the rest of the field while the original M5 decodes.
-const collectionLoads = (['m4', 'z4', 'm3'] as const).map((id) =>
+const collectionIds = BMW_MODELS.map((model) => model.id).filter(
+  (id): id is Exclude<BmwModelId, 'm5'> => id !== 'm5',
+);
+const collectionLoads = collectionIds.map((id) =>
   loadBmwModel(id).then(
     (model) => ({ model, error: null }),
     (error: unknown) => ({ model: null, error }),
@@ -163,6 +166,10 @@ let ready = false,
   groundOffset = 0,
   selected = 0,
   finish: PaintPreset = 'marinabayblue';
+const modelFinishes: Partial<Record<BmwModelId, PaintPreset>> = {
+  e30: 'alpinewhite',
+  gtr: 'alpinewhite',
+};
 let mode: 'garage' | 'intro' | 'countdown' | 'racing' | 'paused' | 'finished' = 'garage';
 let pausedFrom: 'intro' | 'countdown' | 'racing' = 'racing';
 let time = 0,
@@ -255,7 +262,9 @@ function activateModel(id: BmwModelId) {
   model.wheels.forEach(resetWheel);
   modelVisual.clear();
   modelVisual.add(model.root);
+  modelFinishes[selectedModel] = finish;
   selectedModel = id;
+  finish = modelFinishes[id] || 'marinabayblue';
   car.userData.modelName = spec.name;
   parts.wheels = model.wheels;
   parts.taillightMaterial = model.brake;
@@ -265,6 +274,12 @@ function activateModel(id: BmwModelId) {
   groundOffset = prepared.groundOffset;
   car.position.set(0, groundOffset, 0);
   applyRacePaint(finish);
+  $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
+  document.querySelectorAll<HTMLButtonElement>('.paint').forEach((button) => {
+    const active = button.title === $('paint-name').textContent;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
   damageRigs[0] = prepared.damage;
   if (player) {
     player.configureWheels(model.mounts);
@@ -276,7 +291,7 @@ function activateModel(id: BmwModelId) {
   $('power').textContent = String(Math.round(Number(spec.power) * [1, 1.1, 1.18][selected]));
   $('drivetrain').textContent = id === 'm5' ? TUNES[selected].drive : 'Race tune';
   $('selection-index').textContent =
-    `0${BMW_MODELS.findIndex((model) => model.id === id) + 1} / 04`;
+    `${String(BMW_MODELS.findIndex((model) => model.id === id) + 1).padStart(2, '0')} / ${String(BMW_MODELS.length).padStart(2, '0')}`;
   document.querySelectorAll<HTMLButtonElement>('[data-car-model]').forEach((b) => {
     const active = b.dataset.carModel === id;
     b.classList.toggle('active', active);
@@ -373,7 +388,8 @@ function applyRacePaint(p: PaintPreset) {
       !Array.isArray(o.material) &&
       o.material instanceof THREE.MeshPhysicalMaterial &&
       !o.material.transparent &&
-      o.material.clearcoat > 0
+      o.material.clearcoat > 0 &&
+      o.material.userData.racePaint !== false
     ) {
       o.material.color.set(paintColor);
       o.material.metalness = p === 'alpinewhite' ? 0.12 : 0.28;
@@ -440,12 +456,12 @@ void (async () => {
   renderer.render(garageScene, camera);
   bootTiming.firstCarMs = performance.now();
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  $('start-label').textContent = 'PREPARING GRID · 1 / 3';
+  $('start-label').textContent = `PREPARING GRID · 1 / ${collectionLoads.length}`;
   let loaded = 1;
   const remaining = await Promise.all(
     collectionLoads.slice(1).map(async (pending) => {
       const result = await pending;
-      $('start-label').textContent = `PREPARING GRID · ${++loaded} / 3`;
+      $('start-label').textContent = `PREPARING GRID · ${++loaded} / ${collectionLoads.length}`;
       return result;
     }),
   );
@@ -465,15 +481,16 @@ void (async () => {
   const wheels = parts.wheels || [];
   $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
   // Share heavy geometry, clone materials once per rival so paint remains independent.
+  const rivalModels = [...BMW_MODELS].reverse();
   RIVAL_SPECS.forEach((spec, i) => {
     const { color } = spec;
-    const modelId: BmwModelId = (['z4', 'm4', 'm3', 'm5'] as const)[i % 4];
+    const modelId = rivalModels[i % rivalModels.length].id;
     const model = cloneRaceModel(models.get(modelId)!, color);
     const clone = model.root;
     applyRaceLivery(clone, i, spec.accent, spec.number);
     const shadowMeshes: THREE.Mesh[] = [];
     clone.traverse((o) => {
-      if (o instanceof THREE.Mesh) shadowMeshes.push(o);
+      if (o instanceof THREE.Mesh && o.castShadow) shadowMeshes.push(o);
     });
     rivals.push({
       root: clone,
@@ -1229,14 +1246,20 @@ function resize() {
   camera.updateProjectionMatrix();
   if (mode === 'garage') {
     const mobile = innerWidth < 1000;
-    camera.fov = mobile ? 49 : 40;
+    const portraitGarage = innerWidth <= 760 && innerHeight > 580;
+    const shortPortrait = portraitGarage && innerHeight < 780;
+    camera.fov = portraitGarage ? (shortPortrait ? 75 : 55) : mobile ? 49 : 40;
     camera.updateProjectionMatrix();
     controls.target.set(0, 0.75, 0);
     camera.setViewOffset(
       innerWidth,
       innerHeight,
       mobile ? -innerWidth * 0.04 : -innerWidth * 0.17,
-      mobile ? -innerHeight * 0.025 : innerHeight * 0.1,
+      portraitGarage
+        ? innerHeight * (shortPortrait ? 0.28 : 0.23)
+        : mobile
+          ? -innerHeight * 0.025
+          : innerHeight * 0.1,
       innerWidth,
       innerHeight,
     );

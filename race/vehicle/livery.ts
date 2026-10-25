@@ -5,6 +5,8 @@ export function applyRaceLivery(
   accent: string,
   number: string,
 ) {
+  // Keep the GTR's authored blue/silver #42 race livery and sponsor artwork.
+  if (root.userData.modelId === 'gtr') return;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
@@ -21,22 +23,27 @@ export function applyRaceLivery(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   root.userData.raceLiveryTexture = texture;
+  const decorated = new Set<THREE.Material>();
   root.traverse((o) => {
     if (
       !(o instanceof THREE.Mesh) ||
       !(o.material instanceof THREE.MeshPhysicalMaterial) ||
       o.material.transparent ||
-      o.material.clearcoat === 0
+      o.material.clearcoat === 0 ||
+      o.material.userData.racePaint === false ||
+      decorated.has(o.material)
     )
       return;
     const material = o.material,
       previous = material.onBeforeCompile.bind(material);
+    decorated.add(material);
     material.onBeforeCompile = (shader, renderer) => {
       previous(shader, renderer);
       shader.uniforms.raceInk = { value: new THREE.Color(accent) };
       shader.uniforms.raceNumber = { value: texture };
       shader.uniforms.racePattern = { value: index % 3 };
       shader.uniforms.raceAero = { value: root.userData.modelId === 'm4' ? 1 : 0 };
+      shader.uniforms.raceHeritage = { value: root.userData.modelId === 'e30' ? 1 : 0 };
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -48,7 +55,7 @@ export function applyRaceLivery(
         );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;',
+        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;uniform float raceHeritage;',
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
@@ -61,6 +68,11 @@ export function applyRaceLivery(
     if(racePattern==2)stripe=smoothstep(.62,.8,abs(vRacePos.x))*(1.-smoothstep(.08,.14,abs(vRacePos.y-.55)))*(1.-smoothstep(1.2,1.5,abs(vRacePos.z)));
     else stripe*=top;
     vec3 ink=raceInk;
+    if(raceHeritage>.5){
+     float band=vRacePos.x+.20*vRacePos.z;
+     stripe=(1.-smoothstep(.10,.12,abs(band)))*top;
+     ink=band<-.035?vec3(.02,.38,.72):(band<.035?vec3(.015,.045,.22):vec3(.72,.015,.045));
+    }
     #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
     ink*=vColor.rgb;
     #endif

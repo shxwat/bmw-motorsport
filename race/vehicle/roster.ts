@@ -14,6 +14,7 @@ export const BMW_MODELS = [
     chassis: 'F90 / SUPER SEDAN',
     power: '617',
     length: 4.98,
+    roof: 1.35,
     yaw: 0,
     file: '',
     paint: /carpaint/i,
@@ -25,6 +26,7 @@ export const BMW_MODELS = [
     chassis: 'G82 / M PERFORMANCE',
     power: '503',
     length: 4.79,
+    roof: 1.35,
     yaw: 0,
     file: 'bmw-m4-competition.glb',
     paint: /^(Mesheszx1Mtl|Meshesbody151Mtl|Mesheslivery1Mtl)$/,
@@ -36,6 +38,7 @@ export const BMW_MODELS = [
     chassis: 'E89 / ENDURANCE GT3',
     power: '515',
     length: 4.46,
+    roof: 1.25,
     yaw: -Math.PI / 2,
     file: 'bmw-z4.glb',
     paint: /^Body1Mtl$/,
@@ -47,10 +50,35 @@ export const BMW_MODELS = [
     chassis: 'E36 / TOURING LEGEND',
     power: '321',
     length: 4.44,
+    roof: 1.15,
     yaw: 0,
     file: 'bmw-e36-m3.glb',
     paint: /^CarPaint$/,
     wheel: /Tire|Textures|SeconadryColor|MainColor/i,
+  },
+  {
+    id: 'e30',
+    name: 'M3 E30',
+    chassis: '1986 / GROUP A ROOTS',
+    power: '200',
+    length: 4.35,
+    roof: 1.18,
+    yaw: 0,
+    file: 'bmw-m3-e30.glb',
+    paint: /^BMW_E30_M3_PAINT$/,
+    wheel: /BMW_E30_M3_(RIM|TIRE)|Brake_Disc|Brembo_Calipers|Logo_Plane/,
+  },
+  {
+    id: 'gtr',
+    name: 'M3 GTR E46',
+    chassis: '2001 / ALMS GT LEGEND',
+    power: '444',
+    length: 4.61,
+    roof: 1.23,
+    yaw: 0,
+    file: 'bmw-m3-gtr-e46.glb',
+    paint: /^CARSKIN_LOGO$/,
+    wheel: /BRAKEDISC|_RIM$|RUBBER_TREAD|CALIPER/,
   },
 ] as const;
 export type BmwModelId = (typeof BMW_MODELS)[number]['id'];
@@ -58,7 +86,7 @@ export function bmwChassis(id: BmwModelId, mounts: WheelMount[]) {
   return {
     length: BMW_MODELS.find((model) => model.id === id)!.length,
     halfWidth: Math.max(...mounts.map((mount) => Math.abs(mount.x))) + 0.12,
-    roof: id === 'm3' ? 1.15 : id === 'z4' ? 1.25 : 1.35,
+    roof: BMW_MODELS.find((model) => model.id === id)!.roof,
   };
 }
 export interface RaceModel {
@@ -87,9 +115,16 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
   scene.rotation.y += spec.yaw;
   scene.updateMatrixWorld(true);
   const sources: THREE.Mesh[] = [];
+  const sourceInstances = new Set<string>();
   scene.traverse((o) => {
-    if (o instanceof THREE.Mesh && !Array.isArray(o.material) && o.material.name !== 'Scene')
-      sources.push(o);
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.name === 'Scene')
+      return;
+    // Some authored exports repeat the same part at the same transform. Keep
+    // distinct wheel instances, but avoid coplanar shells/lights flickering.
+    const key = `${o.geometry.uuid}/${o.material.uuid}/${o.matrixWorld.elements.map((v) => v.toFixed(6)).join(',')}`;
+    if (sourceInstances.has(key)) return;
+    sourceInstances.add(key);
+    sources.push(o);
   });
   const bounds = new THREE.Box3();
   sources.forEach((o) => bounds.union(new THREE.Box3().setFromObject(o)));
@@ -134,8 +169,11 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
             clearcoatRoughness: 0.18,
             envMapIntensity: 0.8,
           })
-        : original.clone();
-      if (/glass|windows|headlight51/i.test(original.name)) {
+        : new THREE.MeshStandardMaterial().copy(original);
+      const glazing =
+        /glass|windows|headlight51/i.test(original.name) ||
+        (id === 'gtr' && /^WINDSHIELD_/.test(original.name));
+      if (glazing) {
         material = new THREE.MeshPhysicalMaterial({
           color: 0x18222b,
           transparent: true,
@@ -148,21 +186,22 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
         });
       }
       material.name = original.name;
+      material.userData.racePaint = paint;
       if (material instanceof THREE.MeshStandardMaterial) {
         material.envMapIntensity = 0.8;
-        if (/glass|windows|headlight51/i.test(original.name)) {
+        if (glazing) {
           material.color.set(0x18222b);
           material.transparent = true;
           material.opacity = 0.6;
           material.depthWrite = false;
           material.roughness = 0.07;
         }
-        if (/taillight_top|RearLights|redlight1Mtl/i.test(original.name)) {
+        if (/taillight_top|RearLights|redlight1Mtl|^BRAKELIGHT_/i.test(original.name)) {
           material.emissive.set(0xe21718);
           material.emissiveIntensity = 0.65;
           brake = material;
         }
-        if (/runningY|^Light$|HeadLights|led111/i.test(original.name)) {
+        if (/runningY|^Light$|HeadLights|led111|E30_M3_HEADLIGHT_REFLECTOR/i.test(original.name)) {
           material.emissive.set(0xc8e5ff);
           material.emissiveIntensity = 1.1;
         }
@@ -231,6 +270,31 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
         'uv',
         new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2),
       );
+    if (id === 'e30' && /E30_M3_TAILLIGHT_REFLECTOR/.test(original.name)) {
+      // The source uses a 10x white emitter for rear lamps and front indicators
+      // together. Separate them so braking lights red at the back, not the nose.
+      const front = material as THREE.MeshStandardMaterial;
+      front.emissive.set(0xff8529);
+      front.emissiveIntensity = 0.25;
+      const rear = front.clone();
+      rear.name = 'E30_RearBrakeLights';
+      rear.emissive.set(0xe21718);
+      rear.emissiveIntensity = 0.65;
+      brake = rear;
+      const position = geo.getAttribute('position');
+      const groups: number[][] = [[], []];
+      for (let i = 0; i < position.count; i += 3) {
+        const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
+        groups[z < -1 ? 1 : 0].push(i, i + 1, i + 2);
+      }
+      groups.forEach((indices, side) => {
+        if (!indices.length) return;
+        geo.setIndex(indices);
+        pieces.push({ geo: geo.toNonIndexed(), material: side ? rear : front, wheel: -1 });
+      });
+      geo.dispose();
+      continue;
+    }
     const wheel = spec.wheel.test(original.name);
     const islands =
       !wheel && id === 'z4' && /Chassis1Mtl|Miscellaneous1Mtl/.test(original.name)
@@ -257,7 +321,7 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
         if (slot === 4) continue;
         wheelBounds[slot].expandByPoint(p);
         wheelClouds[slot].push(p.clone());
-        if (/amdb11_brake\.|Textures|Meshpart7/i.test(original.name))
+        if (/amdb11_brake\.|Textures|Meshpart7|Brake_Disc|BRAKEDISC/i.test(original.name))
           discClouds[slot].push(p.clone());
       }
     }
@@ -279,18 +343,29 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
   }
   const frames = wheelClouds.map((points, i) => wheelFrame(points, discClouds[i]));
   const centers = frames.map((frame) => frame.center);
+  // The E30 was posed with its front wheels turned. Bake that display steer
+  // out of the geometry; gameplay steering starts straight and keeps camber.
+  const restRotations = frames.map((frame, i) =>
+    new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      id === 'e30' && i < 2 ? Math.atan2(frame.axis.z, frame.axis.x) : 0,
+    ),
+  );
   wheelGroups.forEach((w, i) => {
     if (wheelBounds[i].isEmpty()) throw new Error(`Missing physical wheel ${i} in ${id}`);
     w.position.copy(centers[i]);
     w.userData.rollingRadius = frames[i].radius;
-    w.userData.rollAxis = frames[i].axis.toArray();
+    w.userData.rollAxis = frames[i].axis.clone().applyQuaternion(restRotations[i]).toArray();
   });
   const buckets = new Map<
     string,
     { material: THREE.Material; wheel: number; geometries: THREE.BufferGeometry[] }
   >();
   pieces.forEach(({ geo, material, wheel }) => {
-    if (wheel >= 0) geo.translate(-centers[wheel].x, -centers[wheel].y, -centers[wheel].z);
+    if (wheel >= 0)
+      geo
+        .translate(-centers[wheel].x, -centers[wheel].y, -centers[wheel].z)
+        .applyQuaternion(restRotations[wheel]);
     const key = `${material.uuid}/${wheel}`;
     if (!buckets.has(key)) buckets.set(key, { material, wheel, geometries: [] });
     buckets.get(key)!.geometries.push(geo);
@@ -299,12 +374,17 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
     const geometry = mergeGeometries(geometries)!;
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = true;
+    // The shell and wheels cover the car's shadow silhouette. Cabin/glass,
+    // badges and engine details need no second draw in the shadow pass.
+    mesh.castShadow = wheel >= 0 || material.userData.racePaint === true;
     mesh.name = `RaceBatch_${material.name}`;
     (wheel < 0 ? body : wheelGroups[wheel]).add(mesh);
     geometries.forEach((g) => g.dispose());
   });
   addRaceDriver(root, id === 'z4');
+  root.getObjectByName('RaceDriver')?.traverse((object) => {
+    if (object instanceof THREE.Mesh) object.castShadow = false;
+  });
   root.userData.modelId = id;
   return {
     id,
@@ -332,6 +412,7 @@ export function cloneRaceModel(source: RaceModel, color?: string): RaceModel {
           copy instanceof THREE.MeshPhysicalMaterial &&
           !copy.transparent &&
           copy.clearcoat > 0 &&
+          copy.userData.racePaint !== false &&
           color
         ) {
           copy.color.set(color);

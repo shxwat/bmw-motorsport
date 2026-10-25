@@ -25,3 +25,19 @@ Bundled file: `bmw-z4.glb`. SHA-256: `718377deff14bd74e63e27b0c6ad1126f741775756
 Distribution source: [pedrosoandre/carros](https://github.com/pedrosoandre/carros), including its published attribution manifest and model licence record. E36 and Z4 source GLBs are preserved; runtime changes normalize scale/orientation, separate wheel geometry, batch materials, tune paint/glass, and add race liveries and impact deformation.
 
 Existing M5 F90: Cascade Models, [BMW F90 M5 COMPETITON](https://sketchfab.com/Cascade-Models), CC Attribution; see repository README for the original studio asset history.
+
+## BMW M3 E30
+
+Author: [Martin Trafas](https://sketchfab.com/TinoD2). [Original model](https://sketchfab.com/3d-models/free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Bundled file: `bmw-m3-e30.glb`. SHA-256: `b4f28c67d4f61f8ac2573538f63651c1e2e2a6518029dafb8a9fa93b377c0241`.
+
+Meshopt compression; WebP textures limited to 1024px; no geometry simplification. Runtime separates wheels, removes display steer from front axles, adds M-colour stripes and impact deformation.
+
+## BMW M3 GTR E46
+
+Author: [Dave Love SketchFab](https://sketchfab.com/Tyler_Dave). [Original model](https://sketchfab.com/3d-models/2001-bmw-m3-gtr-6bb4d180cd0d454ba62fbfae24fc5155). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Bundled file: `bmw-m3-gtr-e46.glb`. SHA-256: `f6e03555ed53de2f37a80a307b0b708e4ab89ceb3e1da299b69e0242c292f455`.
+
+Meshopt compression; WebP textures limited to 1024px; no geometry simplification. Runtime removes repeated coplanar instances, separates wheels and retains source #42 livery.
