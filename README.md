@@ -23,6 +23,7 @@ Selected cars are prepared once and switch without another asset download or sha
 | Shift / N     | Nitro                             |
 | C             | Chase, bonnet or cinematic camera |
 | R             | Checkpoint recovery               |
+| H             | Horn (it plays La Cucaracha)      |
 | Escape        | Pause                             |
 | L             | Optional racing line              |
 

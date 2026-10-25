@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { BARRIER_OFFSET, type Track } from './path.ts';
+import { surfaceMaterial } from './pbr.ts';
 /** Original arcade-racing venue: concrete underpasses and circuit direction boards. */
 export function createArcadeScenery(track: Track, scene: THREE.Scene) {
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x737d7b, roughness: 0.9 });
+  const concrete = surfaceMaterial('concrete_wall_008', { worldTile: 3.2, color: 0xb9bcb8 });
   const steel = new THREE.MeshStandardMaterial({
     color: 0x253341,
     metalness: 0.72,

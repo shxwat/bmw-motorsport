@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BARRIER_OFFSET } from './path.ts';
 import type { Track } from './path.ts';
+import { surfaceMaterial } from './pbr.ts';
 
 export const VENUE_NAME = 'ALPINE MOTORSPORT PARK';
 export const CROWD_ROWS = 10;
@@ -82,7 +83,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   root.position.copy(start.p);
   root.rotation.y = Math.atan2(-start.t.x, -start.t.z);
   scene.add(root);
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x9a9d98, roughness: 0.88 });
+  const concrete = surfaceMaterial('concrete_wall_008', { worldTile: 3.2, color: 0xd8d8d2 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x18232b, metalness: 0.5, roughness: 0.42 });
   const roofMat = new THREE.MeshStandardMaterial({
     color: 0xb5bfc0,
@@ -249,7 +250,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
     18,
     0.15,
     214,
-    new THREE.MeshStandardMaterial({ color: 0x505b5e, roughness: 0.9 }),
+    surfaceMaterial('asphalt_track', { worldTile: 4, color: 0xb9bec2, metalness: 0 }),
   );
   box(28, 3.2, -72, 15, 6.4, 168, concrete);
   box(28, 6.6, -72, 16, 0.3, 171, roofMat);
@@ -270,7 +271,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
       sx: 0.1,
       sy: 3.4,
       sz: 12.2,
-      color: i % 2 ? 0x2b363d : 0x3d4950,
+      color: i % 2 ? 0x9aa3a8 : 0xc4cacd,
     });
     pillars.push({ x: 20.2, y: 2.8, z: z - 7.1, sx: 0.7, sy: 5.6, sz: 0.7 });
     sign(String(i + 1).padStart(2, '0'), 20.3, 4.2, z, 3, 0.7, -Math.PI / 2, '#d5dfd9', '#18272e');
@@ -279,7 +280,7 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   }
   batch(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ roughness: 0.65 }),
+    new THREE.MeshStandardMaterial({ map: shutterTexture(), roughness: 0.5, metalness: 0.55 }),
     shutters,
   );
   batch(new THREE.BoxGeometry(1, 1, 1), white, [...pillars, ...pitLines]);
@@ -401,4 +402,28 @@ export function createVenue(track: Track, scene: THREE.Scene) {
       flagTime.value = elapsed;
     },
   };
+}
+/** Ribbed roller shutter with grime collecting toward the floor. */
+function shutterTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c9cdd0';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 8) {
+    ctx.fillStyle = '#8d9397';
+    ctx.fillRect(0, y, 256, 2);
+    ctx.fillStyle = '#e6e9ea';
+    ctx.fillRect(0, y + 2, 256, 1);
+  }
+  const grime = ctx.createLinearGradient(0, 160, 0, 256);
+  grime.addColorStop(0, 'rgba(40,36,30,0)');
+  grime.addColorStop(1, 'rgba(40,36,30,.45)');
+  ctx.fillStyle = grime;
+  ctx.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

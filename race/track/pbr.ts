@@ -1,0 +1,96 @@
+import * as THREE from 'three';
+/** CC0 Poly Haven surface sets bundled under public/textures/pbr (diffuse, GL normal, AO/rough/metal). */
+export type SurfaceSet =
+  | 'asphalt_track'
+  | 'sparse_grass'
+  | 'gravel_floor_02'
+  | 'concrete_wall_008'
+  | 'metal_plate'
+  | 'rusty_metal_02';
+const loader = new THREE.TextureLoader();
+const cache = new Map<string, THREE.Texture>(),
+  views = new Map<string, THREE.Texture[]>();
+function load(set: SurfaceSet, map: 'diff' | 'nor_gl' | 'arm') {
+  const key = `${set}_${map}`;
+  let texture = cache.get(key);
+  if (!texture) {
+    views.set(key, []);
+    // Repeat views share the image source but need their own version bump once it arrives.
+    texture = loader.load(`/textures/pbr/${key}.webp`, () =>
+      views.get(key)!.forEach((v) => (v.needsUpdate = true)),
+    );
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    texture.colorSpace = map === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    cache.set(key, texture);
+  }
+  return texture;
+}
+interface SurfaceOptions {
+  repeat?: [number, number];
+  color?: THREE.ColorRepresentation;
+  normalScale?: number;
+  metalness?: number;
+  roughness?: number;
+  /** Map in world metres per tile instead of mesh UVs (boxes and instanced structures). */
+  worldTile?: number;
+}
+/** One shared texture upload per set; each material gets its own repeat via cloned texture views. */
+export function surfaceMaterial(set: SurfaceSet, options: SurfaceOptions = {}) {
+  const view = (map: 'diff' | 'nor_gl' | 'arm') => {
+    const base = load(set, map);
+    if (!options.repeat) return base;
+    const t = base.clone();
+    t.repeat.set(...options.repeat);
+    if (base.image) t.needsUpdate = true;
+    views.get(`${set}_${map}`)!.push(t);
+    return t;
+  };
+  const arm = view('arm');
+  const material = new THREE.MeshStandardMaterial({
+    map: view('diff'),
+    normalMap: view('nor_gl'),
+    normalScale: new THREE.Vector2(options.normalScale ?? 1, options.normalScale ?? 1),
+    aoMap: arm,
+    aoMapIntensity: 0.8,
+    roughnessMap: arm,
+    metalnessMap: arm,
+    roughness: options.roughness ?? 1,
+    metalness: options.metalness ?? 1,
+    color: options.color ?? 0xffffff,
+  });
+  if (options.worldTile) worldProjected(material, options.worldTile);
+  return material;
+}
+/** Box-projects every map from world position, so scaled boxes keep a consistent texel size. */
+export function worldProjected(material: THREE.MeshStandardMaterial, tile: number) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+ vec4 tpWorld=vec4(transformed,1.);vec3 tpN=objectNormal;
+ #ifdef USE_INSTANCING
+ tpWorld=instanceMatrix*tpWorld;tpN=mat3(instanceMatrix)*tpN;
+ #endif
+ tpWorld=modelMatrix*tpWorld;tpN=abs(normalize(mat3(modelMatrix)*tpN));
+ vec2 tpUv=(tpN.y>max(tpN.x,tpN.z)?tpWorld.xz:tpN.x>tpN.z?tpWorld.zy:tpWorld.xy)/${tile.toFixed(3)};
+ #ifdef USE_MAP
+ vMapUv=tpUv;
+ #endif
+ #ifdef USE_NORMALMAP
+ vNormalMapUv=tpUv;
+ #endif
+ #ifdef USE_ROUGHNESSMAP
+ vRoughnessMapUv=tpUv;
+ #endif
+ #ifdef USE_METALNESSMAP
+ vMetalnessMapUv=tpUv;
+ #endif
+ #ifdef USE_AOMAP
+ vAoMapUv=tpUv;
+ #endif`,
+    );
+  };
+  material.customProgramCacheKey = () => `world-projected-${tile}`;
+  return material;
+}

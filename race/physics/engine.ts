@@ -5,6 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { rampGeometry } from '../track/ramps.ts';
 import { RAMPS, STUNT_GAP } from '../track/stunt-layout.ts';
+import { PROP_SHAPES, type PropKind, type PropSpec } from '../track/props.ts';
 import { roadRibbon } from '../track/ribbon.ts';
 import {
   ROAD_HALF,
@@ -25,6 +26,8 @@ const VISUAL_OFFSET = new THREE.Vector3(0, -0.5, 0);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
 const init = RAPIER.init();
+/** Collider owner id for loose trackside props; never a car, never a barrier impact. */
+export const PROP_OWNER = -2;
 export interface PhysicalImpact {
   a: number;
   b: number;
@@ -285,7 +288,10 @@ export class PhysicsCar {
       dt,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
-      (collider) => this.engine.owners.get(collider.handle) !== this.id,
+      (collider) => {
+        const owner = this.engine.owners.get(collider.handle);
+        return owner !== this.id && owner !== PROP_OWNER;
+      },
     );
   }
   capture() {
@@ -340,6 +346,17 @@ export class RacePhysics {
   readonly cars: PhysicsCar[] = [];
   readonly owners = new Map<number, number>();
   onImpact?: (event: PhysicalImpact) => void;
+  /** First real knock on a resting prop: kind, layout index and speed in m/s. */
+  onPropHit?: (kind: PropKind, index: number, speed: number) => void;
+  readonly props: {
+    body: RAPIER.RigidBody;
+    spec: PropSpec;
+    hit: boolean;
+    position: THREE.Vector3;
+    rotation: THREE.Quaternion;
+  }[] = [];
+  /** Indices of props that moved during the last step(), for instanced pose upload. */
+  readonly movedProps = new Set<number>();
   readonly track: Track;
   constructor(track: Track, terrain?: THREE.BufferGeometry) {
     this.track = track;
@@ -414,6 +431,55 @@ export class RacePhysics {
       }
     }
   }
+  addProps(layout: PropSpec[]) {
+    for (const spec of layout) {
+      const rotation = new THREE.Quaternion().setFromAxisAngle(UP, spec.yaw);
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(spec.position.x, spec.position.y, spec.position.z)
+          .setRotation(rotation)
+          .setCanSleep(true)
+          .setSleeping(true)
+          .setLinearDamping(0.05)
+          .setAngularDamping(0.25),
+      );
+      const [x, y, z] = PROP_SHAPES[spec.kind].half,
+        shape =
+          spec.kind === 'cone'
+            ? RAPIER.ColliderDesc.cone(y, x)
+            : spec.kind === 'drum'
+              ? RAPIER.ColliderDesc.cylinder(y, x)
+              : RAPIER.ColliderDesc.cuboid(x, y, z);
+      const collider = this.world.createCollider(
+        shape
+          .setMass(PROP_SHAPES[spec.kind].mass)
+          .setFriction(0.65)
+          .setRestitution(spec.kind === 'cone' ? 0.35 : 0.15),
+        body,
+      );
+      this.owners.set(collider.handle, PROP_OWNER);
+      this.props.push({
+        body,
+        spec,
+        hit: false,
+        position: spec.position.clone(),
+        rotation,
+      });
+    }
+  }
+  resetProps() {
+    this.props.forEach((p, i) => {
+      p.body.setTranslation(p.spec.position, false);
+      p.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP, p.spec.yaw), false);
+      p.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+      p.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+      p.body.sleep();
+      p.hit = false;
+      p.position.copy(p.spec.position);
+      p.rotation.setFromAxisAngle(UP, p.spec.yaw);
+      this.movedProps.add(i);
+    });
+  }
   addCar(id: number, mounts = DEFAULT_MOUNTS) {
     const car = new PhysicsCar(this, id, mounts);
     this.cars.push(car);
@@ -431,7 +497,7 @@ export class RacePhysics {
         c2 = this.world.getCollider(event.collider2());
       const a = this.owners.get(c1.handle) ?? -1,
         b = this.owners.get(c2.handle) ?? -1;
-      if (a < 0 && b < 0) return;
+      if ((a < 0 && b < 0) || a === PROP_OWNER || b === PROP_OWNER) return;
       const speed =
         (event.totalForceMagnitude() * PHYSICS_STEP) / (b >= 0 && a >= 0 ? MASS * 0.5 : MASS);
       if (speed < 0.3) return;
@@ -456,6 +522,19 @@ export class RacePhysics {
       car.capture();
       car.stunt.step(car, PHYSICS_STEP);
     }
+    this.props.forEach((p, i) => {
+      if (p.body.isSleeping()) return;
+      p.position.copy(p.body.translation());
+      p.rotation.copy(p.body.rotation());
+      this.movedProps.add(i);
+      if (p.hit) return;
+      const v = p.body.linvel(),
+        speed = Math.hypot(v.x, v.y, v.z);
+      if (speed > 2.5) {
+        p.hit = true;
+        this.onPropHit?.(p.spec.kind, i, speed);
+      }
+    });
   }
   dispose() {
     this.queue.free();

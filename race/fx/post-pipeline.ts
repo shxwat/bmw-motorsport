@@ -62,7 +62,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer) {
     new EffectPass(
       initialCamera,
       tone,
-      new BrightnessContrastEffect({ brightness: -0.015, contrast: 0.12 }),
+      new BrightnessContrastEffect({ brightness: -0.02, contrast: 0.2 }),
       smaa,
       vignette,
     ),

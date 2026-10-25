@@ -64,6 +64,8 @@ import { createStuntDirector } from './camera/stunt-director.ts';
 import { createRaceCamera } from './camera/chase.ts';
 import { RAMPS } from './track/stunt-layout.ts';
 import { createLegacyHud } from './ui/legacy-hud.ts';
+import { propLayout, createPropVisuals, type PropKind } from './track/props.ts';
+import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -194,6 +196,44 @@ const stuntDirector = createStuntDirector();
 let renderCamera: THREE.PerspectiveCamera = camera;
 let lastStuntText = '';
 let finalStuntNotice = false;
+let props: ReturnType<typeof createPropVisuals> | undefined;
+let commentaryTimer = 0;
+const booth = new Commentator((line) => {
+  $('commentary-line').textContent = line;
+  $('commentary').classList.add('visible');
+  commentaryTimer = 3.4;
+});
+function commentate(event: CommentaryEvent, priority = false) {
+  if (mode === 'racing' || mode === 'finished')
+    booth.say(event, performance.now() / 1000, priority);
+}
+const PROP_NAMES: Record<PropKind, [string, number]> = {
+  cone: ['CONE DOWN', 10],
+  box: ['FRAGILE PARCEL', 15],
+  drum: ['OIL DRUM', 25],
+  toilet: ['PORTALOO DESTROYED', 100],
+};
+function handlePropHit(kind: PropKind, index: number, speed: number) {
+  const where = dynamics.props[index].position;
+  // Credit whoever is actually next to it; rivals smash things too.
+  let nearest = -1,
+    best = 7;
+  dynamics.cars.forEach((c, i) => {
+    const d = c.current.position.distanceTo(where);
+    if (d < best) {
+      best = d;
+      nearest = i;
+    }
+  });
+  if (where.distanceTo(player.current.position) < 45) audio.prop(kind, speed);
+  if (nearest !== 0) return;
+  commentate(kind, kind === 'toilet');
+  if (raceMode.id === 'stunt') {
+    const [label, points] = PROP_NAMES[kind];
+    player.stunt.score += points;
+    setNotice(`${label} · +${points} CHAOS`, 1.1);
+  }
+}
 const stuntHud = document.createElement('div');
 stuntHud.className = 'stunt-hud';
 document.body.append(stuntHud);
@@ -544,6 +584,9 @@ void (async () => {
         audio.landing(player.stunt.perfect);
         tyreFeedback.landing(player);
         setNotice(player.stunt.perfect ? 'PERFECT LANDING · +45% NITRO' : 'LANDING · +NITRO', 1.8);
+        if (player.stunt.rotation >= Math.PI * 2) commentate('barrel', true);
+        else if (player.stunt.perfect) commentate('perfect');
+        else if (player.stunt.airtime > 1.4) commentate('big-air');
       }
     };
     rivals.forEach((r, i) => {
@@ -552,6 +595,11 @@ void (async () => {
       r.lap = new LapProgress(track.length, 0);
     });
     dynamics.onImpact = handleImpact;
+    const layout = propLayout(track);
+    dynamics.addProps(layout);
+    props = createPropVisuals(world!.scene, layout);
+    props.update(dynamics.props, dynamics.props.keys());
+    dynamics.onPropHit = handlePropHit;
     await prewarmRace(
       renderer,
       camera,
@@ -610,6 +658,9 @@ function startRace(demo = false) {
   nearMissAhead.clear();
   pendingImpacts.length = 0;
   rivalImpactTimes.clear();
+  dynamics?.resetProps();
+  booth.reset();
+  $('commentary').classList.remove('visible');
   impactFlash = 0;
   impactCooldown = 0;
   playerRecovery.reset();
@@ -783,6 +834,7 @@ function reset() {
   impact = 0;
   snapCamera();
   setNotice('BACK ON TRACK · GO GET THEM', 2);
+  commentate('recover');
 }
 $('reset').onclick = reset;
 window.addEventListener('keydown', (e) => {
@@ -826,6 +878,10 @@ window.addEventListener('keydown', (e) => {
       setNotice(`RACING LINE ${guideEnabled ? 'ON' : 'OFF'}`, 1.5);
     }
     if (k === 'r') reset();
+    if (k === 'h') {
+      audio.horn();
+      commentate('horn');
+    }
   }
   keys.add(k);
 });
@@ -924,6 +980,7 @@ function finishRace() {
     )
     .join('');
   if (placement === 1) audio.victory();
+  commentate(placement === 1 ? 'win' : 'lose', true);
 }
 let activeDrive: DriveInput = input();
 function handleImpact(event: PhysicalImpact) {
@@ -962,8 +1019,13 @@ function handleImpact(event: PhysicalImpact) {
       impactCooldown = 0.16;
       audio.crash(event.speed);
       if (event.speed > 10) crashSlowMo = 0.14;
-      if (state.wrecked > 0) setNotice('HEAVY IMPACT · R TO RECOVER', 2);
-      else if (event.speed > 8) setNotice('CONTACT · BODY DAMAGE', 1.1);
+      if (state.wrecked > 0) {
+        setNotice('HEAVY IMPACT · R TO RECOVER', 2);
+        commentate('wrecked', true);
+      } else if (event.speed > 8) {
+        setNotice('CONTACT · BODY DAMAGE', 1.1);
+        commentate('crash');
+      }
     }
   }
 }
@@ -1061,6 +1123,7 @@ function physics(dt: number) {
       rewardNitro(state, 0.18);
       nearMissTimes.set(i, time);
       setNotice('NEAR MISS · +NITRO', 1.1);
+      commentate('near-miss');
     }
     nearMissAhead.set(i, ahead);
   }
@@ -1120,6 +1183,7 @@ function updateRace(dt: number) {
       world!.setLights(0, true);
       world!.setGuide(guideEnabled);
       $('countdown').textContent = 'GO';
+      commentate('start', true);
       setNotice(
         showcase
           ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL'
@@ -1176,6 +1240,10 @@ function updateRace(dt: number) {
     );
     contactShadows[i + 1].rotation.set(0, r.physical!.state.yaw, 0);
   });
+  if (props && dynamics.movedProps.size) {
+    props.update(dynamics.props, dynamics.movedProps);
+    dynamics.movedProps.clear();
+  }
   frameProfiler.mark('poses');
   flushImpactEffects();
   frameProfiler.mark('damage');
@@ -1220,16 +1288,26 @@ function updateRace(dt: number) {
   impactFlash *= Math.exp(-6 * dt);
   $('impact-flash').style.opacity = String(impactFlash);
   document.body.classList.toggle('boosting', mode === 'racing' && state.boost > 0.25);
+  if (commentaryTimer > 0) {
+    commentaryTimer -= dt;
+    if (commentaryTimer <= 0) $('commentary').classList.remove('visible');
+  }
   if (noticeTimer > 0) {
     noticeTimer -= dt;
     if (noticeTimer <= 0) $('notice').style.display = 'none';
   }
   frameProfiler.mark('camera-and-effects');
-  lastPlace =
+  const place =
     hud.update(
       { state, progress, time, mode, rivals, raceMode, score: player.stunt.score },
       mode === 'finished' ? 1 : dt,
     ) ?? lastPlace;
+  if (place !== lastPlace && mode === 'racing' && raceMode.id !== 'stunt' && time > 4) {
+    if (place === 1) commentate('first');
+    else if (place === RACE_GRID.length) commentate('last');
+    else commentate(place < lastPlace ? 'overtake' : 'overtaken');
+  }
+  lastPlace = place;
   audio.update(
     state.rpm,
     activeDrive.throttle,

@@ -208,4 +208,87 @@ export class DrivingAudio {
     o.start(t);
     o.stop(t + 0.15);
   }
+  /** Two-tone musical air horn playing the first phrase of La Cucaracha (traditional). */
+  horn() {
+    this.start();
+    const ctx = this.ctx!,
+      t = ctx.currentTime;
+    const notes: [number, number][] = [
+      [392, 0.12],
+      [392, 0.12],
+      [392, 0.12],
+      [523.25, 0.3],
+      [659.25, 0.4],
+      [392, 0.12],
+      [392, 0.12],
+      [392, 0.12],
+      [523.25, 0.3],
+      [659.25, 0.5],
+    ];
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 2400;
+    tone.connect(this.master!);
+    let at = t;
+    for (const [frequency, length] of notes) {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, at);
+      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.015);
+      gain.gain.setValueAtTime(0.16, at + length - 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+      gain.connect(tone);
+      for (const detune of [-8, 8]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = frequency;
+        o.detune.value = detune;
+        o.connect(gain);
+        o.start(at);
+        o.stop(at + length + 0.02);
+      }
+      at += length + 0.03;
+    }
+  }
+  /** Plastic thock, cardboard crunch, oil-drum clang or a portable toilet going over. */
+  prop(kind: 'cone' | 'box' | 'drum' | 'toilet', strength: number) {
+    this.start();
+    const ctx = this.ctx!,
+      t = ctx.currentTime,
+      level = Math.min(1, 0.35 + strength / 30);
+    if (kind === 'drum') {
+      for (const [frequency, decay] of [
+        [211, 0.9],
+        [348, 0.6],
+        [517, 0.45],
+      ]) {
+        const o = ctx.createOscillator(),
+          g = ctx.createGain();
+        o.frequency.value = frequency * (0.95 + Math.random() * 0.1);
+        g.gain.setValueAtTime(0.14 * level, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+        o.connect(g);
+        g.connect(this.master!);
+        o.start(t);
+        o.stop(t + decay);
+      }
+    }
+    const length = kind === 'toilet' ? 0.6 : 0.16,
+      buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * length), ctx.sampleRate),
+      data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] =
+        (Math.random() * 2 - 1) * Math.exp((-i / data.length) * (kind === 'toilet' ? 3 : 7));
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = { cone: 900, box: 520, drum: 1400, toilet: 380 }[kind];
+    filter.Q.value = kind === 'cone' ? 3 : 0.9;
+    const gain = ctx.createGain();
+    gain.gain.value = (kind === 'toilet' ? 0.9 : 0.45) * level;
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master!);
+    noise.start(t);
+  }
 }

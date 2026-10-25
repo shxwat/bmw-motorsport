@@ -6,7 +6,9 @@ import { createStuntFeatures } from './ramps.ts';
 import { roadRibbon } from './ribbon.ts';
 import { createVenue } from './venue.ts';
 import { createArcadeScenery } from './scenery.ts';
-import { surfaceTexture, asphaltTexture, rubberTexture } from './textures.ts';
+import { surfaceTexture, rubberTexture } from './textures.ts';
+import { surfaceMaterial } from './pbr.ts';
+import { createSponsorBoards, createTyreWalls, armcoGeometry, kerbGeometry } from './trackside.ts';
 import {
   ROAD_HALF,
   SHOULDER_EDGE,
@@ -52,7 +54,7 @@ export function sky(scene: THREE.Scene) {
 }
 export function createWorld(track: Track) {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x8b9ba5, 0.00052);
+  scene.fog = new THREE.FogExp2(0x9aa6ad, 0.00036);
   const skyDome = sky(scene);
   scene.add(new THREE.HemisphereLight(0xb9d4ee, 0x333b48, 0.45));
   const sun = new THREE.DirectionalLight(0xffcb98, 3.2);
@@ -78,22 +80,34 @@ export function createWorld(track: Track) {
     return m;
   }
   createStuntFeatures(scene, track);
-  const asphaltTex = asphaltTexture();
-  const surface = asphaltMaps();
-  for (const texture of [asphaltTex, surface.normalMap, surface.roughnessMap])
-    texture.repeat.set((ROAD_HALF * 2) / 8, 4);
-  ribbon(
-    -ROAD_HALF,
-    ROAD_HALF,
-    new THREE.MeshStandardMaterial({
-      map: asphaltTex,
-      roughness: 1,
-      normalMap: surface.normalMap,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      roughnessMap: surface.roughnessMap,
-      metalness: 0,
-    }),
-  );
+  // Photographed track asphalt in 4 m tiles; a low-frequency world tint breaks up repetition.
+  const asphalt = surfaceMaterial('asphalt_track', {
+    repeat: [(ROAD_HALF * 2) / 2.5, 12.8],
+    // The scan is fresh black tar (~0.015 albedo); weathered track asphalt sits near 0.09.
+    color: new THREE.Color(4.5, 4.9, 5.2),
+    normalScale: 1.3,
+    metalness: 0,
+  });
+  asphalt.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvRoadWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+ float patchy=sin(vRoadWorld.x*.043+sin(vRoadWorld.z*.031)*2.)*sin(vRoadWorld.z*.037+vRoadWorld.x*.011);
+ diffuseColor.rgb*=.92+patchy*.08;`,
+      );
+  };
+  asphalt.customProgramCacheKey = () => 'track-asphalt-v2';
+  ribbon(-ROAD_HALF, ROAD_HALF, asphalt);
+  // The procedural maps remain the fallback grain under the photographed set.
+  void asphaltMaps;
   const deposits = new THREE.MeshStandardMaterial({
     map: rubberTexture(),
     transparent: true,
@@ -103,13 +117,25 @@ export function createWorld(track: Track) {
     polygonOffsetFactor: -1,
   });
   ribbon(-ROAD_HALF, ROAD_HALF, deposits, 0.005);
-  const shoulder = new THREE.MeshStandardMaterial({ color: 0x405446, roughness: 1 });
+  const shoulder = surfaceMaterial('sparse_grass', {
+    repeat: [4, 10],
+    color: new THREE.Color(0.75, 1.85, 3.2),
+    metalness: 0,
+  });
   ribbon(-SHOULDER_EDGE, -ROAD_HALF, shoulder, -0.012);
   ribbon(ROAD_HALF, SHOULDER_EDGE, shoulder, -0.012);
-  const escape = new THREE.MeshStandardMaterial({ color: 0x4e5555, roughness: 0.85 });
+  const escape = surfaceMaterial('asphalt_track', {
+    repeat: [8, 10],
+    color: new THREE.Color(3.9, 4.2, 4.5),
+    metalness: 0,
+  });
   ribbon(-ESCAPE_EDGE, -SHOULDER_EDGE, escape, -0.018);
   ribbon(SHOULDER_EDGE, ESCAPE_EDGE, escape, -0.018);
-  const gravel = new THREE.MeshStandardMaterial({ color: 0xa39b82, roughness: 1 });
+  const gravel = surfaceMaterial('gravel_floor_02', {
+    repeat: [12, 14],
+    color: 0xd9cdb0,
+    metalness: 0,
+  });
   ribbon(-GRAVEL_EDGE, -ESCAPE_EDGE, gravel, -0.07);
   ribbon(ESCAPE_EDGE, GRAVEL_EDGE, gravel, -0.07);
   const white = new THREE.MeshStandardMaterial({ color: 0xd3d4c9, roughness: 0.9 });
@@ -148,23 +174,26 @@ export function createWorld(track: Track) {
     const q = track.at(d),
       yaw = Math.atan2(q.t.x, q.t.z);
     [-1, 1].forEach((side) => {
+      // Turn the profile around on the left so its raised lip always faces the run-off.
       curbs.push({
         p: q.p
           .clone()
           .addScaledVector(q.right, side * (ROAD_HALF - 0.2))
-          .add(new THREE.Vector3(0, 0.025, 0)),
-        yaw,
-        pitch: -Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
-        color: Math.floor(d / 3) % 2 ? 0xd1d2c7 : 0x973c32,
+          .add(new THREE.Vector3(0, 0.004, 0)),
+        yaw: yaw + (side < 0 ? Math.PI : 0),
+        pitch: -side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
+        color: Math.floor(d / 3) % 2 ? 0xe4e4dc : 0xb1271d,
       });
-      rails.push({
-        p: q.p
-          .clone()
-          .addScaledVector(q.right, side * BARRIER_OFFSET)
-          .add(new THREE.Vector3(0, 0.8, 0)),
-        yaw,
-        pitch: -Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
-      });
+      // Double W-beam: two galvanised rails, faces toward the circuit.
+      for (const h of [0.55, 0.98])
+        rails.push({
+          p: q.p
+            .clone()
+            .addScaledVector(q.right, side * BARRIER_OFFSET)
+            .add(new THREE.Vector3(0, h, 0)),
+          yaw: yaw + (side > 0 ? Math.PI : 0),
+          pitch: side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
+        });
       if (Math.floor(d / 3) % 2 === 0)
         posts.push({
           p: q.p
@@ -176,20 +205,22 @@ export function createWorld(track: Track) {
     });
   }
   instances(
-    new THREE.BoxGeometry(0.65, 0.06, 3),
-    new THREE.MeshStandardMaterial({ roughness: 0.85 }),
+    kerbGeometry(),
+    new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02 }),
     curbs,
   );
+  const galvanised = new THREE.MeshStandardMaterial({
+    color: 0xc3c9cc,
+    metalness: 0.92,
+    roughness: 0.34,
+  });
+  instances(armcoGeometry(), galvanised, rails).castShadow = true;
   instances(
-    new THREE.BoxGeometry(0.18, 0.4, 3.12),
-    new THREE.MeshStandardMaterial({ color: 0x939d9b, metalness: 0.6, roughness: 0.45 }),
-    rails,
-  );
-  instances(
-    new THREE.BoxGeometry(0.15, 0.9, 0.15),
-    new THREE.MeshStandardMaterial({ color: 0x596561 }),
+    new THREE.BoxGeometry(0.11, 1.15, 0.16).translate(0, 0.17, 0),
+    new THREE.MeshStandardMaterial({ color: 0x737b7e, metalness: 0.85, roughness: 0.5 }),
     posts,
   );
+  createTyreWalls(track, scene);
 
   // Terrain blends into the road shoulder, avoiding intersections with the driveable surface.
   const ground = terrainGeometry(track),
@@ -197,23 +228,23 @@ export function createWorld(track: Track) {
   for (let i = 0; i < ground.attributes.position.count; i++) {
     const x = ground.attributes.position.getX(i),
       z = ground.attributes.position.getZ(i);
-    const variation = 0.96 + Math.sin(x * 0.019 + Math.sin(z * 0.011)) * Math.cos(z * 0.023) * 0.07;
-    const c = new THREE.Color(0x435441).multiplyScalar(variation);
+    // Mown infield green drifting toward dry summer patches over tens of metres.
+    const dry =
+      0.5 + 0.5 * Math.sin(x * 0.013 + Math.sin(z * 0.009) * 2.1) * Math.cos(z * 0.017 - x * 0.004);
+    // Linear multipliers on the yellow-brown grass scan: mown green, sun-dried in patches.
+    const c = new THREE.Color(0.72, 1.8, 3.1)
+      .lerp(new THREE.Color(1.15, 1.45, 1.9), dry * 0.6)
+      .multiplyScalar(0.92 + Math.sin(x * 0.11) * Math.cos(z * 0.09) * 0.05);
     colors.push(c.r, c.g, c.b);
   }
   ground.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   ground.computeVertexNormals();
-  const grass = surfaceTexture('grass');
-  const terrain = new THREE.Mesh(
-    ground,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: grass,
-      bumpMap: grass,
-      bumpScale: 0.1,
-      roughness: 1,
-    }),
-  );
+  const grassMaterial = surfaceMaterial('sparse_grass', {
+    repeat: [460, 460],
+    metalness: 0,
+  });
+  grassMaterial.vertexColors = true;
+  const terrain = new THREE.Mesh(ground, grassMaterial);
   const gap = track.at((STUNT_GAP.start + STUNT_GAP.end) / 2);
   terrain.material.onBeforeCompile = (shader) => {
     shader.uniforms.gapCenter = { value: gap.p };
@@ -227,12 +258,21 @@ export function createWorld(track: Track) {
     shader.fragmentShader =
       'varying vec3 vGapWorld; uniform vec3 gapCenter;uniform vec3 gapRight;uniform vec3 gapForward;\n' +
       shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>',
-      '#include <clipping_planes_fragment>\nvec3 gd=vGapWorld-gapCenter;if(abs(dot(gd,gapRight))<20. && abs(dot(gd,gapForward))<14.1)discard;',
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\nvec3 gd=vGapWorld-gapCenter;if(abs(dot(gd,gapRight))<20. && abs(dot(gd,gapForward))<14.1)discard;',
+      )
+      // Two incommensurate scales of the same grass hide the tile grid at distance.
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+ vec4 grassNear=texture2D(map,vMapUv),grassFar=texture2D(map,vMapUv*.173+vec2(.31,.67));
+ diffuseColor*=mix(grassNear,grassFar,.45);
+ #endif`,
+      );
   };
-  terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut';
+  terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut-v2';
   terrain.receiveShadow = true;
   scene.add(terrain);
   // A continuous ridged massif: layered frequencies make irregular rock faces and summits.
@@ -368,37 +408,7 @@ export function createWorld(track: Track) {
     new THREE.MeshStandardMaterial({ color: 0x7e8d8e, metalness: 0.6, roughness: 0.6 }),
     highPosts,
   );
-  const boardCanvas = document.createElement('canvas');
-  boardCanvas.width = 1024;
-  boardCanvas.height = 128;
-  const bc = boardCanvas.getContext('2d')!;
-  bc.fillStyle = '#19232a';
-  bc.fillRect(0, 0, 1024, 128);
-  bc.fillStyle = '#e8e8df';
-  bc.font = 'italic 700 49px Arial';
-  bc.textAlign = 'center';
-  bc.fillText('M / DRIVE     MOTORSPORT', 512, 83);
-  bc.fillStyle = '#b84532';
-  bc.fillRect(0, 112, 1024, 16);
-  const boardMap = new THREE.CanvasTexture(boardCanvas);
-  boardMap.colorSpace = THREE.SRGBColorSpace;
-  const boards: { p: THREE.Vector3; yaw: number }[] = [];
-  for (let d = 190; d < track.length; d += 145) {
-    const q = track.at(d);
-    for (const side of [-1, 1])
-      boards.push({
-        p: q.p
-          .clone()
-          .addScaledVector(q.right, side * (BARRIER_OFFSET - 0.12))
-          .add(new THREE.Vector3(0, 0.85, 0)),
-        yaw: Math.atan2(q.t.x, q.t.z) + (side * Math.PI) / 2,
-      });
-  }
-  instances(
-    new THREE.PlaneGeometry(11, 1.1),
-    new THREE.MeshStandardMaterial({ map: boardMap, side: THREE.DoubleSide, roughness: 0.85 }),
-    boards,
-  );
+  createSponsorBoards(track, scene);
   const venue = createVenue(track, scene);
   let elapsed = 0;
   // A small pool ahead of the driver, not thousands of permanent guide meshes.

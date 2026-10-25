@@ -491,6 +491,46 @@ body.racing .brand b {
   display: none;
   white-space: nowrap;
 }
+#commentary {
+  position: absolute;
+  top: calc(23% + 44px);
+  left: 50%;
+  max-width: min(640px, calc(100vw - 32px));
+  transform: translate(-50%, -6px);
+  display: flex;
+  align-items: stretch;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+#commentary.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#commentary span {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: #e2231a;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  white-space: nowrap;
+}
+#commentary p {
+  margin: 0;
+  padding: 8px 14px;
+  background: #0d1318e6;
+  color: #fff;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 19px;
+  letter-spacing: 0.2px;
+}
 .map-wrap {
   position: absolute;
   bottom: 75px;
