@@ -100,12 +100,18 @@ export class PhysicsCar {
    * heading lines up with the direction of travel, so jumps land on four wheels. A planned
    * barrel roll is tracked as a smooth 360° about the launch axis, finished before touchdown.
    */
-  airStabilise(flying = true) {
+  airStabilise(flying = true, steer = 0) {
     const v = this.velocity,
       flat = new THREE.Vector3(v.x, 0, v.z);
     const heading =
       flat.lengthSq() > 9 ? flat.normalize() : this.forward.clone().setY(0).normalize();
     if (heading.dot(this.forward) < 0) heading.negate();
+    if (flying && steer) {
+      // Air steering: the car yaws toward the held direction and bends its flight path with it.
+      const side = heading.clone().applyAxisAngle(UP, Math.PI / 2);
+      this.body.addForce(side.multiplyScalar(steer * MASS * 6), true);
+      heading.applyAxisAngle(UP, steer * 0.32);
+    }
     // Rising, the nose follows the flight path; falling, it settles onto the road's own slope
     // so all four tyres meet the ground together.
     const flight = THREE.MathUtils.clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)) * 0.55, -0.3, 0.22);
@@ -147,7 +153,11 @@ export class PhysicsCar {
     // Critically damped per axis, scaled by the chassis inertia (pitch, yaw, roll).
     const inertia = [3100, 3400, 700],
       // On one wheel (a drift, a kerb) only keep the roof up; heading belongs to the tyres.
-      stiffness = rolling ? [26, 9, 90] : flying ? [26, 9, 34] : [14, 0, 20],
+      stiffness = rolling
+        ? [26, steer ? 16 : 9, 90]
+        : flying
+          ? [26, steer ? 16 : 9, 34]
+          : [14, 0, 20],
       damping = rolling ? [9, 5, 18] : flying ? [9, 5, 10] : [6, 0, 7];
     const torque = new THREE.Vector3(
       inertia[0] * (stiffness[0] * localError.x - damping[0] * localRate.x),
@@ -354,7 +364,7 @@ export class PhysicsCar {
           .multiplyScalar(-Math.sign(s.speed) * MASS * (0.18 + speed * speed * 0.0007)),
         true,
       );
-    } else this.airStabilise(this.grounded === 0);
+    } else this.airStabilise(this.grounded === 0, input.steer);
     if (this.up.y < 0.15 && speed < 6) this.flippedTime += dt;
     else this.flippedTime = 0;
     if (this.flippedTime > 1.2) this.recovering = true;

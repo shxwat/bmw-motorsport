@@ -72,13 +72,15 @@ test('underpass is a real road gap and perfect landing rewards nitro', async () 
     for (let i = 0; i < 500 && !c.stunt.landings; i++) {
       const road = track.nearest(c.state.x, c.state.z);
       e.step([showcaseInput(track, c.state, road.distance)], [TUNES[0]]);
+      // The game advances the cinematic clock in real time once per frame.
+      c.stunt.visual(1 / 60);
       if (c.stunt.active) {
-        // Jumps run at full speed; there is no slow-motion cut.
-        assert.equal(c.stunt.timeScale, 1);
-        scale = true;
+        // Slow motion eases in and out within a bounded range; it is never a freeze.
+        assert.ok(c.stunt.timeScale >= 0.42 && c.stunt.timeScale <= 1);
+        if (c.stunt.timeScale < 0.6) scale = true;
       }
     }
-    assert.ok(scale);
+    assert.ok(scale, 'the gap jump never reached slow motion');
     assert.ok(c.stunt.perfect);
     assert.ok(c.state.nitro > 0.5);
     c.stunt.visual(1.2);

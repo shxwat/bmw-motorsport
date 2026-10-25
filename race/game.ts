@@ -1410,6 +1410,10 @@ function updateRace(dt: number) {
   frameProfiler.mark('damage');
   tyreFeedback.update(player, dt, activeDrive.handbrake);
   player.stunt.visual(dt);
+  document.body.classList.toggle(
+    'stunt-cinematic',
+    mode === 'racing' && player.stunt.cinematicRemaining > 0,
+  );
   stuntHud.classList.toggle(
     'visible',
     mode === 'racing' && (player.stunt.active || player.stunt.landingFlash > 0),
@@ -1439,8 +1443,7 @@ function updateRace(dt: number) {
     },
     dt,
   );
-  // Jumps stay in the player's chase view: no film cuts, letterbox or slow motion.
-  renderCamera = camera;
+  renderCamera = stuntDirector.update(camera, car, player.stunt, rivals, dt);
   followShadow(world!.sun, world!.sunOffset, car.position);
   world!.update(road.distance, state.speed, activeDrive.brake, dt);
   effects?.update(dt, mode === 'racing' ? state.boost : 0);

@@ -3,29 +3,50 @@ import type { StuntTracker } from '../modes/stunts.ts';
 import { RAMPS } from '../track/stunt-layout.ts';
 
 type ShotName =
-  | 'launch-tracking'
-  | 'barrel-profile'
-  | 'front-quarter'
-  | 'barrel-chase'
-  | 'gap-reveal'
-  | 'telephoto-flyby';
+  | 'front-showcase'
+  | 'hero-orbit'
+  | 'low-hero'
+  | 'side-track'
+  | 'drone'
+  | 'rear-crane'
+  | 'whip-front'
+  | 'barrel-front'
+  | 'barrel-side';
 interface Shot {
   name: ShotName;
+  /** Offset (right, up, forward) in the launch frame at the start and end of the shot. */
   from: [number, number, number];
   to: [number, number, number];
-  lens: number;
+  /** Orbit shots sweep this many radians around the car instead of moving in a line. */
+  orbit?: [number, number];
+  lens: [number, number];
+  /** Anchored at the takeoff point instead of riding along with the car. */
   fixed?: boolean;
 }
-// Coordinates are lateral / height / longitudinal in the takeoff frame.
-// Each ramp has its own film language. Repeated attempts use another shot.
-const SHOTS: Shot[] = [
-  { name: 'launch-tracking', from: [2.5, 0.9, -7.8], to: [4.7, 1.7, -7], lens: 48 },
-  { name: 'barrel-profile', from: [8.5, 1.6, -2.8], to: [8, 2.8, 1.6], lens: 46 },
-  { name: 'front-quarter', from: [-5.2, 1.5, 8.5], to: [-6.6, 2.6, 7.2], lens: 43 },
-  { name: 'barrel-chase', from: [-5.4, 2.6, -7.5], to: [-7.1, 2.1, -4.5], lens: 47 },
-  { name: 'gap-reveal', from: [7.5, 4.3, -10.5], to: [10.5, 6.4, -11.5], lens: 45 },
-  { name: 'telephoto-flyby', from: [-9, 2.1, 4.5], to: [-9, 2.4, 4.5], lens: 43, fixed: true },
+// Every jump gets its own camera language; repeated attempts rotate through the set.
+const JUMP_SHOTS: Shot[] = [
+  // The car flies straight at the lens, which dollies back toward it.
+  { name: 'front-showcase', from: [2.4, 0.7, 15], to: [1.3, 1.7, 8.5], lens: [40, 33] },
+  {
+    name: 'hero-orbit',
+    from: [0, 1.4, 8.5],
+    to: [0, 2.6, 8.5],
+    orbit: [0.45, 2.75],
+    lens: [44, 40],
+  },
+  // A ground camera beside the landing line: the car passes overhead against the sky.
+  { name: 'low-hero', from: [6.5, 0.45, 13], to: [6.5, 0.45, 13], lens: [52, 40], fixed: true },
+  { name: 'side-track', from: [10, 1.2, -1.5], to: [10, 2.4, 3], lens: [34, 30] },
+  { name: 'drone', from: [2.5, 12, -3], to: [-2.5, 10, 4.5], lens: [56, 50] },
+  { name: 'rear-crane', from: [-1.5, 0.8, -9.5], to: [2.2, 4.8, -7.5], lens: [46, 42] },
+  { name: 'whip-front', from: [7.5, 1.3, 7], to: [-7.5, 1.9, 7], lens: [44, 40] },
 ];
+// Barrel rolls are filmed from the roof side so the spin reads, never the undertray.
+const BARREL_SHOTS: Shot[] = [
+  { name: 'barrel-front', from: [4.5, 2.6, 9.5], to: [7, 3.2, 2.5], lens: [44, 40] },
+  { name: 'barrel-side', from: [9.5, 2, -2.5], to: [8.5, 3.2, 3], lens: [40, 38] },
+];
+export const STUNT_SHOT_NAMES = [...JUMP_SHOTS, ...BARREL_SHOTS].map((s) => s.name);
 
 /** A separate, horizon-stable film camera never overwrites the chase spring. */
 export function createStuntDirector() {
@@ -35,12 +56,30 @@ export function createStuntDirector() {
   const center = new THREE.Vector3(),
     right = new THREE.Vector3();
   const origin = new THREE.Vector3(),
-    offset = new THREE.Vector3();
+    offset = new THREE.Vector3(),
+    end = new THREE.Vector3();
   const attempts = new Map<string, number>();
   let takeoff = -1,
     shot: Shot | undefined,
     name = 'chase',
     trafficLift = 0;
+  function pick(stunt: StuntTracker, crowd: number) {
+    const ramp = stunt.ramp!,
+      repeat = attempts.get(ramp.id) || 0;
+    attempts.set(ramp.id, repeat + 1);
+    // Order among ramps of the same family keeps every ramp on a circuit distinct.
+    const family = RAMPS.filter((r) => (r.kind === 'barrel') === (ramp.kind === 'barrel'));
+    const order = Math.max(
+      0,
+      family.findIndex((r) => r.id === ramp.id),
+    );
+    if (ramp.kind === 'barrel') return BARREL_SHOTS[(order + repeat) % BARREL_SHOTS.length];
+    const choice = JUMP_SHOTS[(order + repeat * 3) % JUMP_SHOTS.length];
+    // In a pack, ground-level shots end up filming bumpers; go overhead instead.
+    if (crowd >= 2 && choice.name !== 'rear-crane')
+      return JUMP_SHOTS.find((s) => s.name === 'drone')!;
+    return choice;
+  }
   return {
     get shot() {
       return name;
@@ -67,27 +106,27 @@ export function createStuntDirector() {
       center.y += 0.12;
       if (takeoff !== stunt.takeoffs) {
         takeoff = stunt.takeoffs;
-        const repeat = attempts.get(stunt.ramp.id) || 0;
-        attempts.set(stunt.ramp.id, repeat + 1);
-        const primary = Math.max(
-          0,
-          RAMPS.findIndex((r) => r.id === stunt.ramp!.id),
-        );
-        // Barrel shots stay high enough to show the silhouette instead of the undertray.
-        const index =
-          stunt.ramp.kind === 'barrel'
-            ? (primary + (repeat % 2) * 2) % 4
-            : (primary + repeat * 2) % SHOTS.length;
-        shot = SHOTS[index];
+        const crowd = rivals.filter(
+          ({ root }) => root.visible && root.position.distanceTo(center) < 16,
+        ).length;
+        shot = pick(stunt, crowd);
         origin.copy(center);
         trafficLift = 0;
       }
       name = shot!.name;
-      const progress = THREE.MathUtils.clamp(1 - stunt.cinematicRemaining / 1.2, 0, 1);
+      const duration = Math.max(stunt.cinematicDuration, stunt.cinematicRemaining, 0.01);
+      const progress = THREE.MathUtils.clamp(1 - stunt.cinematicRemaining / duration, 0, 1);
       const eased = THREE.MathUtils.smootherstep(progress, 0, 1);
-      offset.fromArray(shot!.from).lerp(new THREE.Vector3().fromArray(shot!.to), eased);
-      // A positive roll points the roof toward negative local X. Film that
-      // side of either kicker, rather than presenting the plain undertray.
+      if (shot!.orbit) {
+        const angle = THREE.MathUtils.lerp(shot!.orbit[0], shot!.orbit[1], eased),
+          radius = shot!.from[2];
+        offset.set(
+          Math.sin(angle) * radius,
+          THREE.MathUtils.lerp(shot!.from[1], shot!.to[1], eased),
+          Math.cos(angle) * radius,
+        );
+      } else offset.fromArray(shot!.from).lerp(end.fromArray(shot!.to), eased);
+      // A positive roll points the roof toward negative local X: film that side of the kicker.
       if (stunt.ramp.kind === 'barrel') offset.x = -Math.sign(stunt.ramp.bank) * Math.abs(offset.x);
       const forward = stunt.launchForward;
       right.set(forward.z, 0, -forward.x);
@@ -98,10 +137,10 @@ export function createStuntDirector() {
       position.y += offset.y;
       position.y = Math.max(
         position.y,
-        center.y + 0.35,
+        shot!.fixed ? 0 : center.y + 0.35,
         stunt.track.heightAt(position.x, position.z) + 0.8,
       );
-      look.copy(center).addScaledVector(forward, shot!.name === 'gap-reveal' ? 2 : 0.25);
+      look.copy(center);
       // Crane above foreground traffic instead of putting a rival's cabin
       // between the lens and the hero car. Keep the lift damped through a pass.
       const dx = look.x - position.x,
@@ -124,16 +163,24 @@ export function createStuntDirector() {
       }
       trafficLift = THREE.MathUtils.damp(trafficLift, lift, 18, dt);
       position.y += trafficLift;
+      // A fixed camera never lets the car get closer than 6 m; it slides back instead.
+      const gap = position.distanceTo(center);
+      if (gap < 6) position.addScaledVector(position.clone().sub(center).normalize(), 6 - gap);
       camera.copy(chase);
       camera.position.copy(position);
       camera.up.set(0, 1, 0);
       camera.lookAt(look);
+      // Ease in from the chase view and hand back to it before touchdown, never a hard cut.
       const mix =
-        THREE.MathUtils.smootherstep(stunt.cinematicRemaining, 0, 0.38) *
-        THREE.MathUtils.smootherstep(progress, 0, 0.14);
+        THREE.MathUtils.smootherstep(stunt.cinematicRemaining, 0, 0.42) *
+        THREE.MathUtils.smootherstep(progress, 0, 0.1);
       camera.position.lerp(chase.position, 1 - mix);
       camera.quaternion.slerp(chase.quaternion, 1 - mix);
-      camera.fov = THREE.MathUtils.lerp(chase.fov, shot!.lens, mix);
+      camera.fov = THREE.MathUtils.lerp(
+        chase.fov,
+        THREE.MathUtils.lerp(shot!.lens[0], shot!.lens[1], eased),
+        mix,
+      );
       camera.updateProjectionMatrix();
       return camera;
     },

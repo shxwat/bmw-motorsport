@@ -17,6 +17,8 @@ export class StuntTracker {
   landings = 0;
   takeoffs = 0;
   cinematicRemaining = 0;
+  /** Real seconds of the current jump cinematic; slow motion and camera share this clock. */
+  cinematicDuration = 1.2;
   landingFlash = 0;
   active = false;
   lastGrounded = 4;
@@ -56,7 +58,6 @@ export class StuntTracker {
         this.active = true;
         this.airtime = this.rotation = this.landingWait = 0;
         this.perfect = false;
-        this.cinematicRemaining = 1.2;
         this.launchForward.set(0, 0, 1).applyQuaternion(car.current.rotation).setY(0).normalize();
         // Cap the launch so a flat-out kicker gives big air without clearing the next corner.
         const cap = ramp.kind === 'gap' ? 7.5 : 6.5,
@@ -69,6 +70,9 @@ export class StuntTracker {
         const vy = car.velocity.y,
           drop = Math.max(0.5, ramp.height);
         const flight = (vy + Math.sqrt(vy * vy + 2 * 9.81 * drop)) / 9.81;
+        // Real jumps get a film shot; little hops stay in the chase camera.
+        this.cinematicDuration = THREE.MathUtils.clamp(flight * 1.5, 1.1, 2.2);
+        this.cinematicRemaining = flight > 0.75 ? this.cinematicDuration : 0;
         if (ramp.kind === 'barrel' && flight > 0.7) {
           car.airTrick = true;
           car.rollSign = Math.sign(ramp.bank) || 1;
@@ -127,8 +131,15 @@ export class StuntTracker {
     this.landingFlash = Math.max(0, this.landingFlash - dt);
     if (!this.active && this.landingFlash === 0) this.phase = 'idle';
   }
-  /** Jumps play at full speed; the player keeps control and the camera stays behind the car. */
+  /**
+   * Eases into slow motion just after takeoff, holds it while the shot plays and is back to
+   * full speed before touchdown, so landings stay real-time and steerable.
+   */
   get timeScale() {
-    return 1;
+    if (this.cinematicRemaining <= 0) return 1;
+    const p = 1 - this.cinematicRemaining / this.cinematicDuration;
+    const slow =
+      THREE.MathUtils.smoothstep(p, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(p, 0.6, 0.9));
+    return 1 - 0.58 * slow;
   }
 }
