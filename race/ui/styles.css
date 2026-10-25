@@ -2081,3 +2081,180 @@ body:not(.racing) .stunt-bars {
   margin: 0 0 4px !important;
   color: #c9b58f !important;
 }
+#countdown.pop {
+  animation: countdown-pop 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes countdown-pop {
+  0% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+/* Phones and tablets ------------------------------------------------------------------ */
+#rotate-hint {
+  display: none;
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  body.racing #rotate-hint {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #0b1016f2;
+    color: #eef4f6;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 22px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  #rotate-hint b {
+    font-size: 64px;
+    animation: rotate-hint 1.6s ease-in-out infinite;
+  }
+}
+@keyframes rotate-hint {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(90deg);
+  }
+}
+/* Landscape phone race HUD: a clear centre, thumbs on the corners. */
+@media (pointer: coarse) and (max-height: 600px) {
+  body.racing .topbar,
+  .touch-device .classification,
+  .touch-device .damage-meter,
+  .touch-device .map-wrap,
+  .touch-device .keyboard-help,
+  .touch-device .nitro-cluster span,
+  .touch-device #drive-status,
+  .touch-device #rpm-text,
+  .touch-device .race-actions button span {
+    display: none !important;
+  }
+  .touch-device .race-top {
+    top: 10px !important;
+    left: max(14px, env(safe-area-inset-left)) !important;
+    right: max(14px, env(safe-area-inset-right)) !important;
+  }
+  .touch-device .position b {
+    font-size: 40px !important;
+  }
+  .touch-device .race-timing b {
+    font-size: 20px !important;
+  }
+  .touch-device .race-actions {
+    top: 10px !important;
+    bottom: auto !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%);
+    gap: 6px !important;
+  }
+  .touch-device .race-actions button {
+    padding: 8px 10px !important;
+    font-size: 9px !important;
+  }
+  /* Speed and nitro sit low in the middle, between the two thumb clusters. */
+  .touch-device .speed-cluster {
+    left: 50% !important;
+    right: auto !important;
+    bottom: 34px !important;
+    transform: translateX(-50%);
+    width: 190px !important;
+  }
+  .touch-device .speed b {
+    font-size: 40px !important;
+  }
+  .touch-device .gear b {
+    font-size: 24px !important;
+  }
+  .touch-device .nitro-cluster {
+    bottom: 14px !important;
+    width: 190px !important;
+  }
+  .touch-device .touch-controls {
+    left: max(14px, env(safe-area-inset-left)) !important;
+    right: max(14px, env(safe-area-inset-right)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+  .touch-device .touch-controls button {
+    height: 74px !important;
+    min-width: 74px !important;
+    border-radius: 16px !important;
+  }
+  /* Nitro and handbrake float above the pedals on the right thumb's reach. */
+  .touch-device .touch-controls .touch-special {
+    position: absolute !important;
+    right: 0;
+    bottom: 86px;
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 9px;
+  }
+  .touch-device .touch-controls .touch-special button {
+    height: 56px !important;
+    min-width: 74px !important;
+  }
+  .touch-device .touch-controls .touch-special button[data-drive='nitro'] {
+    background: #1d78c9d9 !important;
+    color: #fff !important;
+  }
+  .touch-device #commentary {
+    top: 58px;
+  }
+  .touch-device #commentary p {
+    font-size: 15px;
+  }
+  .touch-device #notice {
+    top: 48px !important;
+  }
+  .touch-device #countdown {
+    top: 18% !important;
+    font-size: 92px !important;
+  }
+  /* Garage: the configuration becomes a scrolling panel on the right. */
+  .touch-device .garage-bottom {
+    top: 64px !important;
+    bottom: 10px !important;
+    left: auto !important;
+    right: max(12px, env(safe-area-inset-right)) !important;
+    width: 50% !important;
+    display: block !important;
+    overflow-y: auto;
+    pointer-events: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .touch-device .garage-bottom .configuration,
+  .touch-device .garage-bottom .event-card {
+    width: 100% !important;
+    margin: 0 0 8px !important;
+  }
+  .touch-device .garage-copy {
+    width: 44%;
+  }
+  .touch-device .orbit-tip,
+  .touch-device footer {
+    display: none !important;
+  }
+}

@@ -246,17 +246,17 @@ test('grandstand population is deterministic and stays outside the racing footpr
     assert(Number.isFinite(p.z));
   }
 });
-test('all five lights build monotonically before the start', () => {
+test('the 3-2-1 countdown builds monotonically before the start', () => {
   let old = 0;
   const seen = new Set();
   for (let t = 0; t < LIGHTS_SECONDS; t += 0.025) {
     const n = startLightCount(LIGHTS_SECONDS - t);
-    assert(n >= old && n <= 5);
+    assert(n >= old && n <= 3);
     seen.add(n);
     old = n;
   }
-  assert.equal(seen.size, 5);
-  assert.equal(old, 5);
+  assert.equal(seen.size, 3);
+  assert.equal(old, 3);
 });
 test('every cinematic shot has a valid, separated camera and hands off at chase height', () => {
   for (let t = 0; t <= INTRO_SECONDS; t += 0.05) {
@@ -267,8 +267,10 @@ test('every cinematic shot has a valid, separated camera and hands off at chase 
     assert(shot.fov >= 30 && shot.fov <= 65);
     assert(shot.position.toArray().every(Number.isFinite));
   }
+  // The swoop ends exactly where the chase camera snaps: 6.15 m behind, 1.85 m up.
   const last = introShot(INTRO_SECONDS, new THREE.Vector3(0, 2, 0), 0);
-  assert(Math.abs(last.position.y - 4.15) < 0.01);
+  assert(Math.abs(last.position.y - 3.85) < 0.01);
+  assert(Math.abs(last.position.z - 6.15) < 0.01);
 });
 const { planTraffic } = await import('../race/modes/traffic.ts');
 test('front row stays in separate lanes when the player starts behind them', () => {

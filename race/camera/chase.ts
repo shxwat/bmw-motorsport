@@ -15,6 +15,8 @@ interface CameraFrame {
   road: RoadPoint;
   impact: number;
   timeScale?: number;
+  /** 1 while the car is airborne: the chase camera eases back and up for a wider view. */
+  air?: number;
 }
 /** Velocity-fed spring camera; physical chassis pose remains the anchor. */
 export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) {
@@ -24,7 +26,8 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
   const velocity = new THREE.Vector3(),
     targetVelocity = new THREE.Vector3();
   let cameraYaw = 0,
-    elapsed = 0;
+    elapsed = 0,
+    airBlend = 0;
   function snap(car: THREE.Object3D, state: VehicleState) {
     cameraYaw = state.yaw;
     velocity.set(0, 0, 0);
@@ -51,9 +54,8 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
         camera.lookAt(shot.target);
         camera.fov = shot.fov;
         camera.updateProjectionMatrix();
-        if ($('intro-title').textContent !== shot.label) $('intro-title').textContent = shot.label;
-        if ($('intro-subtitle').textContent !== shot.sub)
-          $('intro-subtitle').textContent = shot.sub;
+        if (shot.label && $('intro-title').textContent !== shot.label)
+          $('intro-title').textContent = shot.label;
       } else {
         // Position and look target both damp independently of refresh rate.
         cameraYaw = interpolateHeading(cameraYaw, yaw, 1 - Math.exp(-6 * dt));
@@ -74,8 +76,9 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           look.addScaledVector(forward, 2);
           look.y += 0.65;
         } else {
-          desired.addScaledVector(cameraForward, -5.8 - state.boost * 0.8);
-          desired.y += 1.65 + Math.abs(state.speed) * 0.002;
+          airBlend = THREE.MathUtils.damp(airBlend, frame.air ?? 0, frame.air ? 2.2 : 4, dt);
+          desired.addScaledVector(cameraForward, -5.8 - state.boost * 0.8 - airBlend * 2.2);
+          desired.y += 1.65 + Math.abs(state.speed) * 0.002 + airBlend * 1.1;
           look.addScaledVector(forward, 3.5 + Math.min(2, Math.abs(state.speed) * 0.04));
           look.y += 0.55;
         }
@@ -128,7 +131,11 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           camera.rotateZ(-state.steer * Math.min(1, Math.abs(state.speed) / 30) * 0.018);
         camera.fov = THREE.MathUtils.damp(
           camera.fov,
-          view === 1 ? 76 : view === 2 ? 64 : speedFov(state.speed, state.boost) + impact * 8,
+          view === 1
+            ? 76
+            : view === 2
+              ? 64
+              : speedFov(state.speed, state.boost) + impact * 8 + airBlend * 6,
           7,
           dt,
         );

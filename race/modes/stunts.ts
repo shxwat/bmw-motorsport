@@ -58,12 +58,21 @@ export class StuntTracker {
         this.perfect = false;
         this.cinematicRemaining = 1.2;
         this.launchForward.set(0, 0, 1).applyQuaternion(car.current.rotation).setY(0).normalize();
-        if (ramp.kind === 'barrel') {
+        // Cap the launch so a flat-out kicker gives big air without clearing the next corner.
+        const cap = ramp.kind === 'gap' ? 7.5 : 6.5,
+          launch = car.body.linvel();
+        if (launch.y > cap) {
+          car.body.setLinvel({ x: launch.x, y: cap, z: launch.z }, true);
+          car.velocity.y = cap;
+        }
+        // Predict the flight: a roll is only attempted when it can finish before touchdown.
+        const vy = car.velocity.y,
+          drop = Math.max(0.5, ramp.height);
+        const flight = (vy + Math.sqrt(vy * vy + 2 * 9.81 * drop)) / 9.81;
+        if (ramp.kind === 'barrel' && flight > 0.7) {
           car.airTrick = true;
-          car.body.applyTorqueImpulse(
-            this.launchForward.clone().multiplyScalar(Math.sign(ramp.bank) * 13000),
-            true,
-          );
+          car.rollSign = Math.sign(ramp.bank) || 1;
+          car.rollDuration = flight * 0.78;
         }
         this.emit('ramp-takeoff');
       }
@@ -118,7 +127,8 @@ export class StuntTracker {
     this.landingFlash = Math.max(0, this.landingFlash - dt);
     if (!this.active && this.landingFlash === 0) this.phase = 'idle';
   }
+  /** Jumps play at full speed; the player keeps control and the camera stays behind the car. */
   get timeScale() {
-    return this.cinematicRemaining > 0 ? 0.25 : 1;
+    return 1;
   }
 }

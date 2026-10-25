@@ -73,7 +73,8 @@ test('underpass is a real road gap and perfect landing rewards nitro', async () 
       const road = track.nearest(c.state.x, c.state.z);
       e.step([showcaseInput(track, c.state, road.distance)], [TUNES[0]]);
       if (c.stunt.active) {
-        assert.equal(c.stunt.timeScale, 0.25);
+        // Jumps run at full speed; there is no slow-motion cut.
+        assert.equal(c.stunt.timeScale, 1);
         scale = true;
       }
     }

@@ -50,7 +50,12 @@ import {
   type RaceModel,
   type BmwModelId,
 } from './vehicle/roster.ts';
-import { INTRO_SECONDS, LIGHTS_SECONDS, startLightCount } from './camera/start-sequence.ts';
+import {
+  INTRO_SECONDS,
+  LIGHTS_SECONDS,
+  startLightCount,
+  launchResult,
+} from './camera/start-sequence.ts';
 import { createDamageRig } from './vehicle/damage.ts';
 import { createTyreFeedback } from './fx/tyre-feedback.ts';
 import { rewardNitro } from './vehicle/nitro.ts';
@@ -83,6 +88,9 @@ const circuit = activateCircuit(
   ),
 );
 const GARAGE_KEY = 'm-drive-garage';
+// Phones and tablets: auto-accelerate like a mobile racer, landscape, lighter first quality tier.
+const touchDevice = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+document.body.classList.toggle('touch-device', touchDevice);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -218,6 +226,9 @@ const stuntDirector = createStuntDirector();
 let renderCamera: THREE.PerspectiveCamera = camera;
 let lastStuntText = '';
 let finalStuntNotice = false;
+// Launch timing: when the throttle went down during the countdown, and any wheelspin penalty.
+let launchPressedAt: number | null = null,
+  launchPenalty = 0;
 let props: ReturnType<typeof createPropVisuals> | undefined;
 let commentaryTimer = 0;
 const booth = new Commentator((line) => {
@@ -803,9 +814,12 @@ function startRace(demo = false) {
   $('garage').hidden = true;
   $('modal').hidden = true;
   $('race-hud').hidden = false;
-  document.body.classList.add('racing', 'cinematic-intro');
-  $('intro-overlay').hidden = false;
+  document.body.classList.add('racing');
+  $('intro-overlay').hidden = true;
   $('start-lights').hidden = true;
+  launchPressedAt = null;
+  launchPenalty = 0;
+  setNotice(`${circuit.name.toUpperCase()} · ${raceMode.label}`, INTRO_SECONDS);
   world!.setLights(0);
   world!.setGuide(false);
   $('camera').innerHTML = 'CHASE CAM <span>C</span>';
@@ -821,17 +835,39 @@ function beginLights() {
   mode = 'countdown';
   countdown = LIGHTS_SECONDS;
   countBeep = 0;
+  if (!showcase)
+    setNotice(
+      touchDevice ? 'TAP GAS ON “1” FOR A PERFECT START' : 'HIT THE GAS ON “1” FOR A PERFECT START',
+      LIGHTS_SECONDS,
+    );
   document.querySelectorAll('#start-lights i').forEach((el) => el.classList.remove('lit'));
-  document.body.classList.remove('cinematic-intro');
   $('intro-overlay').hidden = true;
-  $('start-lights').hidden = false;
   snapCamera();
 }
 $('skip-intro').onclick = () => {
   if (mode === 'intro') beginLights();
 };
-$('start').onclick = () => startRace();
-$('showcase').onclick = () => startRace(true);
+/** On phones, go fullscreen and hold landscape for the race where the browser allows it. */
+function phoneFullscreen() {
+  if (!touchDevice || document.fullscreenElement) return;
+  const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const request = root.requestFullscreen?.bind(root) ?? root.webkitRequestFullscreen?.bind(root);
+  Promise.resolve(request?.())
+    .then(() =>
+      (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })
+        .lock?.('landscape')
+        .catch(() => {}),
+    )
+    .catch(() => {});
+}
+$('start').onclick = () => {
+  phoneFullscreen();
+  startRace();
+};
+$('showcase').onclick = () => {
+  phoneFullscreen();
+  startRace(true);
+};
 $('sound').onclick = () => {
   const muted = audio.toggle();
   $('sound').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
@@ -986,10 +1022,16 @@ document.querySelectorAll<HTMLButtonElement>('[data-drive]').forEach((b) => {
   b.addEventListener('pointercancel', release);
   b.addEventListener('lostpointercapture', release);
 });
+/** Throttle the driver is actually pressing, without the touch auto-gas. */
+function heldThrottle() {
+  return keys.has('w') || keys.has('arrowup') || touch.has('throttle');
+}
 function input() {
+  const brake = keys.has('s') || keys.has('arrowdown') || touch.has('brake');
   return {
-    throttle: keys.has('w') || keys.has('arrowup') || touch.has('throttle') ? 1 : 0,
-    brake: keys.has('s') || keys.has('arrowdown') || touch.has('brake') ? 1 : 0,
+    // On touch screens the car accelerates by itself until the brake is held.
+    throttle: heldThrottle() || (touchDevice && !brake) ? 1 : 0,
+    brake: brake ? 1 : 0,
     steer:
       (keys.has('a') || keys.has('arrowleft') || touch.has('left') ? 1 : 0) -
       (keys.has('d') || keys.has('arrowright') || touch.has('right') ? 1 : 0),
@@ -1148,9 +1190,14 @@ function physics(dt: number) {
     playerDriver.preferredLane = upcoming?.lane ?? 1.75;
     playerDriver.fixedLine = !!upcoming;
   }
-  const drive = (activeDrive = showcase
+  let drive = (activeDrive = showcase
     ? playerDriver.command(track, state, progress.progress, progress.progress, traffic, dt)
     : input());
+  if (launchPenalty > 0) {
+    // A jumped start lights up the rear tyres instead of driving the car forward.
+    launchPenalty -= dt;
+    drive = activeDrive = { ...drive, throttle: drive.throttle * 0.25 };
+  }
   const rivalInputs = rivals.map((r) => {
     const c = r.physical!,
       recovery = r.recovery.update(c, track, dt, true);
@@ -1241,28 +1288,47 @@ function updateRace(dt: number) {
     countdown -= dt;
     const n = startLightCount(countdown);
     if (n !== countBeep) {
-      document
-        .querySelectorAll('#start-lights i')
-        .forEach((el, i) => el.classList.toggle('lit', i < n));
-      world!.setLights(n);
-      $('start-lights').setAttribute('aria-label', `${n} of 5 red start lights`);
+      // Big 3 · 2 · 1 in the middle of the screen; the gantry fills up in step.
+      $('countdown').textContent = String(4 - n);
+      $('countdown').classList.remove('pop');
+      void $('countdown').offsetWidth;
+      $('countdown').classList.add('pop');
+      world!.setLights(Math.round((n * 5) / 3));
       countBeep = n;
-      audio.beep(340);
+      audio.beep(440);
     }
+    // The hot lap times its launch perfectly; players have to earn it.
+    const gas = showcase ? countdown < 0.3 : heldThrottle();
+    if (gas && launchPressedAt === null) launchPressedAt = countdown;
+    if (!gas) launchPressedAt = null;
     if (countdown <= 0) {
       mode = 'racing';
       goTimer = 0.85;
-      $('start-lights').hidden = true;
       world!.setLights(0, true);
       world!.setGuide(guideEnabled);
-      $('countdown').textContent = 'GO';
-      commentate('start', true);
-      setNotice(
-        showcase
-          ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL'
-          : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
-        2.8,
-      );
+      $('countdown').textContent = 'GO!';
+      $('countdown').classList.remove('pop');
+      void $('countdown').offsetWidth;
+      $('countdown').classList.add('pop');
+      audio.beep(880);
+      const launch = launchResult(launchPressedAt);
+      if (launch === 'perfect') {
+        player.body.applyImpulse(player.forward.clone().multiplyScalar(1450 * 9), true);
+        rewardNitro(state, 0.3);
+        setNotice('PERFECT START · +BOOST', 1.8);
+        commentate('perfect-start', true);
+      } else if (launch === 'wheelspin') {
+        launchPenalty = 0.8;
+        setNotice('TOO EARLY · WHEELSPIN', 1.4);
+        commentate('wheelspin', true);
+      } else commentate('start', true);
+      if (showcase || launch === 'none')
+        setNotice(
+          showcase
+            ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL'
+            : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
+          2.2,
+        );
     }
   }
   if (goTimer > 0) {
@@ -1344,10 +1410,6 @@ function updateRace(dt: number) {
   frameProfiler.mark('damage');
   tyreFeedback.update(player, dt, activeDrive.handbrake);
   player.stunt.visual(dt);
-  document.body.classList.toggle(
-    'stunt-cinematic',
-    mode === 'racing' && player.stunt.cinematicRemaining > 0,
-  );
   stuntHud.classList.toggle(
     'visible',
     mode === 'racing' && (player.stunt.active || player.stunt.landingFlash > 0),
@@ -1373,10 +1435,12 @@ function updateRace(dt: number) {
       road,
       impact,
       timeScale: Math.min(crashSlowMo > 0 ? 0.2 : 1, player.stunt.timeScale),
+      air: mode === 'racing' && player.grounded === 0 ? 1 : 0,
     },
     dt,
   );
-  renderCamera = stuntDirector.update(camera, car, player.stunt, rivals, dt);
+  // Jumps stay in the player's chase view: no film cuts, letterbox or slow motion.
+  renderCamera = camera;
   followShadow(world!.sun, world!.sunOffset, car.position);
   world!.update(road.distance, state.speed, activeDrive.brake, dt);
   effects?.update(dt, mode === 'racing' ? state.boost : 0);
@@ -1465,7 +1529,8 @@ $('quality').onclick = () => {
   quality = options[(options.indexOf(quality) + 1) % options.length];
   applyQuality(quality === 'auto' ? autoQuality.tier : quality);
 };
-applyQuality('medium');
+if (touchDevice) autoQuality.tier = 'low';
+applyQuality(touchDevice ? 'low' : 'medium');
 let bench: HTMLOutputElement | undefined;
 if (location.search.includes('bench')) {
   bench = document.createElement('output');

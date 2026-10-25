@@ -21,7 +21,9 @@ export type CommentaryEvent =
   | 'lose'
   | 'mud'
   | 'water'
-  | 'shortcut';
+  | 'shortcut'
+  | 'perfect-start'
+  | 'wheelspin';
 export const LINES: Record<CommentaryEvent, string[]> = {
   start: [
     'Lights out and away we go! Somebody check the insurance.',
@@ -119,6 +121,11 @@ export const LINES: Record<CommentaryEvent, string[]> = {
     'Shortcut! The rule book says nothing about this. Probably.',
     'Bhai jugaad route le liya! Legend!',
   ],
+  'perfect-start': [
+    'WHAT A LAUNCH! Reaction time of a cat on chai!',
+    'Perfect start! He was gone before the lights knew it.',
+  ],
+  wheelspin: ['Too early! All smoke, no go.', 'Jumped the start and cooked the tyres. Classic.'],
   lose: ['Not the win, but the bodyshop will remember you.', 'Next time, maybe use the brakes.'],
 };
 const COOLDOWN: Partial<Record<CommentaryEvent, number>> = {

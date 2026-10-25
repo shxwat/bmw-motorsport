@@ -34,6 +34,12 @@ const SURFACE_DRAG: Record<SurfaceKind, number> = {
   broken: 0.03,
 };
 const SURFACE_GRIP: Record<SurfaceKind, number> = { mud: 0.35, water: 0.5, dirt: 0.6, broken: 0.9 };
+/**
+ * Collision groups (membership << 16 | filter). Ramp decks are ridden on the suspension only:
+ * the chassis box never touches them, so a compressed car cannot snag the deck at speed.
+ */
+const CHASSIS_GROUPS = (0x0001 << 16) | (0xffff & ~0x0002),
+  RAMP_GROUPS = (0x0002 << 16) | 0xffff;
 /** Collider owner id for loose trackside props; never a car, never a barrier impact. */
 export const PROP_OWNER = -2;
 export interface PhysicalImpact {
@@ -85,6 +91,74 @@ export class PhysicsCar {
   readonly engine: RacePhysics;
   readonly id: number;
   readonly mounts: WheelMount[];
+  /** Seconds the current guided barrel roll should take; 0 when no roll is planned. */
+  rollDuration = 0;
+  rollSign = 1;
+  private airHint: number | undefined;
+  /**
+   * Airborne attitude control: the nose follows the flight path, the roof stays up and the
+   * heading lines up with the direction of travel, so jumps land on four wheels. A planned
+   * barrel roll is tracked as a smooth 360° about the launch axis, finished before touchdown.
+   */
+  airStabilise(flying = true) {
+    const v = this.velocity,
+      flat = new THREE.Vector3(v.x, 0, v.z);
+    const heading =
+      flat.lengthSq() > 9 ? flat.normalize() : this.forward.clone().setY(0).normalize();
+    if (heading.dot(this.forward) < 0) heading.negate();
+    // Rising, the nose follows the flight path; falling, it settles onto the road's own slope
+    // so all four tyres meet the ground together.
+    const flight = THREE.MathUtils.clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)) * 0.55, -0.3, 0.22);
+    this.airHint = this.engine.track.nearest(
+      this.current.position.x,
+      this.current.position.z,
+      this.airHint,
+    ).index;
+    const roadSlope = this.engine.track.samples[this.airHint].t;
+    const roadPitch =
+      Math.atan2(roadSlope.y, Math.hypot(roadSlope.x, roadSlope.z)) *
+      Math.sign(roadSlope.x * heading.x + roadSlope.z * heading.z || 1);
+    const pitch = THREE.MathUtils.lerp(flight, roadPitch, THREE.MathUtils.smoothstep(-v.y, -1, 4));
+    const targetForward = heading
+      .clone()
+      .multiplyScalar(Math.cos(pitch))
+      .addScaledVector(UP, Math.sin(pitch));
+    const targetUp = UP.clone().addScaledVector(targetForward, -UP.dot(targetForward)).normalize();
+    let rollRate = 0;
+    const rolling = this.airTrick && this.rollDuration > 0 && this.airborneTime < this.rollDuration;
+    if (rolling) {
+      // Smootherstep angle profile: zero rate at both ends, one full turn in between.
+      const u = this.airborneTime / this.rollDuration,
+        ease = u * u * u * (u * (u * 6 - 15) + 10),
+        easeRate = (30 * u * u * (u - 1) * (u - 1)) / this.rollDuration;
+      const angle = this.rollSign * (Math.PI * 2 + 0.12) * ease;
+      rollRate = this.rollSign * (Math.PI * 2 + 0.12) * easeRate;
+      targetUp.applyAxisAngle(targetForward, angle);
+    }
+    const error = new THREE.Vector3()
+      .crossVectors(this.forward, targetForward)
+      .add(new THREE.Vector3().crossVectors(this.up, targetUp));
+    // Near 180° the cross products vanish; keep turning about the roll axis.
+    if (this.up.dot(targetUp) < -0.3) error.addScaledVector(this.forward, this.rollSign * 2);
+    const inverse = this.current.rotation.clone().invert();
+    const localError = error.applyQuaternion(inverse),
+      localRate = new THREE.Vector3().copy(this.body.angvel()).applyQuaternion(inverse);
+    localRate.z -= rollRate;
+    // Critically damped per axis, scaled by the chassis inertia (pitch, yaw, roll).
+    const inertia = [3100, 3400, 700],
+      // On one wheel (a drift, a kerb) only keep the roof up; heading belongs to the tyres.
+      stiffness = rolling ? [26, 9, 90] : flying ? [26, 9, 34] : [14, 0, 20],
+      damping = rolling ? [9, 5, 18] : flying ? [9, 5, 10] : [6, 0, 7];
+    const torque = new THREE.Vector3(
+      inertia[0] * (stiffness[0] * localError.x - damping[0] * localRate.x),
+      inertia[1] * (stiffness[1] * localError.y - damping[1] * localRate.y),
+      inertia[2] * (stiffness[2] * localError.z - damping[2] * localRate.z),
+    );
+    torque.x = THREE.MathUtils.clamp(torque.x, -90000, 90000);
+    torque.y = THREE.MathUtils.clamp(torque.y, -60000, 60000);
+    torque.z = THREE.MathUtils.clamp(torque.z, -60000, 60000);
+    this.body.addTorque(torque.applyQuaternion(this.current.rotation), true);
+  }
   configureBody(length: number, halfWidth: number, roof: number) {
     this.body.collider(0).setHalfExtents({ x: halfWidth, y: 0.28, z: length / 2 - 0.04 });
     this.body.collider(1).setHalfExtents({
@@ -144,7 +218,8 @@ export class PhysicsCar {
           .setRestitution(0.08)
           .setContactSkin(0.04)
           .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
-          .setContactForceEventThreshold(1000),
+          .setContactForceEventThreshold(1000)
+          .setCollisionGroups(CHASSIS_GROUPS),
         this.body,
       );
       engine.owners.set(collider.handle, id);
@@ -184,6 +259,7 @@ export class PhysicsCar {
     Object.assign(this.state, makeVehicle(pos.x, pos.z, Math.atan2(-q.t.x, -q.t.z)));
     this.flippedTime = this.airborneTime = 0;
     this.airTrick = false;
+    this.rollDuration = 0;
     this.stunt.reset();
     resetDriver(this.state);
     this.recovering = false;
@@ -278,34 +354,7 @@ export class PhysicsCar {
           .multiplyScalar(-Math.sign(s.speed) * MASS * (0.18 + speed * speed * 0.0007)),
         true,
       );
-    } else {
-      const angular = new THREE.Vector3().copy(this.body.angvel());
-      const localYaw = this.up.clone().multiplyScalar(angular.dot(this.up));
-      const tiltRate = angular.sub(localYaw);
-      if (
-        this.airTrick &&
-        this.stunt.active &&
-        this.stunt.rotation < Math.PI * 2 &&
-        this.airborneTime < 2.2
-      ) {
-        const axis = this.stunt.launchForward;
-        const rate = new THREE.Vector3().copy(this.body.angvel()).dot(axis);
-        const target = Math.sign(this.stunt.ramp?.bank || 1) * 9;
-        const torque = THREE.MathUtils.clamp((target - rate) * 2200, -18000, 18000);
-        this.body.addTorque(axis.clone().multiplyScalar(torque), true);
-      }
-      if (!this.airTrick || this.stunt.rotation >= Math.PI * 2 || this.airborneTime > 2.2) {
-        const leveling = this.up
-          .clone()
-          .cross(UP)
-          .multiplyScalar(9000)
-          .addScaledVector(tiltRate, -3700);
-        this.body.addTorque(leveling, true);
-      }
-      const pitch = this.right.clone().multiplyScalar((input.brake - input.throttle) * 220);
-      pitch.addScaledVector(this.forward, -input.steer * 350);
-      this.body.addTorque(pitch, true);
-    }
+    } else this.airStabilise(this.grounded === 0);
     if (this.up.y < 0.15 && speed < 6) this.flippedTime += dt;
     else this.flippedTime = 0;
     if (this.flippedTime > 1.2) this.recovering = true;
@@ -352,6 +401,14 @@ export class PhysicsCar {
       this.wheelLength[i] = this.controller.wheelSuspensionLength(i) ?? 0.32;
       this.angles[i] += (s.speed * PHYSICS_STEP) / this.mounts[i].radius;
       if (this.controller.wheelIsInContact(i)) this.grounded++;
+    }
+    // Touchdown after real flight: the suspension takes the hit instead of bouncing the car.
+    if (this.grounded >= 2 && this.airborneTime > 0.45) {
+      const w = this.body.angvel(),
+        lv = this.body.linvel();
+      this.body.setAngvel({ x: w.x * 0.25, y: w.y * 0.6, z: w.z * 0.25 }, true);
+      if (lv.y < -2) this.body.setLinvel({ x: lv.x, y: lv.y * 0.35, z: lv.z }, true);
+      this.velocity.copy(this.body.linvel());
     }
     this.airborneTime = this.grounded ? 0 : this.airborneTime + PHYSICS_STEP;
   }
@@ -427,7 +484,9 @@ export class RacePhysics {
         RAPIER.ColliderDesc.trimesh(
           new Float32Array(g.attributes.position.array),
           new Uint32Array(g.index!.array),
-        ).setFriction(0.9),
+        )
+          .setFriction(0.9)
+          .setCollisionGroups(RAMP_GROUPS),
       );
       g.dispose();
     }

@@ -22,6 +22,7 @@ export function rampGeometry(track: Track, ramp: RampSpec) {
     }
   }
   const topCount = indices.length;
+  // Side skirts slope out at ~40°: a wheel that clips the edge rides up instead of hitting a wall.
   for (const side of [-1, 1])
     for (let i = 0; i < 24; i++) {
       const base = positions.length / 3;
@@ -29,15 +30,10 @@ export function rampGeometry(track: Track, ramp: RampSpec) {
         const u = j / 24,
           q = track.at(ramp.distance + u * ramp.length),
           x = (side * ramp.width) / 2;
-        const p = q.p.clone().addScaledVector(q.right, ramp.lane + x);
-        positions.push(
-          p.x,
-          p.y,
-          p.z,
-          p.x,
-          p.y + 0.018 + ramp.height * u * u + ramp.bank * x * u * u,
-          p.z,
-        );
+        const top = ramp.height * u * u + ramp.bank * x * u * u;
+        const p = q.p.clone().addScaledVector(q.right, ramp.lane + x),
+          foot = q.p.clone().addScaledVector(q.right, ramp.lane + x + side * top * 1.2);
+        positions.push(foot.x, foot.y, foot.z, p.x, p.y + 0.018 + top, p.z);
         uv.push((u * ramp.length) / 2.4, 0, (u * ramp.length) / 2.4, 0.45);
       }
       if (side > 0) indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
