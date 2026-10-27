@@ -1,12 +1,30 @@
 import * as THREE from 'three';
-export function applyRaceLivery(
-  root: THREE.Object3D,
-  index: number,
-  accent: string,
-  number: string,
-) {
-  // Keep the GTR's authored blue/silver #42 race livery and sponsor artwork.
-  if (root.userData.modelId === 'gtr') return;
+/** Procedural liveries painted in the body shader: one program for all, switched by uniform. */
+export const LIVERIES = [
+  { id: 'twin', name: 'Twin Stripes' },
+  { id: 'msport', name: 'M Tricolour' },
+  { id: 'camo', name: 'Prototype Camo' },
+  { id: 'art', name: 'Art Car' },
+  { id: 'fade', name: 'Split Fade' },
+  { id: 'sash', name: 'Race Sash' },
+  { id: 'side', name: 'Side Bar' },
+  { id: 'clean', name: 'Clean' },
+] as const;
+export type LiveryId = (typeof LIVERIES)[number]['id'];
+const PATTERN: Record<LiveryId, number> = {
+  twin: 0,
+  sash: 1,
+  side: 2,
+  msport: 3,
+  camo: 4,
+  art: 5,
+  fade: 6,
+  clean: 7,
+};
+export interface LiveryHandle {
+  set(livery: LiveryId, ink: string, ink2?: string): void;
+}
+function numberTexture(number: string, accent: string) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
@@ -22,6 +40,33 @@ export function applyRaceLivery(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
+  return texture;
+}
+export function applyRaceLivery(
+  root: THREE.Object3D,
+  livery: LiveryId,
+  accent: string,
+  number: string,
+  accent2 = '#101820',
+): LiveryHandle {
+  const uniforms = {
+    raceInk: { value: new THREE.Color(accent) },
+    raceInk2: { value: new THREE.Color(accent2) },
+    raceNumber: { value: null as THREE.Texture | null },
+    racePattern: { value: PATTERN[livery] },
+    raceAero: { value: root.userData.modelId === 'm4' ? 1 : 0 },
+  };
+  const handle: LiveryHandle = {
+    set(next, ink, ink2) {
+      uniforms.racePattern.value = PATTERN[next];
+      uniforms.raceInk.value.set(ink);
+      if (ink2) uniforms.raceInk2.value.set(ink2);
+    },
+  };
+  // Keep the GTR's authored blue/silver #42 race livery and sponsor artwork.
+  if (root.userData.modelId === 'gtr') return handle;
+  const texture = numberTexture(number, accent);
+  uniforms.raceNumber.value = texture;
   root.userData.raceLiveryTexture = texture;
   const decorated = new Set<THREE.Material>();
   root.traverse((o) => {
@@ -39,11 +84,7 @@ export function applyRaceLivery(
     decorated.add(material);
     material.onBeforeCompile = (shader, renderer) => {
       previous(shader, renderer);
-      shader.uniforms.raceInk = { value: new THREE.Color(accent) };
-      shader.uniforms.raceNumber = { value: texture };
-      shader.uniforms.racePattern = { value: index % 3 };
-      shader.uniforms.raceAero = { value: root.userData.modelId === 'm4' ? 1 : 0 };
-      shader.uniforms.raceHeritage = { value: root.userData.modelId === 'e30' ? 1 : 0 };
+      Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -55,30 +96,67 @@ export function applyRaceLivery(
         );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;uniform float raceHeritage;',
+        `#include <common>
+varying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform vec3 raceInk2;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;
+float raceHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float raceNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(raceHash(i),raceHash(i+vec3(1,0,0)),f.x),mix(raceHash(i+vec3(0,1,0)),raceHash(i+vec3(1,1,0)),f.x),f.y),
+  mix(mix(raceHash(i+vec3(0,0,1)),raceHash(i+vec3(1,0,1)),f.x),mix(raceHash(i+vec3(0,1,1)),raceHash(i+vec3(1,1,1)),f.x),f.y),f.z);}`,
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
     float aero=raceAero*max((1.-smoothstep(.27,.32,vRacePos.y))*smoothstep(1.75,1.85,-vRacePos.z),max((1.-smoothstep(.015,.045,vRacePos.y))*smoothstep(1.8,1.95,vRacePos.z),smoothstep(1.12,1.2,vRacePos.y)*(1.-smoothstep(.65,.85,abs(vRacePos.z)))));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.016,.022),aero);
-    float top=smoothstep(.35,.7,abs(normalize(vRaceNormal).y))*smoothstep(.45,.8,vRacePos.y);
-    float stripe=1.-smoothstep(.055,.075,abs(abs(vRacePos.x)-.18));
-    if(racePattern==1)stripe=1.-smoothstep(.11,.13,abs(vRacePos.x+.12*vRacePos.z));
-    if(racePattern==2)stripe=smoothstep(.62,.8,abs(vRacePos.x))*(1.-smoothstep(.08,.14,abs(vRacePos.y-.55)))*(1.-smoothstep(1.2,1.5,abs(vRacePos.z)));
-    else stripe*=top;
+    vec3 rn=normalize(vRaceNormal);
+    float top=smoothstep(.35,.7,abs(rn.y))*smoothstep(.45,.8,vRacePos.y);
+    float stripe=0.;
     vec3 ink=raceInk;
-    if(raceHeritage>.5){
+    bool numbered=racePattern<4;
+    if(racePattern==0)stripe=(1.-smoothstep(.055,.075,abs(abs(vRacePos.x)-.18)))*top;
+    else if(racePattern==1)stripe=(1.-smoothstep(.11,.13,abs(vRacePos.x+.12*vRacePos.z)))*top;
+    else if(racePattern==2)stripe=smoothstep(.62,.8,abs(vRacePos.x))*(1.-smoothstep(.08,.14,abs(vRacePos.y-.55)))*(1.-smoothstep(1.2,1.5,abs(vRacePos.z)));
+    else if(racePattern==3){
+     // M tricolour: light blue, dark blue, red over the bonnet, roof and boot, plus a sill flash.
      float band=vRacePos.x+.20*vRacePos.z;
-     stripe=(1.-smoothstep(.10,.12,abs(band)))*top;
-     ink=band<-.035?vec3(.02,.38,.72):(band<.035?vec3(.015,.045,.22):vec3(.72,.015,.045));
+     float sill=smoothstep(.6,.75,abs(rn.x))*(1.-smoothstep(.05,.08,abs(vRacePos.y-.36)));
+     float b=abs(rn.x)>.6?vRacePos.z*.5+(vRacePos.y-.36)*2.2:band;
+     stripe=max((1.-smoothstep(.10,.12,abs(band)))*top,sill*(1.-smoothstep(.10,.12,abs(b))));
+     ink=b<-.035?vec3(.02,.38,.72):(b<.035?vec3(.015,.045,.22):vec3(.72,.015,.045));
+    }
+    else if(racePattern==4){
+     // BMW prototype swirl camo: three tones of warped noise across the whole shell.
+     vec3 q=vRacePos*vec3(2.4,2.4,1.7);
+     float n=raceNoise(q+1.7*raceNoise(q*1.3+7.1));
+     float swirl=abs(fract(n*3.2)-.5)*2.;
+     stripe=1.;
+     ink=mix(vec3(.018),vec3(.82,.83,.84),smoothstep(.42,.48,swirl));
+     ink=mix(ink,vec3(.32,.34,.36),smoothstep(.78,.84,swirl));
+    }
+    else if(racePattern==5){
+     // Art car: bold slanted colour blocks with black outlines.
+     float d=vRacePos.z*2.1+vRacePos.y*2.6+sin(vRacePos.x*3.+vRacePos.z*2.3)*.45;
+     float cell=floor(d),edge=abs(fract(d)-.5);
+     float h=fract(cell*.618+.13);
+     vec3 c=h<.2?diffuseColor.rgb:h<.36?raceInk:(h<.52?raceInk2:(h<.68?vec3(.62,.36,0.):(h<.84?vec3(.72):vec3(.5,.005,.012))));
+     stripe=1.;
+     ink=mix(c,vec3(.012),smoothstep(.455,.475,edge));
+    }
+    else if(racePattern==6){
+     // Split fade: accent lower body, a pinstripe, then the paint above.
+     float line=.6+.06*sin(vRacePos.z*1.9)-.05*vRacePos.z;
+     stripe=1.-smoothstep(line-.02,line+.02,vRacePos.y);
+     float pin=(1.-smoothstep(.008,.016,abs(vRacePos.y-line-.045)))*smoothstep(.5,.7,abs(rn.x));
+     ink=mix(raceInk,raceInk2,pin);
+     stripe=max(stripe,pin);
     }
     #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
     ink*=vColor.rgb;
     #endif
-    diffuseColor.rgb=mix(diffuseColor.rgb,ink,stripe*.93*(1.-aero));
+    float raceCover=clamp(stripe,0.,1.)*.95*(1.-aero);
+    diffuseColor.rgb=mix(diffuseColor.rgb,ink,raceCover);
     vec2 numberUv=vec2(.5+vRacePos.z/.75,(vRacePos.y-.48)/.44);
-    if(abs(normalize(vRaceNormal).x)>.65 && numberUv.x>0. && numberUv.x<1. && numberUv.y>0. && numberUv.y<1.){
+    if(numbered && abs(rn.x)>.65 && numberUv.x>0. && numberUv.x<1. && numberUv.y>0. && numberUv.y<1.){
      numberUv.x=mix(numberUv.x,1.-numberUv.x,step(0.,vRacePos.x));
      vec3 label=texture2D(raceNumber,numberUv).rgb;
      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
@@ -95,10 +173,12 @@ export function applyRaceLivery(
         )
         .replace(
           '#include <metalnessmap_fragment>',
-          '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.08,aero);',
+          '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.08,aero);metalnessFactor=mix(metalnessFactor,min(metalnessFactor,.12),raceCover);',
         );
     };
-    material.customProgramCacheKey = () => `race-livery-v2-${index % 3}`;
+    material.customProgramCacheKey = () => 'race-livery-v3';
     material.needsUpdate = true;
   });
+  root.userData.raceLivery = handle;
+  return handle;
 }

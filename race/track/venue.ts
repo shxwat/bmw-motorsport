@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BARRIER_OFFSET } from './path.ts';
 import type { Track } from './path.ts';
 import { surfaceMaterial } from './pbr.ts';
+import { RACE_GRID } from '../modes/config.ts';
 
 export const VENUE_NAME = 'ALPINE MOTORSPORT PARK';
 export const CROWD_ROWS = 10;
@@ -289,17 +290,30 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   const pitWall = box(BARRIER_OFFSET + 0.05, 0.54, -54, 0.5, 1.1, 188, white);
   pitWall.name = 'PitWall';
   box(-BARRIER_OFFSET - 0.05, 0.54, -20, 0.5, 1.1, 220, white);
-  // Painted grid slots are staggered in two columns, exactly where the cars spawn.
+  // Painted grid slots follow the road exactly where the cars spawn; it bends behind the line.
   const slots: Placement[] = [];
-  for (let row = 0; row < 6; row++)
-    for (const lane of [-3.5, 3.5]) {
-      const z = 12 + row * 11;
-      slots.push(
-        { x: lane - 1.25, y: 0.024, z, sx: 0.09, sy: 0.018, sz: 5.8 },
-        { x: lane + 1.25, y: 0.024, z, sx: 0.09, sy: 0.018, sz: 5.8 },
-        { x: lane, y: 0.024, z: z - 2.9, sx: 2.6, sy: 0.018, sz: 0.1 },
-      );
-    }
+  root.updateMatrixWorld();
+  const local = new THREE.Vector3(),
+    ahead = new THREE.Vector3();
+  for (const slot of RACE_GRID) {
+    const q = track.at(slot.distance);
+    const y = q.p.y - start.p.y + 0.024;
+    root.worldToLocal(local.copy(q.p).addScaledVector(q.right, slot.lane));
+    root.worldToLocal(ahead.copy(q.p).addScaledVector(q.right, slot.lane).add(q.t)).sub(local);
+    const ry = Math.atan2(-ahead.x, -ahead.z),
+      sin = Math.sin(ry),
+      cos = Math.cos(ry);
+    // Local (side, forward) offsets in the slot's own frame, forward = -Z.
+    const at = (side: number, forward: number) => ({
+      x: local.x + side * cos - forward * sin,
+      z: local.z - side * sin - forward * cos,
+    });
+    slots.push(
+      { ...at(-1.25, 0), y, sx: 0.09, sy: 0.018, sz: 5.8, ry },
+      { ...at(1.25, 0), y, sx: 0.09, sy: 0.018, sz: 5.8, ry },
+      { ...at(0, 2.9), y, sx: 2.6, sy: 0.018, sz: 0.1, ry },
+    );
+  }
   batch(new THREE.BoxGeometry(1, 1, 1), white, slots);
   // Physical five-light gantry. Emissive instances avoid ten expensive point lights.
   box(0, 7.2, 0, BARRIER_OFFSET * 2 + 1.4, 1.4, 0.65, dark);

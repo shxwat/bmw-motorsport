@@ -34,7 +34,7 @@ test('a shared body material receives one livery; authored wheel finishes stay i
     root.add(new THREE.Mesh(new THREE.BoxGeometry(), paint));
     root.add(new THREE.Mesh(new THREE.TorusGeometry(), rim));
   }
-  applyRaceLivery(root, 0, '#46a3e6', '01');
+  applyRaceLivery(root, 'twin', '#46a3e6', '01');
   const shader = {
     uniforms: {},
     vertexShader: '#include <common>\n#include <begin_vertex>',
@@ -52,7 +52,7 @@ test('the GTR keeps its authored #42 race livery without procedural stripes over
   const material = new THREE.MeshPhysicalMaterial({ clearcoat: 1 });
   const original = material.onBeforeCompile;
   root.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
-  applyRaceLivery(root, 0, '#ffffff', '01');
+  applyRaceLivery(root, 'twin', '#ffffff', '01');
   assert.equal(material.onBeforeCompile, original);
   assert.equal(root.userData.raceLiveryTexture, undefined);
 });

@@ -5,7 +5,6 @@ import {
   createM5StudioEnvironment,
   createM5StudioLights,
   type ProceduralModelRuntime,
-  type PaintPreset,
 } from '../src/createM5Model.ts';
 import { makeTrack, createWorld } from './track/world.ts';
 import {
@@ -40,7 +39,7 @@ import {
 import { FrameProfiler } from './fx/frame-profiler.ts';
 import { addRaceDriver } from './vehicle/driver.ts';
 import { prewarmRace } from './vehicle/prewarm.ts';
-import { applyRaceLivery } from './vehicle/livery.ts';
+import { applyRaceLivery, LIVERIES, type LiveryHandle, type LiveryId } from './vehicle/livery.ts';
 import {
   BMW_MODELS,
   bmwChassis,
@@ -199,8 +198,9 @@ let player: PhysicsCar;
 let ready = false,
   groundOffset = 0,
   selected = 0,
-  finish: PaintPreset = 'marinabayblue';
-const modelFinishes: Partial<Record<BmwModelId, PaintPreset>> = {
+  finish = 'marinabayblue',
+  livery: LiveryId = 'twin';
+const modelFinishes: Partial<Record<BmwModelId, string>> = {
   e30: 'alpinewhite',
   gtr: 'alpinewhite',
 };
@@ -313,11 +313,12 @@ const preparedCars = new Map<
     model: RaceModel;
     damage: ReturnType<typeof createDamageRig>;
     groundOffset: number;
+    livery: LiveryHandle;
   }
 >();
 function preparePlayer(model: RaceModel) {
   const copy = cloneRaceModel(model);
-  applyRaceLivery(copy.root, 0, '#e8edef', '01');
+  const handle = applyRaceLivery(copy.root, 'twin', '#e8edef', '01');
   // Measure an unparented rest pose once. A world-space box measured after
   // mounting includes the previous car's height and makes each switch sink.
   const restHeight = -new THREE.Box3().setFromObject(copy.root).min.y;
@@ -325,6 +326,7 @@ function preparePlayer(model: RaceModel) {
     model: copy,
     damage: createDamageRig(copy.root),
     groundOffset: restHeight,
+    livery: handle,
   });
 }
 function activateModel(id: BmwModelId) {
@@ -349,6 +351,8 @@ function activateModel(id: BmwModelId) {
   groundOffset = prepared.groundOffset;
   car.position.set(0, groundOffset, 0);
   applyRacePaint(finish);
+  // The GTR wears its authored #42 livery; the picker has nothing to paint on it.
+  $('liveries').classList.toggle('locked', id === 'gtr');
   $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
   document.querySelectorAll<HTMLButtonElement>('.paint').forEach((button) => {
     const active = button.title === $('paint-name').textContent;
@@ -387,13 +391,128 @@ for (const model of BMW_MODELS) {
   };
   $('car-models').append(button);
 }
-const paintOptions: { id: PaintPreset; name: string; color: string }[] = [
-  { id: 'alpinewhite', name: 'Alpine White', color: '#e6e8e3' },
-  { id: 'sapphireblack', name: 'Sapphire Black', color: '#1d2329' },
-  { id: 'marinabayblue', name: 'Marina Bay Blue', color: '#174a83' },
-  { id: 'isleofman', name: 'Isle of Man Green', color: '#285848' },
-  { id: 'torontored', name: 'Toronto Red', color: '#962f36' },
-  { id: 'brooklyngrey', name: 'Brooklyn Grey', color: '#7c8588' },
+type PaintFinish = 'gloss' | 'metallic' | 'matte';
+// Real BMW M colours. `ink` is the livery colour that reads on top, `ink2` its partner.
+const paintOptions: {
+  id: string;
+  name: string;
+  color: string;
+  type: PaintFinish;
+  ink: string;
+  ink2: string;
+}[] = [
+  {
+    id: 'alpinewhite',
+    name: 'Alpine White',
+    color: '#e6e8e3',
+    type: 'gloss',
+    ink: '#14181d',
+    ink2: '#d4202c',
+  },
+  {
+    id: 'sapphireblack',
+    name: 'Sapphire Black',
+    color: '#1d2329',
+    type: 'metallic',
+    ink: '#eef0f2',
+    ink2: '#d4202c',
+  },
+  {
+    id: 'marinabayblue',
+    name: 'Marina Bay Blue',
+    color: '#174a83',
+    type: 'metallic',
+    ink: '#eef0f2',
+    ink2: '#0c1420',
+  },
+  {
+    id: 'portimao',
+    name: 'Portimão Blue',
+    color: '#1f64c4',
+    type: 'metallic',
+    ink: '#f2f4f6',
+    ink2: '#0c1420',
+  },
+  {
+    id: 'saopaulo',
+    name: 'São Paulo Yellow',
+    color: '#e9a800',
+    type: 'gloss',
+    ink: '#111316',
+    ink2: '#111316',
+  },
+  {
+    id: 'fireorange',
+    name: 'Fire Orange',
+    color: '#ff5a0a',
+    type: 'gloss',
+    ink: '#111316',
+    ink2: '#f2f4f6',
+  },
+  {
+    id: 'javagreen',
+    name: 'Java Green',
+    color: '#5fc22a',
+    type: 'metallic',
+    ink: '#111316',
+    ink2: '#f2f4f6',
+  },
+  {
+    id: 'isleofman',
+    name: 'Isle of Man Green',
+    color: '#285848',
+    type: 'metallic',
+    ink: '#f0f2ee',
+    ink2: '#e3b400',
+  },
+  {
+    id: 'torontored',
+    name: 'Toronto Red',
+    color: '#962f36',
+    type: 'metallic',
+    ink: '#f2f2ee',
+    ink2: '#111316',
+  },
+  {
+    id: 'twilightpurple',
+    name: 'Twilight Purple',
+    color: '#4a2378',
+    type: 'metallic',
+    ink: '#e9a800',
+    ink2: '#24c4ff',
+  },
+  {
+    id: 'brooklyngrey',
+    name: 'Brooklyn Grey',
+    color: '#7c8588',
+    type: 'gloss',
+    ink: '#111316',
+    ink2: '#1f64c4',
+  },
+  {
+    id: 'frozenblack',
+    name: 'Frozen Black',
+    color: '#16191c',
+    type: 'matte',
+    ink: '#d4202c',
+    ink2: '#f2f4f6',
+  },
+  {
+    id: 'frozenblue',
+    name: 'Frozen Portimão Blue',
+    color: '#2a5d9c',
+    type: 'matte',
+    ink: '#f2f4f6',
+    ink2: '#111316',
+  },
+  {
+    id: 'frozengrey',
+    name: 'Frozen Pure Grey',
+    color: '#9ba1a4',
+    type: 'matte',
+    ink: '#111316',
+    ink2: '#ff5a0a',
+  },
 ];
 function configureMode(selected: RaceMode) {
   raceMode = selected;
@@ -411,7 +530,7 @@ function saveGarage() {
   try {
     sessionStorage.setItem(
       GARAGE_KEY,
-      JSON.stringify({ model: selectedModel, tune: selected, finish, mode: raceMode.id }),
+      JSON.stringify({ model: selectedModel, tune: selected, finish, livery, mode: raceMode.id }),
     );
   } catch {}
 }
@@ -489,8 +608,29 @@ paintOptions.forEach((p) => {
   };
   $('paints').append(b);
 });
-function applyRacePaint(p: PaintPreset) {
-  const paintColor = paintOptions.find((option) => option.id === p)!.color;
+for (const option of LIVERIES) {
+  const b = document.createElement('button');
+  b.className = `livery livery-${option.id}` + (option.id === livery ? ' active' : '');
+  b.title = option.name;
+  b.dataset.livery = option.id;
+  b.setAttribute('aria-label', option.name);
+  b.setAttribute('aria-pressed', String(option.id === livery));
+  b.onclick = () => {
+    livery = option.id;
+    applyRacePaint(finish);
+    $('livery-name').textContent = option.name;
+    document.querySelectorAll('.livery').forEach((el) => {
+      const active = el === b;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-pressed', String(active));
+    });
+  };
+  $('liveries').append(b);
+}
+function applyRacePaint(p: string) {
+  const option = paintOptions.find((o) => o.id === p)!,
+    paintColor = option.color;
+  preparedCars.get(selectedModel)?.livery.set(livery, option.ink, option.ink2);
   car.traverse((o) => {
     if (
       o instanceof THREE.Mesh &&
@@ -501,11 +641,13 @@ function applyRacePaint(p: PaintPreset) {
       o.material.userData.racePaint !== false
     ) {
       o.material.color.set(paintColor);
-      o.material.metalness = p === 'alpinewhite' ? 0.12 : 0.28;
-      o.material.envMapIntensity = 0.65;
-      o.material.roughness = 0.27;
-      o.material.clearcoat = 1;
-      o.material.clearcoatRoughness = 0.18;
+      // Clearcoat stays above zero so a finish change never recompiles the shader.
+      const { type } = option;
+      o.material.metalness = type === 'metallic' ? 0.5 : type === 'matte' ? 0.18 : 0.12;
+      o.material.envMapIntensity = type === 'matte' ? 0.45 : 0.65;
+      o.material.roughness = type === 'matte' ? 0.6 : type === 'metallic' ? 0.32 : 0.27;
+      o.material.clearcoat = type === 'matte' ? 0.2 : 1;
+      o.material.clearcoatRoughness = type === 'matte' ? 0.55 : type === 'metallic' ? 0.12 : 0.18;
       o.material.clearcoatNormalScale.set(0.003, 0.003);
       o.material.normalScale.set(0.012, 0.012);
     } else if (
@@ -596,7 +738,7 @@ void (async () => {
     const modelId = rivalModels[i % rivalModels.length].id;
     const model = cloneRaceModel(models.get(modelId)!, color);
     const clone = model.root;
-    applyRaceLivery(clone, i, spec.accent, spec.number);
+    applyRaceLivery(clone, spec.livery, spec.accent, spec.number, spec.accent2);
     const shadowMeshes: THREE.Mesh[] = [];
     clone.traverse((o) => {
       if (o instanceof THREE.Mesh && o.castShadow) shadowMeshes.push(o);
@@ -697,6 +839,7 @@ void (async () => {
         document.querySelectorAll<HTMLButtonElement>('.paint').forEach((b) => {
           if (b.title === paintOptions.find((p) => p.id === saved.finish)?.name) b.click();
         });
+        document.querySelector<HTMLButtonElement>(`[data-livery="${saved.livery}"]`)?.click();
         document.querySelector<HTMLButtonElement>(`[data-race-mode="${saved.mode}"]`)?.click();
       }
     } catch {}
