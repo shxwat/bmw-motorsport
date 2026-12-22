@@ -1,3 +1,4 @@
+import { SectorClock, crossingTime, finishStamp } from './modes/sectors.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -109,7 +110,7 @@ const finishPass = createPostPipeline(renderer);
 setTextureUploader(renderer);
 renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 6000);
-camera.position.set(6.6, 2.7, 7.3);
+camera.position.set(5.22, 1.86, 5.52);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
@@ -118,7 +119,7 @@ controls.minDistance = 5;
 controls.maxDistance = 15;
 controls.minPolarAngle = 0.55;
 controls.maxPolarAngle = 1.5;
-controls.autoRotate = true;
+controls.autoRotate = false;
 controls.autoRotateSpeed = 0.35;
 controls.enablePan = false;
 const garageScene = new THREE.Scene();
@@ -174,7 +175,7 @@ garageScene.add(polished);
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(4.2, 4.22, 128),
   new THREE.MeshBasicMaterial({
-    color: 0x83ceff,
+    color: 0xd9f4ff,
     transparent: true,
     opacity: 0.66,
     side: THREE.DoubleSide,
@@ -237,9 +238,13 @@ let player: PhysicsCar;
 let ready = false,
   groundOffset = 0,
   selected = 0,
-  finish = 'marinabayblue',
+  finish = 'portimao',
   livery: LiveryId = 'twin';
 const modelFinishes: Partial<Record<BmwModelId, string>> = {
+  m4: 'portimao',
+  m3: 'fireorange',
+  z4: 'saopaulo',
+  m5: 'frozengrey',
   e30: 'alpinewhite',
   gtr: 'alpinewhite',
 };
@@ -257,6 +262,7 @@ let time = 0,
   accumulator = 0,
   impact = 0,
   noticeTimer = 0;
+let sectors = new SectorClock(track.length);
 let lastPlace = RACE_GRID.length;
 let state = makeVehicle(),
   road = track.nearest(0, 0),
@@ -380,7 +386,7 @@ function activateModel(id: BmwModelId) {
   model.wheels.forEach(resetWheel);
   modelVisual.clear();
   modelVisual.add(model.root);
-  modelFinishes[selectedModel] = finish;
+  if (bootTiming.firstCarMs) modelFinishes[selectedModel] = finish;
   selectedModel = id;
   finish = modelFinishes[id] || 'marinabayblue';
   car.userData.modelName = spec.name;
@@ -394,6 +400,9 @@ function activateModel(id: BmwModelId) {
   applyRacePaint(finish);
   // The GTR wears its authored #42 livery; the picker has nothing to paint on it.
   $('liveries').classList.toggle('locked', id === 'gtr');
+  $('liveries').inert = id === 'gtr';
+  $('livery-name').textContent =
+    id === 'gtr' ? 'Factory #42' : LIVERIES.find((o) => o.id === livery)!.name;
   $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
   document.querySelectorAll<HTMLButtonElement>('.paint').forEach((button) => {
     const active = button.title === $('paint-name').textContent;
@@ -409,7 +418,7 @@ function activateModel(id: BmwModelId) {
   $('car-name').textContent = spec.name;
   $('car-chassis').textContent = `BMW ${spec.chassis}`;
   $('power').textContent = String(Math.round(Number(spec.power) * [1, 1.1, 1.18][selected]));
-  $('drivetrain').textContent = id === 'm5' ? TUNES[selected].drive : 'Race tune';
+  $('drivetrain').textContent = ['Road', 'Circuit', 'Drift'][selected];
   $('selection-index').textContent =
     `${String(BMW_MODELS.findIndex((model) => model.id === id) + 1).padStart(2, '0')} / ${String(BMW_MODELS.length).padStart(2, '0')}`;
   document.querySelectorAll<HTMLButtonElement>('[data-car-model]').forEach((b) => {
@@ -425,10 +434,17 @@ function configureChassis(physical: PhysicsCar, id: BmwModelId, mounts: RaceMode
 }
 for (const model of BMW_MODELS) {
   const button = document.createElement('button');
+  button.disabled = true;
   button.dataset.carModel = model.id;
-  button.innerHTML = `<b>${model.name}</b><span>${model.chassis}</span>`;
+  button.innerHTML = `<img src="/garage/${model.id}.webp" alt=""><b>${model.name}</b>`;
+  button.classList.toggle('active', model.id === 'm4');
   button.onclick = () => {
-    if (ready && mode === 'garage') activateModel(model.id);
+    if (ready && mode === 'garage') {
+      activateModel(model.id);
+      const rail = $('car-models');
+      rail.scrollLeft =
+        button.offsetLeft - rail.offsetLeft - (rail.clientWidth - button.clientWidth) / 2;
+    }
   };
   $('car-models').append(button);
 }
@@ -575,18 +591,66 @@ function saveGarage() {
     );
   } catch {}
 }
+
+function routeMap(points: typeof circuit.points) {
+  const pts = new THREE.CatmullRomCurve3(
+    points.map((p) => new THREE.Vector3(...p)),
+    true,
+    'catmullrom',
+    0.5,
+  ).getPoints(320);
+  const box = new THREE.Box3().setFromPoints(pts);
+  const width = box.max.x - box.min.x,
+    height = box.max.z - box.min.z;
+  const scale = Math.min(142 / width, 78 / height);
+  const line = pts.map((p) =>
+    [80 + (p.x - box.min.x - width / 2) * scale, 46 + (p.z - box.min.z - height / 2) * scale].map(
+      (n) => n.toFixed(1),
+    ),
+  );
+  return `<svg viewBox="0 0 160 92" aria-hidden="true"><polyline points="${line.join(' ')}" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="3.2"/><circle cx="${line[0][0]}" cy="${line[0][1]}" r="5" fill="#fff" stroke="#17181b" stroke-width="2"/></svg>`;
+}
+$('mini-route').innerHTML = routeMap(circuit.points);
+const events = $<HTMLDialogElement>('events');
+document
+  .querySelectorAll<HTMLButtonElement>('[data-events]')
+  .forEach((b) => (b.onclick = () => events.showModal()));
+$('help').onclick = () => $<HTMLDialogElement>('instructions').showModal();
+$('home').onclick = $('reframe').onclick = () => {
+  camera.position.set(5.22, 1.86, 5.52);
+  controls.update();
+  resize();
+};
+for (const d of document.querySelectorAll('dialog'))
+  d.onclick = (e) => {
+    if (e.target === d) d.close();
+  };
+try {
+  if (sessionStorage.getItem('drive-event') === '1') {
+    sessionStorage.removeItem('drive-event');
+    events.showModal();
+  }
+} catch {}
 for (const option of CIRCUITS) {
   const button = document.createElement('button');
   button.dataset.circuit = option.id;
   button.title = option.tagline;
   button.className = option.id === circuit.id ? 'active' : '';
   button.setAttribute('aria-pressed', String(option.id === circuit.id));
-  button.innerHTML = `<b>${option.name.toUpperCase()}</b><span>${option.theme === 'pass' ? 'SUMMIT' : option.theme.toUpperCase()}</span>`;
+  const curve = new THREE.CatmullRomCurve3(
+    option.points.map((p) => new THREE.Vector3(...p)),
+    true,
+    'catmullrom',
+    0.5,
+  );
+  curve.arcLengthDivisions = 4000;
+  button.innerHTML = `${routeMap(option.points)}<b>${option.name}</b><span>${(curve.getLength() / 1000).toFixed(2)} km</span>`;
   button.onclick = () => {
     if (option.id === circuit.id) return;
     saveGarage();
     try {
       localStorage.setItem('m-drive-circuit', option.id);
+      sessionStorage.setItem('drive-event', '1');
     } catch {}
     const url = new URL(location.href);
     url.searchParams.set('track', option.id);
@@ -604,12 +668,16 @@ document
   .forEach((el) => (el.textContent = circuit.name.toUpperCase()));
 $('intro-title').textContent = `${circuit.name.toUpperCase()} GRAND PRIX`;
 if (!RAMPS.length) $('race-modes').style.gridTemplateColumns = 'repeat(2,1fr)';
+let modeChosen = false;
 for (const option of RACE_MODES) {
   if (!RAMPS.length && option.id === 'stunt') continue;
   const button = document.createElement('button');
   button.dataset.raceMode = option.id;
   button.innerHTML = `<b>${option.label}</b><span>${modeDetail(option)}</span>`;
-  button.onclick = () => configureMode(option);
+  button.onclick = () => {
+    configureMode(option);
+    modeChosen = true;
+  };
   $('race-modes').append(button);
 }
 configureMode(raceMode);
@@ -630,7 +698,7 @@ TUNES.forEach((t, i) => {
       Math.round(Number(BMW_MODELS.find((m) => m.id === selectedModel)!.power) * [1, 1.1, 1.18][i]),
     );
     $('zero').innerHTML = `${[3.3, 3.0, 2.9][i]}<span>s</span>`;
-    $('drivetrain').textContent = selectedModel === 'm5' ? t.drive : 'Race tune';
+    $('drivetrain').textContent = ['Road', 'Circuit', 'Drift'][i];
   };
   $('tunes').append(b);
 });
@@ -735,7 +803,7 @@ const m5Ready = new Promise<RaceModel>((resolve) =>
   }),
 );
 void (async () => {
-  $('start-label').textContent = 'LOADING YOUR M4 COMPETITION';
+  $('start-label').textContent = 'LOADING CAR';
   const selectedAsset = await collectionLoads[0];
   clearTimeout(loadTimeout);
   if (!selectedAsset.model) {
@@ -816,7 +884,7 @@ void (async () => {
   }
   $<HTMLButtonElement>('start').disabled = true;
   $<HTMLButtonElement>('showcase').disabled = true;
-  $('start-label').textContent = 'PREPARING CIRCUIT';
+  $('start-label').textContent = 'LOADING TRACK';
   requestAnimationFrame(async () => {
     ensureWorld();
     const preparation = await Promise.all([
@@ -875,6 +943,9 @@ void (async () => {
     );
     bootTiming.readyMs = performance.now();
     ready = true;
+    document
+      .querySelectorAll<HTMLButtonElement>('[data-car-model]')
+      .forEach((b) => (b.disabled = false));
     // Restore the garage after a circuit switch reloaded the page.
     try {
       const saved = JSON.parse(sessionStorage.getItem(GARAGE_KEY) || 'null');
@@ -886,12 +957,13 @@ void (async () => {
           if (b.title === paintOptions.find((p) => p.id === saved.finish)?.name) b.click();
         });
         document.querySelector<HTMLButtonElement>(`[data-livery="${saved.livery}"]`)?.click();
-        document.querySelector<HTMLButtonElement>(`[data-race-mode="${saved.mode}"]`)?.click();
+        if (!modeChosen)
+          document.querySelector<HTMLButtonElement>(`[data-race-mode="${saved.mode}"]`)?.click();
       }
     } catch {}
     $<HTMLButtonElement>('start').disabled = false;
     $<HTMLButtonElement>('showcase').disabled = false;
-    $('start-label').textContent = 'TAKE IT TO THE TRACK';
+    $('start-label').textContent = 'START RACE';
   });
 })();
 async function uploadTexturesGradually(scene: THREE.Scene) {
@@ -975,6 +1047,9 @@ function startRace(demo = false) {
   impact = 0;
   view = 0;
   accumulator = 0;
+  sectors = new SectorClock(track.length);
+  $('sector-clock').hidden = true;
+  $('splits').innerHTML = '';
   lastPlace = RACE_GRID.length;
   bestLap = Infinity;
   if (!demo)
@@ -1030,8 +1105,11 @@ function startRace(demo = false) {
   $('garage').hidden = true;
   $('modal').hidden = true;
   $('race-hud').hidden = false;
-  document.body.classList.add('racing');
-  $('intro-overlay').hidden = true;
+  document.body.classList.add('racing', 'cinematic-intro');
+  $('intro-title').textContent = circuit.name;
+  $('intro-subtitle').textContent =
+    raceMode.label + '  /  ' + modeDetail(raceMode) + '  /  ' + car.userData.modelName;
+  $('intro-overlay').hidden = false;
   $('start-lights').hidden = true;
   launchPressedAt = null;
   launchPenalty = 0;
@@ -1042,12 +1120,13 @@ function startRace(demo = false) {
   $('notice').style.display = 'none';
   $('best').textContent = formatTime(bestLap);
   $('drive-status').textContent =
-    `${BMW_MODELS.find((m) => m.id === selectedModel)!.name.toUpperCase()} / SPORT`;
+    car.userData.modelName.toUpperCase() + ' / ' + ['ROAD', 'CIRCUIT', 'DRIFT'][selected];
   $('results').innerHTML = '';
   snapCamera();
   audio.start();
 }
 function beginLights() {
+  document.body.classList.remove('cinematic-intro');
   mode = 'countdown';
   countdown = LIGHTS_SECONDS;
   countBeep = 0;
@@ -1097,9 +1176,10 @@ function pauseRace() {
   mode = 'paused';
   clearInput();
   $('modal').hidden = false;
-  $('modal-eyebrow').textContent = 'TAKE A BREATHER';
-  $('modal-title').textContent = 'Race paused.';
-  $('modal-copy').textContent = 'Hold your position. The circuit can wait.';
+  $('modal-eyebrow').textContent = circuit.name + ' / ' + raceMode.label;
+  $('modal-title').textContent = 'Race paused';
+  $('modal-copy').textContent =
+    car.userData.modelName + '  ·  ' + formatTime(time) + '  ·  P' + lastPlace;
   $('results').innerHTML = '';
   $('resume').hidden = false;
   $('resume').textContent = 'BACK TO THE RACE ↗';
@@ -1139,7 +1219,7 @@ $('garage-button').onclick = () => {
   shell.rotation.set(0, 0, 0);
   camera.fov = 40;
   camera.updateProjectionMatrix();
-  camera.position.set(6.6, 2.7, 7.3);
+  camera.position.set(5.22, 1.86, 5.52);
   controls.enabled = true;
   resize();
 };
@@ -1168,6 +1248,19 @@ window.addEventListener('keydown', (e) => {
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'garage')
     e.preventDefault();
   if (e.repeat) return;
+  if (
+    mode === 'garage' &&
+    !document.querySelector('dialog[open]') &&
+    ['arrowleft', 'arrowright'].includes(k)
+  ) {
+    const i = BMW_MODELS.findIndex((m) => m.id === selectedModel);
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-car-model="${BMW_MODELS[(i + (k === 'arrowleft' ? -1 : 1) + BMW_MODELS.length) % BMW_MODELS.length].id}"]`,
+      )
+      ?.click();
+    return;
+  }
   if (k === 'enter' && mode === 'intro') {
     $('skip-intro').click();
     return;
@@ -1263,8 +1356,9 @@ function finishRace() {
   if (isStunt) time = Math.min(time, raceMode.seconds);
   const placement =
     1 +
-    rivals.filter((r) => (isStunt ? r.physical!.stunt.score > player.stunt.score : r.finished))
-      .length;
+    rivals.filter((r) =>
+      isStunt ? r.physical!.stunt.score > player.stunt.score : r.finished && r.finishTime < time,
+    ).length;
   $('modal').hidden = false;
   $('modal-eyebrow').textContent = `${raceMode.label} / COMPLETE`;
   $('modal-title').textContent =
@@ -1277,7 +1371,7 @@ function finishRace() {
       : `P${placement}. Keep pushing.`;
   $('modal-copy').textContent = isStunt
     ? `${player.stunt.score.toLocaleString()} PTS · ${player.stunt.landings} landings · ${raceMode.seconds} seconds`
-    : `${formatTime(time)} race time · ${Math.round(topSpeed * 3.6)} km/h top speed · ${BMW_MODELS.find((m) => m.id === selectedModel)!.name}`;
+    : `${finishStamp(time)} race time · ${Math.round(topSpeed * 3.6)} km/h top speed · ${BMW_MODELS.find((m) => m.id === selectedModel)!.name}`;
   $('resume').hidden = true;
   const rows = isStunt
     ? [
@@ -1293,24 +1387,34 @@ function finishRace() {
           rank: player.stunt.score,
           you: true,
         },
-      ].sort((a, b) => b.rank - a.rank)
+      ].sort((a, b) => b.rank - a.rank || Number(b.you) - Number(a.you))
     : [
         ...rivals
           .filter((r) => r.finished)
-          .sort((a, b) => a.finishTime - b.finishTime)
-          .map((r) => ({ name: r.name, value: formatTime(r.finishTime), you: false })),
-        { name: 'YOU', value: formatTime(time), you: true },
+          .map((r) => ({
+            name: r.name,
+            value: finishStamp(r.finishTime),
+            you: false,
+            stamp: r.finishTime,
+          })),
+        { name: 'YOU', value: finishStamp(time), you: true, stamp: time },
         ...rivals
           .filter((r) => !r.finished)
           .sort((a, b) => b.distance - a.distance)
-          .map((r) => ({ name: r.name, value: 'ON TRACK', you: false })),
-      ];
+          .map((r) => ({ name: r.name, value: 'ON TRACK', you: false, stamp: Infinity })),
+      ].sort((a, b) => a.stamp - b.stamp || Number(b.you) - Number(a.you));
+  $('splits').innerHTML = isStunt
+    ? ''
+    : sectors.times
+        .map((seconds, i) => `<div>S${i + 1}<b>${formatTime(seconds)}</b></div>`)
+        .join('');
   $('results').innerHTML = rows
     .map(
       (r, i) =>
         `<div class="${r.you ? 'you' : ''}"><span>${String(i + 1).padStart(2, '0')} &nbsp; ${r.name}</span><b>${r.value}</b></div>`,
     )
     .join('');
+  $('results').querySelector('.you')?.scrollIntoView({ block: 'nearest' });
   if (placement === 1) audio.victory();
   commentate(placement === 1 ? 'win' : 'lose', true);
 }
@@ -1433,13 +1537,14 @@ function physics(dt: number) {
   for (const r of rivals) {
     const c = r.physical!,
       q = track.nearest(c.state.x, c.state.z);
+    const before = r.distance;
     r.lap!.update(q.distance);
     r.distance = r.lap!.progress;
     r.speed = c.state.speed;
     r.lane = q.offset;
     if (!r.finished && raceMode.laps > 0 && r.distance >= track.length * raceMode.laps) {
       r.finished = true;
-      r.finishTime = time;
+      r.finishTime = crossingTime(before, r.distance, track.length * raceMode.laps, time, dt);
     }
   }
   road = track.nearest(state.x, state.z, road.index);
@@ -1487,9 +1592,26 @@ function physics(dt: number) {
   }
   state.draft = THREE.MathUtils.damp(state.draft ?? 0, draft, 8, dt);
   if (draft > 0) rewardNitro(state, draft * 0.14 * dt);
-  if (progress.update(road.distance)) {
-    const lapTime = time - lapStart;
-    lapStart = time;
+  const before = progress.progress;
+  const crossed = progress.update(road.distance);
+  const lineTime = crossed
+    ? crossingTime(before, progress.progress, progress.laps * track.length, time, dt)
+    : time;
+  if (raceMode.laps) {
+    const split = sectors.cross(progress.progress, lineTime);
+    if (split) {
+      const delta = Number.isFinite(split.delta)
+        ? (split.delta > 0 ? ' +' : ' ') + split.delta.toFixed(2) + 's'
+        : '';
+      $('sector-clock').hidden = false;
+      $('sector-clock').textContent =
+        'S' + (split.index + 1) + '   ' + formatTime(split.seconds) + delta;
+      $('sector-clock').classList.toggle('slower', split.delta > 0);
+    }
+  }
+  if (crossed) {
+    const lapTime = lineTime - lapStart;
+    lapStart = lineTime;
     if (lapTime < bestLap) {
       bestLap = lapTime;
       if (!showcase)
@@ -1501,8 +1623,10 @@ function physics(dt: number) {
         } catch {}
       $('best').textContent = formatTime(bestLap);
     }
-    if (raceMode.laps > 0 && isRaceComplete(raceMode, progress.laps, time)) finishRace();
-    else if (raceMode.laps > 0)
+    if (raceMode.laps > 0 && isRaceComplete(raceMode, progress.laps, time)) {
+      time = lineTime;
+      finishRace();
+    } else if (raceMode.laps > 0)
       setNotice(
         `${progress.laps === raceMode.laps - 1 ? 'FINAL LAP' : `LAP ${progress.laps + 1}`} · ${formatTime(lapTime)}`,
         3,
@@ -1565,7 +1689,9 @@ function updateRace(dt: number) {
       if (showcase || launch === 'none')
         setNotice(
           showcase
-            ? 'HOT LAP SHOWCASE · WASD TO TAKE CONTROL'
+            ? touchDevice
+              ? 'HOT LAP · TAP A CONTROL TO DRIVE'
+              : 'HOT LAP · WASD TO TAKE CONTROL'
             : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
           2.2,
         );
@@ -1733,21 +1859,19 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   if (mode === 'garage') {
-    const mobile = innerWidth < 1000;
-    const portraitGarage = innerWidth <= 760 && innerHeight > 580;
-    const shortPortrait = portraitGarage && innerHeight < 780;
-    camera.fov = portraitGarage ? (shortPortrait ? 75 : 55) : mobile ? 49 : 40;
+    const portrait = innerWidth < 760 && innerHeight > innerWidth;
+    const compact = innerHeight <= 560 && !portrait;
+    const aspect = innerWidth / innerHeight;
+    camera.fov = THREE.MathUtils.radToDeg(
+      2 * Math.atan((portrait ? 0.394 : compact ? 0.75 : Math.max(0.55, aspect * 0.325)) / aspect),
+    );
     camera.updateProjectionMatrix();
-    controls.target.set(0, 0.75, 0);
+    controls.target.set(0, 0.73, 0);
     camera.setViewOffset(
       innerWidth,
       innerHeight,
-      mobile ? -innerWidth * 0.04 : -innerWidth * 0.17,
-      portraitGarage
-        ? innerHeight * (shortPortrait ? 0.28 : 0.23)
-        : mobile
-          ? -innerHeight * 0.025
-          : innerHeight * 0.1,
+      portrait ? 0 : -innerWidth * (compact ? 0.183 : 0.156),
+      innerHeight * (portrait ? 0.26 : compact ? 0.15 : 0.104),
       innerWidth,
       innerHeight,
     );

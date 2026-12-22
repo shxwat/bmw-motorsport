@@ -143,6 +143,8 @@ export function createLegacyHud(track: Track) {
             row = { root, rank, gap };
             rows.set(r.name, row);
           }
+          const first = Math.max(0, Math.min(order.length - 5, lastPlace - 3));
+          row.root.hidden = i < first || i >= first + 5;
           const rank = String(i + 1),
             gap = stunt
               ? `${r.score.toLocaleString()} PTS`

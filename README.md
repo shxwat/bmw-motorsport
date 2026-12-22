@@ -2,6 +2,14 @@
 
 A Three.js arcade racer with a Rapier 3D vehicle foundation. The original interactive car studio remains at `/studio.html`.
 
+## Garage and race setup
+
+Choose a BMW from the collection or use the left and right arrow keys. Drag the car to orbit, scroll to zoom and use **Reset view** to restore the camera. **Race setup** shows the route and length of each circuit. Changing tracks reloads the world and restores the selected car, tune, paint, livery and supported mode.
+
+The race display follows the five positions around your car. Each lap has three equal-distance sectors. After the first lap, the split compares your time with your fastest previous time in that sector during the race. The results show the last lap’s splits and finish times to the millisecond. Finish order uses the estimated crossing time within the physics step.
+
+The WebP thumbnails in `public/garage` were rendered from the bundled car models with studio lighting and paint changes. See the [model credits](public/cars/LICENSE.md).
+
 ## Race modes
 
 Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven AI rivals on Alpine GP, Jungle Rush, Neon Downtown or Frost Pass. The garage remembers the last circuit you chose.
@@ -29,7 +37,7 @@ Selected cars are prepared once and switch without another asset download or sha
 | Escape        | Pause                             |
 | L             | Optional racing line              |
 
-Touch controls provide steering, brake, accelerator, handbrake and nitro. **Watch Hot Lap** uses the same physical car and normal driving commands; a driving input takes control immediately. A venue flyover and grid hero shot lead into five red starting lights. Enter / Skip Cinematic skips the camera sequence while preserving the lights.
+Touch controls provide steering, brake, accelerator, handbrake and nitro. **Watch Hot Lap** uses the same physical car and normal driving commands; a driving input takes control immediately. A short camera orbit introduces the grid before the countdown. Enter / Skip Cinematic skips the camera sequence while preserving the lights.
 
 ## Physics and feedback
 

@@ -9,17 +9,20 @@ export function showroom() {
  }`,
     fragmentShader: `varying vec2 vUv;
  void main(){
- float x=vUv.x*36., y=vUv.y*12.;
- float bay=fract(x);
- float rib=cos(x*6.2831853*10.);
- float aa=1.-smoothstep(.012,.05,fwidth(x));
- float lamp=abs(bay-.5);
- float strip=1.-smoothstep(.006,.012+fwidth(x),lamp);
- float mask=smoothstep(.25,.5,y)*(1.-smoothstep(3.8,4.1,y));
- vec3 tint=mix(vec3(.09,.42,1.),vec3(.61,.82,1.),step(.5,fract(floor(x)*.25)));
- vec3 wall=vec3(.012,.022,.042)*(1.+.25*rib*aa)*(.6+.4*sin(bay*3.14159));
- wall+=tint*mask*(strip*2.6+.31*exp(-lamp*19.)+.06*exp(-lamp*4.));
- wall+=vec3(.11,.18,.24)*exp(-abs(y-.09)*20.);
+ float x=vUv.x*24.,y=vUv.y*12.;
+ float bay=fract(x-y*.135);
+ float seam=abs(bay-.5);
+ float rib=cos(x*6.2831853*18.);
+ float aa=1.-smoothstep(.005,.025,fwidth(x));
+ float band=abs(y-1.28);
+ float side=abs(fract(x*.25-y*.034)-.5);
+ float lamps=1.-smoothstep(.011,.014+fwidth(x)*.25,side);
+ vec3 wall=vec3(.014,.017,.021)*(1.+.14*rib*aa)*(.58+.42*sin(bay*3.14159));
+ vec3 white=vec3(.67,.78,.87);
+ wall+=white*(.018+.14*exp(-band*1.35))*(.4+.6*smoothstep(0.,.15,seam));
+ wall+=white*(2.5*lamps+.28*exp(-side*26.))*smoothstep(1.5,1.58,y);
+ wall+=white*(2.*exp(-band*52.)+.28*exp(-band*8.));
+ wall+=vec3(.55,.74,.14)*exp(-abs(y-.14)*36.);
  gl_FragColor=vec4(wall,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

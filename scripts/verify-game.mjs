@@ -55,7 +55,11 @@ const capture = async (name) => {
 };
 try {
   const navigationStarted = performance.now();
-  await page.goto(`${base}/?bench`, { waitUntil: 'networkidle' });
+  const url = new URL(base);
+  url.searchParams.set('bench', '');
+  if (process.env.GAME_TRACK || process.env.GAME_MODE === 'stunt')
+    url.searchParams.set('track', process.env.GAME_TRACK || 'alpine');
+  await page.goto(url.href, { waitUntil: 'networkidle' });
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   readyMs = performance.now() - navigationStarted;
   await page.evaluate(() => {
@@ -118,8 +122,11 @@ try {
         }
       : null;
   });
-  if (process.env.GAME_MODE)
+  if (process.env.GAME_MODE) {
+    await page.locator('#route').click();
     await page.locator(`[data-race-mode="${process.env.GAME_MODE}"]`).click();
+    await page.locator('#events .apply').click();
+  }
   if (phase.startsWith('phase5')) {
     const collectionIds = await page
       .locator('[data-car-model]')
@@ -135,7 +142,7 @@ try {
     await capture('garage');
   }
   await page.locator('#showcase').click();
-  await page.locator('#start-lights:not([hidden])').waitFor({ timeout: 20000 });
+  await page.waitForFunction(() => window.__raceQA?.mode === 'countdown', null, { timeout: 20000 });
   await capture('race-start');
   if (phase.startsWith('phase5'))
     await page.locator('#classification > div').evaluateAll((rows) => {

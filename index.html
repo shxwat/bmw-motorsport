@@ -18,6 +18,7 @@
     />
     <title>M / DRIVE — Motorsport Unleashed</title>
     <link rel="stylesheet" href="/race/ui/styles.css" />
+    <link rel="stylesheet" href="/race/ui/drive.css" />
   </head>
   <body>
     <div id="stage"></div>
@@ -25,87 +26,96 @@
     <div class="nitro-vignette" aria-hidden="true"></div>
     <div class="vignette"></div>
     <header class="topbar">
-      <a class="brand" href="/" aria-label="M Drive garage"
-        ><i></i><b>M / DRIVE</b><span>MOTORSPORT UNLEASHED</span></a
-      >
+      <a class="brand" href="/" aria-label="M Drive garage"><i></i><b>M DRIVE</b></a>
+      <nav class="pit-nav">
+        <button id="home" aria-current="page">Garage</button><button data-events>Race setup</button
+        ><button id="help">Controls</button><a href="/studio.html">3D Studio ↗</a>
+      </nav>
       <div class="topright">
-        <span class="online"><i></i> <span class="circuit-name">ALPINE GP</span></span
-        ><span id="performance" class="fps">— FPS</span
-        ><button id="quality" class="icon-button" title="Cycle graphics quality">
-          QUALITY AUTO</button
-        ><button id="sound" class="icon-button" aria-label="Mute sound" title="Sound">
-          SOUND ON</button
-        ><a href="/studio.html" class="studio-link">3D STUDIO ↗</a>
+        <span id="performance" class="fps">— FPS</span
+        ><button id="quality" class="icon-button" title="Cycle graphics quality">Auto</button
+        ><button id="sound" class="icon-button" aria-label="Mute sound">SOUND ON</button>
       </div>
     </header>
     <main id="garage">
-      <div class="garage-copy">
-        <div class="eyebrow">
-          <span>01 / THE GARAGE</span><span class="line"></span> BUILT TO BE DRIVEN
-        </div>
-        <h1>Born on track.<br />Built to <em>fly.</em></h1>
-        <p class="intro">Six icons. Twelve drivers.<br />From touring legends to modern M.</p>
-        <div class="car-name">
-          <span>YOUR MACHINE</span>
-          <h2 id="car-name">M4 Competition</h2>
-          <p id="car-chassis">BMW G82 / M PERFORMANCE</p>
-        </div>
-        <div class="specs">
-          <div><b id="power">617</b><span>HP / POWER</span></div>
+      <section class="build">
+        <div id="car-chassis">BMW G82 / M PERFORMANCE</div>
+        <h1 id="car-name">M4 Competition</h1>
+        <div class="numbers">
+          <div><b id="power">503</b><span>Power / hp</span></div>
           <div>
             <b id="zero">3.3<span>s</span></b
-            ><span>0—100 KM/H*</span>
+            ><span>0–100 km/h*</span>
           </div>
-          <div><b id="drivetrain">M xDrive</b><span>DRIVETRAIN</span></div>
+          <div><b id="drivetrain">Road</b><span>Setup</span></div>
         </div>
+        <div id="tunes"></div>
+        <div class="finish-picker"><span>Paint</span><b id="paint-name">Portimão Blue</b></div>
+        <div id="paints"></div>
+        <div class="finish-picker"><span>Livery</span><b id="livery-name">Twin Stripes</b></div>
+        <div id="liveries"></div>
+      </section>
+      <button id="reframe" title="Reset camera">⟳ &nbsp; Reset view</button>
+      <section class="lineup">
+        <div class="collection-title">
+          Collection <b id="selection-index">02 / 06</b><i></i
+          ><span>Drag to rotate &nbsp; / &nbsp; Scroll to zoom</span>
+        </div>
+        <div id="car-models" aria-label="Choose BMW model"></div>
+      </section>
+      <div class="launch">
+        <button data-events id="route">
+          <span id="mini-route"></span
+          ><span
+            ><small id="event-badge">Quick Race</small
+            ><strong class="circuit-name">Frost Pass</strong></span
+          ><span class="route-meta"
+            ><span id="track-length"></span> · <span id="event-laps"></span></span
+          ><b>⌃</b>
+        </button>
+        <button id="showcase" disabled>▶ &nbsp; Watch hot lap</button>
+        <button id="start" disabled><span id="start-label">Loading</span><b>❯❯</b></button>
       </div>
-      <div class="garage-bottom">
-        <section class="configuration">
-          <div class="eyebrow">
-            BMW MOTORSPORT COLLECTION <span id="selection-index">02 / 06</span>
-          </div>
-          <div id="car-models" class="car-models" aria-label="Choose BMW model"></div>
-          <div class="tune-list" id="tunes"></div>
-          <div class="paint-row">
-            <span>FINISH</span>
-            <div id="paints"></div>
-            <b id="paint-name">Alpine White</b>
-          </div>
-          <div class="paint-row livery-row">
-            <span>LIVERY</span>
-            <div id="liveries"></div>
-            <b id="livery-name">Twin Stripes</b>
-          </div>
-        </section>
-        <section class="event-card">
-          <div class="event-top">
-            <span class="eyebrow">ROUND 01 / GP CIRCUIT</span
-            ><span class="event-badge" id="event-badge">QUICK RACE</span>
-          </div>
-          <div id="circuits" class="race-modes circuits" aria-label="Circuit"></div>
-          <p id="circuit-tagline" class="circuit-tagline"></p>
-          <div id="race-modes" class="race-modes" aria-label="Race mode"></div>
-          <h3 id="event-title">Alpine Sprint</h3>
-          <p id="event-copy">One lap. Twelve BMWs. Fight for the podium.</p>
-          <div class="event-details">
-            <span id="track-length">1.8 KM</span><span id="event-laps">1 LAP</span
-            ><span>12 DRIVERS</span>
-          </div>
-          <button id="start" class="primary" disabled>
-            <span id="start-label">PREPARING YOUR M5</span><span>↗</span></button
-          ><button id="showcase" class="showcase-button" disabled>
-            WATCH HOT LAP <span>▶</span>
-          </button>
-        </section>
-      </div>
-      <div class="orbit-tip">DRAG TO LOOK AROUND <span>↔</span></div>
-      <footer>
-        <span
-          >UNOFFICIAL FAN EXPERIENCE ·
-          <a href="/cars/credits.html" target="_blank" rel="noopener">3D ASSET CREDITS ↗</a></span
-        ><span>* Game tuning figures · Clubsport & Drift Works are fictional setups.</span>
-      </footer>
     </main>
+    <dialog id="events" class="sheet">
+      <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+      <small>Race setup &nbsp; / &nbsp; 12 drivers</small>
+      <h2 id="event-title"></h2>
+      <div id="circuits" aria-label="Circuit"></div>
+      <p id="circuit-tagline"></p>
+      <div id="race-modes" aria-label="Race mode"></div>
+      <p id="event-copy"></p>
+      <form method="dialog"><button class="apply">Back to garage ↗</button></form>
+    </dialog>
+    <dialog id="instructions" class="sheet">
+      <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+      <small>Driver briefing</small>
+      <h2>Controls</h2>
+      <dl>
+        <dt>Accelerate / brake</dt>
+        <dd>W / S &nbsp; or &nbsp; ↑ / ↓</dd>
+        <dt>Steer</dt>
+        <dd>A / D &nbsp; or &nbsp; ← / →</dd>
+        <dt>Drift</dt>
+        <dd>Space</dd>
+        <dt>Nitro</dt>
+        <dd>Shift / N</dd>
+        <dt>Camera / racing line</dt>
+        <dd>C / L</dd>
+        <dt>Reset / pause</dt>
+        <dd>R / Esc</dd>
+        <dt>Horn</dt>
+        <dd>H</dd>
+      </dl>
+      <p>
+        On touch screens, turn sideways to race. Hold the steering buttons and tap the pedals. Draft
+        behind a rival to refill nitro.
+      </p>
+      <p>
+        * Acceleration figures are in-game estimates. Unofficial fan project.
+        <a href="/cars/credits.html" target="_blank" rel="noopener">Asset credits ↗</a>
+      </p>
+    </dialog>
     <div id="rotate-hint" aria-hidden="true">
       <b>↻</b><span>Turn your phone sideways to race</span>
     </div>
@@ -114,6 +124,7 @@
         <div class="position">
           <span>POSITION</span><b id="position">4<small>/ 4</small></b>
         </div>
+        <div id="sector-clock" hidden></div>
         <div class="race-timing">
           <div>
             <span id="lap-label">LAP</span><b id="lap">1 <small>/ 2</small></b>
@@ -123,13 +134,13 @@
         </div>
       </div>
       <aside class="classification" aria-label="Live race classification">
-        <span>CLASSIFICATION / LIVE</span>
+        <span>NEARBY DRIVERS</span>
         <div id="classification"></div>
       </aside>
       <div class="lap-progress"><i id="lap-progress"></i></div>
       <div id="notice" role="status"></div>
       <div id="commentary" aria-live="polite">
-        <span>LIVE · BOOTH</span>
+        <span>RADIO</span>
         <p id="commentary-line"></p>
       </div>
       <div id="countdown" aria-live="polite"></div>
@@ -181,7 +192,7 @@
       <div class="letterbox top"></div>
       <div class="letterbox bottom"></div>
       <div class="intro-titles">
-        <span class="intro-kicker">M / DRIVE ORIGINAL · RACE WEEKEND</span>
+        <span class="intro-kicker">M DRIVE &nbsp; / &nbsp; GRID WALK</span>
         <h2 id="intro-title">ALPINE GRAND PRIX</h2>
         <p id="intro-subtitle">M5 CUP · ROUND 01</p>
       </div>
@@ -196,6 +207,7 @@
         <span class="eyebrow" id="modal-eyebrow">TAKE A BREATHER</span>
         <h2 id="modal-title">Race paused.</h2>
         <p id="modal-copy">The mountain can wait.</p>
+        <div id="splits"></div>
         <div id="results"></div>
         <button id="resume" class="primary">BACK TO THE RACE ↗</button
         ><button id="restart" class="secondary">RESTART RACE</button

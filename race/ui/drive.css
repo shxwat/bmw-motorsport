@@ -1,0 +1,1014 @@
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-800-italic.css';
+:root {
+  --lime: #e2ff44;
+  --edge: 4vw;
+  --bar: clamp(62px, 9vh, 86px);
+  --dock: clamp(76px, 10vh, 106px);
+  --rail: clamp(108px, 15vh, 178px);
+  --line: #ffffff29;
+  --display: italic 800 1em/0.94 'Barlow Condensed', sans-serif;
+}
+body:not(.racing) .vignette {
+  background:
+    linear-gradient(90deg, #080a0dfc 0%, #080b10ec 16%, #090c1130 48%, transparent 78%),
+    linear-gradient(0deg, #08090b 3%, #08090bfa 19%, #090a0d00 43%, transparent 76%, #06080ac9 100%);
+}
+body:not(.racing) .topbar {
+  height: var(--bar);
+  padding: 0 var(--edge);
+  border-bottom: 1px solid var(--line);
+  background: #090b0fc9;
+}
+.brand b {
+  font: var(--display);
+  font-size: 25px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.brand i {
+  width: 32px;
+  height: 19px;
+}
+.pit-nav {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(20px, 3vw, 60px);
+  height: 100%;
+}
+.pit-nav > *,
+:where(#garage button:not(.livery)),
+.sheet button {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.pit-nav > * {
+  display: flex;
+  align-items: center;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 1.6px;
+  color: #b6bbc2;
+  font-weight: 700;
+}
+.pit-nav button[aria-current] {
+  box-shadow: inset 0 -3px var(--lime);
+  color: var(--lime);
+}
+.pit-nav > *:hover,
+#garage button:hover,
+.sheet button:hover {
+  color: var(--lime);
+}
+.topright {
+  gap: 12px;
+}
+.topright .icon-button {
+  font-size: 10px;
+  letter-spacing: 1px;
+  padding: 9px 12px;
+  background: #121419aa;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+#performance {
+  font-size: 10px;
+  color: #ccd0d4;
+}
+#garage > * {
+  pointer-events: auto;
+}
+.build {
+  position: absolute;
+  left: var(--edge);
+  top: calc(var(--bar) + (100% - var(--bar) - var(--dock) - var(--rail) - 5vh) / 2);
+  transform: translateY(-50%);
+  width: clamp(295px, 26vw, 460px);
+}
+#car-chassis,
+.collection-title,
+.finish-picker,
+.numbers div > span,
+.launch small,
+.route-meta,
+.sheet small,
+#reframe {
+  font:
+    700 11px/1.3 Barlow,
+    sans-serif;
+  letter-spacing: 1.9px;
+  text-transform: uppercase;
+  color: #a3acb4;
+}
+#car-chassis {
+  color: var(--lime);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+#car-chassis:before {
+  content: '';
+  display: block;
+  width: 26px;
+  height: 3px;
+  background: currentColor;
+  transform: skew(-24deg);
+}
+#car-name {
+  text-transform: uppercase;
+  font: var(--display);
+  font-size: min(5.25vw, 9vh);
+  letter-spacing: -0.03em;
+  margin: 1.6vh 0 2.5vh;
+  line-height: 0.88;
+  max-width: 100%;
+  text-wrap: balance;
+}
+#car-name span {
+  display: block;
+  font-size: 1.48em;
+}
+.numbers {
+  display: flex;
+  align-items: end;
+  gap: 2.1vw;
+}
+.numbers b {
+  font: var(--display);
+  font-size: clamp(24px, 3.6vh, 43px);
+  text-transform: uppercase;
+}
+.numbers b span {
+  font-size: 0.65em;
+  text-transform: lowercase;
+}
+.numbers div > span {
+  display: block;
+  font-size: 9px;
+  margin-top: 6px;
+  letter-spacing: 1.3px;
+  white-space: nowrap;
+}
+#tunes {
+  display: flex;
+  gap: 5px;
+  margin: 2.2vh 0 2.7vh;
+}
+#tunes .tune {
+  min-height: 0;
+  padding: 1.1vh 0;
+  text-align: center;
+  border: 1px solid var(--line);
+  background: #ffffff08;
+  color: #b3bac0;
+  transform: skewX(-8deg);
+}
+#tunes .active {
+  border-color: var(--lime);
+  background: #dfff4212;
+}
+#tunes .tune strong {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+#tunes .tune span {
+  display: none;
+}
+.finish-picker {
+  display: flex;
+  justify-content: space-between;
+  margin: 1.9vh 0 1vh;
+}
+.finish-picker b {
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  text-transform: none;
+  color: #e7e9ee;
+}
+#paints,
+#liveries {
+  display: flex;
+  justify-content: space-between;
+  gap: 0;
+}
+#paints .paint {
+  width: 5.2%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid #ffffff35;
+  box-shadow: inset 0 3px 5px #ffffff35;
+}
+#liveries .livery {
+  width: 10%;
+  height: clamp(16px, 2.3vh, 26px);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+#liveries .livery.active:after {
+  border-radius: 3px;
+}
+#garage #reframe {
+  position: absolute;
+  top: calc(var(--bar) + 24px);
+  right: var(--edge);
+  padding: 9px 12px;
+  background: #07080b66;
+  color: #ddd;
+  font-size: 10px;
+}
+.lineup {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: calc(var(--dock) + 2vh);
+}
+.collection-title {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: #fff;
+  margin-bottom: 1.4vh;
+}
+.collection-title b {
+  color: var(--lime);
+}
+.collection-title i {
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.collection-title span {
+  color: #a6acb4;
+  font-weight: 500;
+  font-size: 10px;
+}
+#car-models {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1vw;
+}
+#car-models button {
+  position: relative;
+  height: var(--rail);
+  background: linear-gradient(140deg, #282c32ef, #111318fa);
+  border: 1px solid #ffffff1f;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  padding: 3px 0 1.3vh;
+  color: #d6dadf;
+  transition: 0.18s;
+}
+#car-models button:hover {
+  transform: translateY(-3px);
+  border-color: #ffffff88;
+}
+#car-models button.active {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: linear-gradient(150deg, #323824, #15180e);
+  box-shadow: inset 0 -3px var(--lime);
+}
+#car-models button.active:before {
+  content: '✓';
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--lime);
+  padding: 1px 6px 4px 10px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 30% 100%);
+  color: #101406;
+  font-size: 11px;
+  font-weight: bold;
+}
+#car-models img {
+  display: block;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  width: 94%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 3px #000c);
+}
+#car-models b {
+  font: var(--display);
+  font-size: clamp(14px, 1.22vw, 22px);
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+.launch {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--dock);
+  background: #0e1014;
+  border-top: 1px solid var(--line);
+  display: flex;
+  padding: 0 var(--edge);
+  gap: 2.8vw;
+  align-items: center;
+}
+#route {
+  display: flex;
+  align-items: center;
+  gap: 1.4vw;
+  text-align: left;
+  margin-right: auto;
+}
+#mini-route svg {
+  display: block;
+  width: clamp(66px, 6vw, 120px);
+  color: var(--lime);
+}
+.launch small {
+  font-size: 9px;
+  color: var(--lime);
+}
+#route strong {
+  font: var(--display);
+  font-size: clamp(19px, 2vw, 32px);
+  text-transform: uppercase;
+  display: block;
+  margin-top: 2px;
+}
+#route > b {
+  font-size: 18px;
+}
+.route-meta {
+  border-left: 1px solid var(--line);
+  padding: 8px 0 8px 1.4vw;
+}
+#garage #showcase {
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+#garage #start,
+.sheet .apply,
+.modal .primary {
+  background: var(--lime);
+  color: #0d1106;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: var(--display);
+  font-size: clamp(20px, 2vw, 32px);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 0 2vw;
+  height: 68%;
+  width: 23vw;
+  clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%);
+  transition: filter 0.2s;
+}
+#garage #start:hover,
+.sheet .apply:hover,
+.modal .primary:hover {
+  filter: brightness(1.2);
+}
+#start b {
+  font-size: 18px;
+  letter-spacing: -2px;
+}
+#start:disabled {
+  font-size: 16px !important;
+}
+.sheet {
+  width: min(780px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(20px, 3vw, 50px);
+  background: linear-gradient(130deg, #24282f, #0d1015 80%);
+  border: 1px solid #ffffff26;
+  border-top: 3px solid var(--lime);
+  color: white;
+}
+.sheet::backdrop {
+  background: #040509ba;
+  backdrop-filter: blur(10px);
+}
+.sheet .close {
+  float: right;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+}
+.sheet small,
+.sheet a,
+.sheet dd {
+  color: var(--lime);
+}
+.sheet h2,
+.modal-card h2 {
+  font: var(--display);
+  font-size: clamp(35px, 5vw, 72px);
+  text-transform: uppercase;
+  margin: 12px 0 24px;
+}
+.sheet p {
+  color: #bfc7d0;
+  font-size: 14px;
+  margin: 12px 0 24px;
+}
+.sheet dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  line-height: 2;
+}
+.sheet dd {
+  text-align: right;
+}
+.sheet .apply,
+.modal .primary {
+  width: 100%;
+  height: 54px;
+  clip-path: none;
+  justify-content: center;
+  font-size: 21px;
+}
+#circuits,
+#race-modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+#race-modes {
+  grid-template-columns: repeat(3, 1fr);
+}
+.sheet #circuits button,
+.sheet #race-modes button {
+  border: 1px solid var(--line);
+  padding: 12px 5px;
+  background: #ffffff04;
+}
+.sheet button.active {
+  border-color: var(--lime) !important;
+  color: var(--lime);
+  background: #ddff4012 !important;
+}
+.sheet button b {
+  display: block;
+  font: var(--display);
+  font-size: 19px;
+  text-transform: uppercase;
+}
+.sheet button span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  color: #adb4bc;
+  text-transform: uppercase;
+}
+.sheet svg {
+  width: 90%;
+  max-height: 94px;
+  margin: 8px auto 14px;
+}
+/* In-race telemetry */
+body.racing .pit-nav,
+body.racing .brand,
+body.racing .keyboard-help {
+  display: none;
+}
+body.racing .topbar {
+  inset: auto auto 14px 26px;
+  padding: 0;
+}
+body.racing .topright .icon-button {
+  font-size: 9px;
+  background: #080a0fa3;
+  padding: 8px 10px;
+}
+body.racing .vignette {
+  background: linear-gradient(
+    180deg,
+    #0306119c 0%,
+    transparent 24%,
+    transparent 66%,
+    #04070fab 100%
+  );
+}
+body.racing .race-top {
+  top: 4vh;
+  left: 3vw;
+  right: 3vw;
+}
+body.racing .position > b,
+body.racing .race-timing b,
+.speed > b,
+.gear b,
+#countdown {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-style: italic;
+}
+body.racing .position > b {
+  font-size: 72px;
+  color: var(--lime);
+}
+.position small {
+  color: #fff;
+  font-size: 25px;
+}
+body.racing .race-timing {
+  border: 0;
+}
+body.racing .race-timing b {
+  font-size: 32px;
+}
+.race-timing span,
+.position > span,
+.speed > span,
+.speed-cluster p,
+.map-wrap > span,
+.classification > span,
+.nitro-cluster span {
+  font-size: 10px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: 1.4px;
+}
+.classification {
+  top: calc(4vh + 110px);
+  left: 3vw;
+  width: 184px;
+}
+#classification > div {
+  background: #090c12ad;
+  font-size: 11px;
+  height: 28px;
+  transform: skew(-5deg);
+}
+#classification .is-player {
+  background: var(--lime);
+  color: #11151a;
+}
+#classification em {
+  font-size: 13px;
+}
+#commentary {
+  top: 4vh;
+}
+#commentary span {
+  background: var(--lime);
+  color: #0b1014;
+}
+#commentary p {
+  font-size: 16px;
+}
+#notice {
+  top: calc(4vh + 54px);
+  font-weight: 700;
+  color: white;
+}
+body.racing .race-actions button {
+  font-weight: 700;
+  font-size: 10px;
+  padding: 9px 11px;
+  background: #080a0fa3;
+}
+.speed > b {
+  font-size: clamp(80px, 11vh, 126px);
+  line-height: 0.92;
+}
+.gear b,
+.nitro-cluster b,
+.intro-kicker {
+  color: var(--lime);
+}
+.lap-progress i,
+.nitro-track i {
+  background: var(--lime);
+  box-shadow: 0 0 10px #e2ff4450;
+}
+.rpm-track,
+.nitro-track {
+  height: 11px;
+  transform: skew(-16deg);
+  padding: 0;
+  border: none;
+  background: #fff3;
+  mask: repeating-linear-gradient(90deg, #000 0 4%, transparent 4% 5%);
+}
+.rpm-track > div {
+  background: linear-gradient(90deg, white 50%, var(--lime) 80%, #ff512e);
+}
+.map-wrap {
+  opacity: 1;
+}
+.cinematic-intro #race-hud {
+  visibility: hidden;
+}
+.intro-titles h2 {
+  font: var(--display);
+  font-size: clamp(40px, 6vw, 102px);
+  text-transform: uppercase;
+}
+.modal {
+  background: #05070999;
+  backdrop-filter: blur(12px);
+}
+.modal .modal-card {
+  width: 480px;
+  max-height: 92dvh;
+  overflow: auto;
+  background: linear-gradient(135deg, #23272dfc, #0c0e13);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--lime);
+  padding: clamp(18px, 3vh, 38px);
+}
+.modal-card .eyebrow {
+  text-transform: uppercase;
+}
+.modal-card h2 {
+  font-size: clamp(42px, 6vh, 72px);
+  margin-bottom: 8px;
+}
+.modal-card > p {
+  font-size: 14px;
+  color: #d1d6df;
+  margin: 0 0 18px;
+}
+#results {
+  max-height: 37vh;
+  overflow: auto;
+  line-height: 2.2;
+  font-size: 13px;
+}
+#results > div {
+  padding: 0 10px;
+}
+#results .you {
+  background: var(--lime);
+  font-weight: bold;
+  color: #0d0e12;
+}
+.modal-card button:hover {
+  filter: brightness(1.25);
+}
+@media (max-width: 1100px) {
+  .pit-nav {
+    gap: 15px;
+  }
+  .pit-nav > * {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .topright {
+    gap: 4px;
+  }
+  .topright .icon-button {
+    font-size: 9px;
+    padding: 8px;
+  }
+  .route-meta {
+    display: none;
+  }
+  .build {
+    width: 31vw;
+  }
+  .numbers div > span {
+    letter-spacing: 0;
+    font-size: 8px;
+  }
+}
+@media (max-height: 740px) {
+  :root {
+    --rail: 14vh;
+    --dock: 10vh;
+    --bar: 8.5vh;
+  }
+  #tunes {
+    margin: 1.8vh 0;
+  }
+  .finish-picker {
+    margin: 1.5vh 0 0.85vh;
+  }
+  #car-name {
+    font-size: min(5vw, 7vh);
+    margin: 1.2vh 0 2vh;
+  }
+  #car-models button {
+    padding-bottom: 1vh;
+  }
+  .classification {
+    top: 112px;
+  }
+  #classification > div {
+    height: 22px;
+  }
+}
+@media (max-width: 759px) and (orientation: portrait) {
+  :root {
+    --edge: 5vw;
+    --bar: 60px;
+    --dock: 80px;
+    --rail: 100px;
+  }
+  body:not(.racing) .topbar {
+    gap: 10px;
+  }
+  .pit-nav {
+    gap: 12px;
+  }
+  .pit-nav #home,
+  .pit-nav a,
+  .topright #performance,
+  .collection-title span,
+  #garage #reframe {
+    display: none;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand b {
+    font-size: 18px;
+  }
+  .brand i {
+    width: 19px;
+    height: 14px;
+  }
+  .topright {
+    flex-direction: column;
+  }
+  .topright .icon-button {
+    padding: 3px 5px;
+    font-size: 8px;
+  }
+  .pit-nav > * {
+    font-size: 10px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+  body:not(.racing) .vignette {
+    background: linear-gradient(
+      180deg,
+      #090a0c66,
+      transparent 20%,
+      transparent 29%,
+      #0a0b0efc 43%,
+      #08090c 100%
+    );
+  }
+  #garage {
+    top: 39dvh;
+    bottom: var(--dock);
+    overflow-y: auto;
+    pointer-events: auto;
+    background: linear-gradient(transparent, #090a0d 7%);
+    padding: 14px var(--edge) 24px;
+  }
+  .build,
+  .lineup {
+    position: static;
+    transform: none;
+    width: 100%;
+  }
+  #car-name {
+    font-size: clamp(32px, 9vw, 52px);
+    margin: 5px 0 12px;
+  }
+  .numbers {
+    gap: 8vw;
+  }
+  .numbers b {
+    font-size: 23px;
+  }
+  .finish-picker {
+    margin: 14px 0 10px;
+  }
+  #tunes {
+    margin: 14px 0;
+  }
+  #tunes .tune {
+    padding: 10px 0;
+  }
+  #liveries .livery {
+    height: 22px;
+  }
+  .lineup {
+    margin-top: 24px;
+  }
+  #car-models {
+    grid-template-columns: repeat(6, 135px);
+    gap: 9px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 4px 0;
+  }
+  #car-models button {
+    scroll-snap-align: start;
+  }
+  .launch {
+    position: fixed;
+    gap: 8px;
+    padding: 0 12px;
+  }
+  #mini-route,
+  #route > b {
+    display: none;
+  }
+  #route strong {
+    font-size: 17px;
+  }
+  .launch small {
+    font-size: 8px;
+    letter-spacing: 0.8px;
+  }
+  #garage #showcase {
+    font-size: 10px;
+    max-width: 67px;
+  }
+  #garage #start {
+    width: 36vw;
+    justify-content: center;
+    height: 48px;
+    font-size: 19px;
+  }
+  #start b {
+    display: none;
+  }
+  #circuits {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sheet svg {
+    max-height: 55px;
+    margin: 0 0 6px;
+  }
+  .sheet button b {
+    font-size: 15px;
+  }
+  .sheet dl {
+    font-size: 13px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  :root {
+    --bar: 42px;
+    --dock: 56px;
+    --rail: 78px;
+    --edge: 3vw;
+  }
+  .brand b {
+    font-size: 18px;
+  }
+  .brand i {
+    height: 14px;
+    width: 20px;
+  }
+  .pit-nav a,
+  .pit-nav #home,
+  #performance,
+  .collection-title span,
+  #garage #reframe,
+  .route-meta,
+  #mini-route {
+    display: none;
+  }
+  .topright .icon-button {
+    font-size: 8px;
+    padding: 5px;
+  }
+  .build {
+    width: 38vw;
+    top: var(--bar);
+    bottom: var(--dock);
+    transform: none;
+    overflow-y: auto;
+    padding: 14px 10px 26px 0;
+  }
+  #car-name {
+    font-size: 5vw;
+  }
+  .numbers {
+    gap: 3vw;
+  }
+  #tunes .tune {
+    padding: 8px 0;
+  }
+  .finish-picker {
+    margin: 15px 0 9px;
+  }
+  .lineup {
+    left: 43vw;
+    bottom: calc(var(--dock) + 6px);
+  }
+  #car-models {
+    grid-template-columns: repeat(6, 120px);
+    overflow: auto;
+    padding-top: 3px;
+  }
+  #car-models button {
+    scroll-snap-align: start;
+  }
+  .collection-title {
+    margin: 0;
+    font-size: 9px;
+  }
+  #garage #start {
+    font-size: 16px;
+    width: 28vw;
+  }
+  #garage #showcase {
+    font-size: 10px;
+  }
+  .sheet {
+    padding: 16px;
+  }
+  .sheet h2 {
+    font-size: 30px;
+    margin: 5px 0 12px;
+  }
+  .sheet svg {
+    max-height: 48px;
+  }
+  .sheet p {
+    margin: 6px 0 12px;
+  }
+}
+@media (max-height: 640px) {
+  .classification,
+  .damage-meter {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #garage * {
+    transition: none !important;
+  }
+}
+#sector-clock {
+  position: absolute;
+  right: 0;
+  top: 68px;
+  text-align: right;
+  background: #080b0fc4;
+  color: var(--lime);
+  font:
+    bold 13px Barlow,
+    sans-serif;
+  letter-spacing: 1px;
+  padding: 6px 12px;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+#sector-clock.slower {
+  color: #ff9e63;
+}
+#splits:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 16px;
+}
+#splits div {
+  font-size: 11px;
+  color: var(--lime);
+  background: #ffffff09;
+  padding: 9px;
+}
+#splits b {
+  display: block;
+  color: white;
+  font: var(--display);
+  font-size: 19px;
+  margin-top: 4px;
+}
+@media (max-height: 560px) {
+  #sector-clock {
+    top: 42px;
+    font-size: 10px;
+  }
+  .touch-device #commentary {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .pit-nav {
+    gap: 6px;
+  }
+  .pit-nav > * {
+    font-size: 9px;
+  }
+  .topright .icon-button {
+    font-size: 7px;
+  }
+  .brand i {
+    display: none;
+  }
+}
+.touch-device .touch-controls button[data-drive='throttle'] {
+  background: var(--lime);
+  color: #101410;
+}
+@media (pointer: coarse) and (max-height: 600px) {
+  .touch-device .touch-controls .touch-special button[data-drive='nitro'] {
+    background: #30383ee8 !important;
+    border: 1px solid var(--lime);
+    color: var(--lime) !important;
+  }
+}

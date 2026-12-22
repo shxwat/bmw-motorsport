@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap');
 :root {
   font-family: 'Barlow', Arial, sans-serif;
   color: #f3f5f5;
@@ -107,18 +106,6 @@ a {
   font-weight: 600;
   letter-spacing: 1.5px;
 }
-.online {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.online i {
-  width: 5px;
-  height: 5px;
-  background: var(--lime);
-  border-radius: 50%;
-  box-shadow: 0 0 8px #d5ff6377;
-}
 .icon-button {
   background: transparent;
   border: 1px solid #76818a66;
@@ -126,20 +113,10 @@ a {
   font-size: 9px;
   letter-spacing: 1px;
 }
-.studio-link {
-  color: #a8b2b9;
-}
 #garage {
   position: fixed;
   inset: 0;
   pointer-events: none;
-}
-.garage-copy {
-  position: absolute;
-  top: 17%;
-  left: 5.2%;
-  width: 40%;
-  max-width: 550px;
 }
 .eyebrow {
   display: flex;
@@ -152,105 +129,6 @@ a {
 }
 .eyebrow > span:first-child {
   color: var(--lime);
-}
-.line {
-  width: 32px;
-  height: 1px;
-  background: #677071;
-}
-h1 {
-  font-family: 'Barlow Condensed', Impact, sans-serif;
-  font-size: clamp(65px, 7.5vw, 124px);
-  text-transform: uppercase;
-  line-height: 0.89;
-  letter-spacing: -1px;
-  font-weight: 600;
-  margin: 28px 0 18px;
-}
-h1 em {
-  color: var(--lime);
-  font-style: normal;
-}
-.intro {
-  font-size: 12px;
-  color: #a0aab1;
-  line-height: 1.8;
-  margin-bottom: 30px;
-}
-.car-name > span,
-.car-name > p {
-  font-size: 9px;
-  letter-spacing: 1.6px;
-  color: #a2acb3;
-}
-.car-name > span {
-  color: var(--lime);
-  font-size: 8px;
-}
-.car-name h2 {
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
-  margin: 6px 0;
-}
-.car-name > p {
-  margin: 0;
-}
-.specs {
-  display: flex;
-  gap: 28px;
-  margin-top: 23px;
-}
-.specs > div {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  border-right: 1px solid #81929b33;
-  padding-right: 28px;
-}
-.specs > div:last-child {
-  border: 0;
-  padding: 0;
-}
-.specs b {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: 30px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.specs b span {
-  font-size: 17px;
-}
-.specs > div > span {
-  font-size: 8px;
-  letter-spacing: 1.4px;
-  color: #98a3aa;
-}
-.garage-bottom {
-  position: absolute;
-  bottom: 65px;
-  left: 5.2%;
-  right: 4%;
-  display: flex;
-  justify-content: space-between;
-  gap: 40px;
-  align-items: flex-end;
-}
-.configuration {
-  pointer-events: auto;
-  width: 46%;
-  max-width: 560px;
-}
-.configuration > .eyebrow {
-  justify-content: space-between;
-}
-.configuration > .eyebrow > span {
-  color: #7a858b;
-}
-.tune-list {
-  display: flex;
-  gap: 8px;
-  margin: 13px 0 19px;
 }
 .tune {
   background: #101820a8;
@@ -280,32 +158,6 @@ h1 em {
 }
 .tune.active strong {
   color: var(--lime);
-}
-.paint-row {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  font-size: 8px;
-  letter-spacing: 1.2px;
-  color: #a0aab1;
-}
-.paint-row > div {
-  display: flex;
-  gap: 6px;
-}
-.paint-row .paint {
-  width: 17px;
-  height: 17px;
-}
-.livery-row {
-  margin-top: 10px;
-}
-/* On short desktop windows the machine stats would run into the collection; the button says it. */
-@media (min-width: 1001px) and (max-height: 860px) {
-  .garage-copy .car-name,
-  .garage-copy .specs {
-    display: none;
-  }
 }
 .livery {
   border: 1px solid #8c969b55;
@@ -364,11 +216,6 @@ h1 em {
 .livery-side {
   background: linear-gradient(0deg, #2b3238 0 38%, #eef0f2 38% 56%, #2b3238 56%);
 }
-.paint-row > b {
-  font-size: 9px;
-  letter-spacing: 0.3px;
-  font-weight: 400;
-}
 .paint {
   border: 1px solid #8c969b55;
   border-radius: 50%;
@@ -382,53 +229,6 @@ h1 em {
   inset: -4px;
   border: 1px solid var(--lime);
   border-radius: 50%;
-}
-.event-card {
-  pointer-events: auto;
-  width: 310px;
-  background: #101820a6;
-  border: 1px solid #8b9da233;
-  padding: 22px;
-  backdrop-filter: blur(15px);
-}
-.event-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-.event-top .eyebrow {
-  font-size: 7px;
-  letter-spacing: 1px;
-}
-.event-badge {
-  font-size: 7px;
-  letter-spacing: 1px;
-  color: var(--lime);
-}
-.event-card h3 {
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: 34px;
-  text-transform: uppercase;
-  font-weight: 500;
-  margin: 12px 0 3px;
-}
-.event-card p {
-  font-size: 10px;
-  color: #9aa8ad;
-  margin: 0;
-}
-.event-details {
-  display: flex;
-  gap: 20px;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  margin: 19px 0;
-}
-.event-details span + span:before {
-  content: '·';
-  margin-right: 17px;
-  color: #7f8c93;
 }
 .primary {
   display: flex;
@@ -452,37 +252,13 @@ h1 em {
   font-size: 20px;
   line-height: 10px;
 }
-.orbit-tip {
-  position: absolute;
-  right: 36%;
-  top: 68%;
-  font-size: 8px;
-  color: #a4b1b5;
-  letter-spacing: 2px;
-}
-.orbit-tip span {
-  padding-left: 12px;
-  font-size: 20px;
-}
-footer {
-  position: absolute;
-  bottom: 23px;
-  left: 5.2%;
-  right: 4%;
-  display: flex;
-  justify-content: space-between;
-  font-size: 7px;
-  color: #66747f;
-  letter-spacing: 0.8px;
-}
 body.racing .vignette {
   background: linear-gradient(0deg, #06121b88, transparent 28%, transparent 75%, #06121b77);
 }
 body.racing .topbar {
   padding: 24px 30px;
 }
-body.racing .brand > span,
-body.racing .studio-link {
+body.racing .brand > span {
   display: none;
 }
 body.racing .brand b {
@@ -799,37 +575,6 @@ kbd {
 .touch-controls {
   display: none;
 }
-@media (max-height: 760px) and (min-width: 1001px) {
-  .garage-copy {
-    top: 17%;
-  }
-  h1 {
-    font-size: 80px;
-    margin: 20px 0 14px;
-  }
-  .intro {
-    margin-bottom: 18px;
-    font-size: 11px;
-  }
-  .car-name h2 {
-    font-size: 22px;
-  }
-  .specs {
-    margin-top: 14px;
-  }
-  .specs b {
-    font-size: 26px;
-  }
-  .garage-bottom {
-    bottom: 54px;
-  }
-  .event-card {
-    padding: 18px;
-  }
-  .orbit-tip {
-    top: 57%;
-  }
-}
 @media (max-width: 1000px) {
   .topbar {
     padding: 22px;
@@ -837,63 +582,11 @@ kbd {
   .brand b {
     font-size: 16px;
   }
-  .brand > span,
-  .online,
-  .studio-link {
+  .brand > span {
     display: none;
   }
   .topright {
     gap: 10px;
-  }
-  .garage-copy {
-    top: 13%;
-    left: 7%;
-    width: 80%;
-  }
-  .garage-copy > .eyebrow {
-    font-size: 7px;
-    gap: 8px;
-  }
-  h1 {
-    font-size: 67px;
-    margin: 18px 0;
-  }
-  .intro {
-    display: none;
-  }
-  .car-name {
-    margin-top: 18px;
-  }
-  .car-name h2 {
-    font-size: 20px;
-  }
-  .specs {
-    gap: 18px;
-    margin-top: 12px;
-  }
-  .specs > div {
-    padding-right: 18px;
-    gap: 1px;
-  }
-  .specs b {
-    font-size: 23px;
-  }
-  .specs > div > span {
-    font-size: 7px;
-  }
-  .garage-bottom {
-    left: 7%;
-    right: 7%;
-    bottom: 40px;
-    gap: 18px;
-    display: block;
-  }
-  .configuration {
-    width: 100%;
-    max-width: none;
-  }
-  .tune-list {
-    margin: 9px 0 12px;
   }
   .tune {
     padding: 9px 7px;
@@ -905,55 +598,13 @@ kbd {
   .tune span {
     font-size: 8px;
   }
-  .paint-row {
-    gap: 11px;
-  }
   .paint {
     width: 17px;
     height: 17px;
   }
-  .event-card {
-    width: 100%;
-    margin-top: 20px;
-    padding: 12px 15px;
-  }
-  .event-card .event-top,
-  .event-card > p {
-    display: none;
-  }
-  .event-card h3 {
-    font-size: 26px;
-    display: inline-block;
-    margin: 0;
-  }
-  .event-details {
-    float: right;
-    margin: 10px 0;
-    gap: 10px;
-    font-size: 8px;
-  }
-  .event-details span + span:before {
-    margin-right: 9px;
-  }
   .primary {
     padding: 13px 15px;
     min-height: 42px;
-  }
-  .event-card .primary {
-    margin-top: 10px;
-  }
-  footer {
-    bottom: 15px;
-    left: 7%;
-  }
-  footer > span {
-    font-size: 5px;
-  }
-  footer > span + span {
-    display: none;
-  }
-  .orbit-tip {
-    display: none;
   }
   .vignette {
     background:
@@ -1083,31 +734,6 @@ kbd {
   }
 }
 @media (max-height: 580px) {
-  .garage-copy {
-    top: 21%;
-  }
-  .garage-copy h1 {
-    font-size: 50px;
-  }
-  .garage-copy .car-name,
-  .garage-copy .specs {
-    display: none;
-  }
-  .garage-bottom {
-    left: auto;
-    width: 42%;
-    bottom: 35px;
-  }
-  .configuration > .eyebrow,
-  .paint-row {
-    display: none;
-  }
-  .tune-list {
-    margin: 0;
-  }
-  .event-card {
-    margin-top: 10px;
-  }
   .race-top {
     top: 70px;
   }
@@ -1132,19 +758,6 @@ kbd {
   }
 }
 @media (max-width: 500px) {
-  h1 {
-    font-size: 56px;
-    line-height: 0.9;
-  }
-  .garage-copy {
-    top: 13%;
-  }
-  .car-name {
-    margin-top: 15px;
-  }
-  .garage-copy .eyebrow {
-    letter-spacing: 1.1px;
-  }
   .speed-cluster {
     width: 172px;
   }
@@ -1159,28 +772,6 @@ kbd {
     min-width: 49px;
     padding: 0 10px;
   }
-}
-.showcase-button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: 9px;
-  padding: 10px 3px;
-  background: none;
-  border: 0;
-  color: #cad8dc;
-  font:
-    600 8px 'Barlow',
-    sans-serif;
-  letter-spacing: 1.7px;
-}
-.showcase-button:hover {
-  color: var(--lime);
-}
-.showcase-button span {
-  color: var(--lime);
-  font-size: 10px;
 }
 .fps {
   font-size: 8px;
@@ -1206,13 +797,6 @@ body.racing .vignette {
   .icon-button {
     font-size: 7px;
     padding: 8px;
-  }
-  .event-card .showcase-button {
-    margin: 4px 0 0;
-    padding: 7px 1px;
-  }
-  .garage-bottom {
-    bottom: 35px;
   }
   .brand b {
     font-size: 13px;
@@ -1375,9 +959,7 @@ body.racing .vignette {
   }
 }
 /* Race presentation: quiet telemetry, clear hierarchy, an unobstructed road. */
-body.racing {
-  --lime: #f1ae72;
-}
+
 body.racing .topbar {
   padding: 22px 30px;
 }
@@ -1388,11 +970,6 @@ body.racing .brand b {
 body.racing .brand i {
   width: 23px;
   height: 17px;
-}
-body.racing .online {
-  font-size: 8px;
-  color: #d9dbd8;
-  letter-spacing: 2px;
 }
 body.racing .fps {
   opacity: 0.55;
@@ -1603,9 +1180,6 @@ body.racing .vignette {
 .lights-housing {
   border-radius: 5px;
   background: #0b1016eb;
-}
-.online i {
-  box-shadow: none;
 }
 @media (max-width: 1000px) {
   .classification {
@@ -1976,44 +1550,6 @@ body:not(.racing) .stunt-hud,
 body:not(.racing) .stunt-bars {
   display: none;
 }
-.race-modes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  margin: 12px 0 14px;
-}
-.race-modes button {
-  padding: 9px 4px;
-  background: #ffffff06;
-  border: 1px solid #ffffff15;
-  color: #91a0ac;
-  cursor: pointer;
-  text-align: center;
-  transition:
-    background 0.18s,
-    border-color 0.18s;
-}
-.race-modes button b {
-  display: block;
-  font-size: 8px;
-  letter-spacing: 1px;
-  white-space: nowrap;
-}
-.race-modes button span {
-  display: block;
-  font-size: 8px;
-  letter-spacing: 1px;
-  margin-top: 4px;
-  color: #6f8494;
-}
-.race-modes button.active {
-  border-color: #65d8e6;
-  background: #47c8df18;
-  color: #eefcff;
-}
-.race-modes button.active span {
-  color: #8ce3ef;
-}
 .classification {
   max-height: 45vh;
   overflow: hidden;
@@ -2021,57 +1557,6 @@ body:not(.racing) .stunt-bars {
 .classification > div > div {
   padding-top: 8px;
   padding-bottom: 8px;
-}
-@media (max-width: 1000px) {
-  .race-modes {
-    margin: 7px 0;
-  }
-  .race-modes button {
-    padding: 7px 3px;
-  }
-  .race-modes button b {
-    font-size: 7px;
-    letter-spacing: 0.5px;
-  }
-}
-
-/* Motorsport collection: actual silhouettes, independent of the driving tune. */
-.car-models {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  margin: 13px 0;
-}
-.car-models button {
-  background: #101a23b8;
-  border: 1px solid #ffffff24;
-  text-align: left;
-  padding: 11px 10px;
-  min-height: 52px;
-  transition:
-    background 0.2s,
-    border-color 0.2s;
-}
-.car-models button.active {
-  background: #12344bd9;
-  border-color: #59baff;
-  box-shadow: inset 0 2px #53b6ef;
-}
-.car-models b {
-  display: block;
-  font-family: 'Barlow Condensed', sans-serif;
-  font-size: 17px;
-  letter-spacing: 0.3px;
-}
-.car-models span {
-  display: block;
-  color: #9dafbb;
-  font-size: 7px;
-  letter-spacing: 0.8px;
-  margin-top: 5px;
-}
-.configuration {
-  max-width: 620px;
 }
 .classification {
   max-height: 48vh;
@@ -2081,77 +1566,8 @@ body:not(.racing) .stunt-bars {
   padding-top: 5px;
   padding-bottom: 5px;
 }
-@media (max-width: 760px) {
-  .car-models {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 4px;
-    margin: 7px 0;
-  }
-  .car-models button {
-    min-height: 40px;
-    padding: 6px;
-  }
-  .car-models b {
-    font-size: 14px;
-  }
-  .car-models span {
-    font-size: 6px;
-  }
-}
-
-@media (max-width: 760px) and (min-height: 581px) {
-  .garage-copy {
-    top: 88px;
-  }
-  .garage-copy > .eyebrow,
-  .garage-copy h1,
-  .garage-copy .specs {
-    display: none;
-  }
-  .garage-copy .car-name {
-    margin-top: 0;
-  }
-  .garage-copy .car-name h2 {
-    font-size: 24px;
-  }
-}
-
-@media (min-width: 1001px) {
-  .garage-copy h1 {
-    font-size: clamp(62px, 5.3vw, 84px);
-    line-height: 0.94;
-  }
-  .garage-copy {
-    top: 16%;
-    width: 44%;
-    max-width: 640px;
-  }
-  .intro {
-    margin-bottom: 22px;
-  }
-  .specs {
-    margin-top: 15px;
-  }
-}
 .tune.active {
   border-color: #48b9ff;
-}
-.circuits {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-bottom: 6px;
-}
-.circuits button.active {
-  border-color: #ffb23e;
-  background: #ffb23e1c;
-}
-.circuits button.active span {
-  color: #ffcf85;
-}
-.circuit-tagline {
-  font-size: 9px !important;
-  letter-spacing: 0.4px;
-  margin: 0 0 4px !important;
-  color: #c9b58f !important;
 }
 #countdown.pop {
   animation: countdown-pop 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
@@ -2304,28 +1720,6 @@ body:not(.racing) .stunt-bars {
     top: 18% !important;
     font-size: 92px !important;
   }
-  /* Garage: the configuration becomes a scrolling panel on the right. */
-  .touch-device .garage-bottom {
-    top: 64px !important;
-    bottom: 10px !important;
-    left: auto !important;
-    right: max(12px, env(safe-area-inset-right)) !important;
-    width: 50% !important;
-    display: block !important;
-    overflow-y: auto;
-    pointer-events: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-  }
-  .touch-device .garage-bottom .configuration,
-  .touch-device .garage-bottom .event-card {
-    width: 100% !important;
-    margin: 0 0 8px !important;
-  }
-  .touch-device .garage-copy {
-    width: 44%;
-  }
-  .touch-device .orbit-tip,
   .touch-device footer {
     display: none !important;
   }
