@@ -20,6 +20,7 @@ export interface VehicleState {
   gear: number;
   nitro: number;
   boost: number;
+  draft?: number;
   boostLocked: boolean;
   damage: number;
   wrecked: number;
@@ -81,6 +82,7 @@ export function makeVehicle(x = 0, z = 0, yaw = 0): VehicleState {
     gear: 1,
     nitro: 1,
     boost: 0,
+    draft: 0,
     boostLocked: false,
     damage: 0,
     wrecked: 0,

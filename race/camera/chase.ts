@@ -25,6 +25,10 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
     cameraForward = new THREE.Vector3(0, 0, -1);
   const velocity = new THREE.Vector3(),
     targetVelocity = new THREE.Vector3();
+  const springPosition = new THREE.Vector3(),
+    forward = new THREE.Vector3(),
+    desired = new THREE.Vector3(),
+    look = new THREE.Vector3();
   let cameraYaw = 0,
     elapsed = 0,
     airBlend = 0;
@@ -36,6 +40,7 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
       .copy(car.position)
       .addScaledVector(f, -6.15)
       .add(new THREE.Vector3(0, 1.85, 0));
+    springPosition.copy(camera.position);
     cameraLook.copy(car.position).addScaledVector(f, 3.5);
     cameraLook.y += 0.7;
     camera.lookAt(cameraLook);
@@ -50,6 +55,7 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
       if (mode === 'intro') {
         const shot = introShot(introTime, car.position, yaw);
         camera.position.copy(shot.position);
+        springPosition.copy(camera.position);
         cameraLook.copy(shot.target);
         camera.lookAt(shot.target);
         camera.fov = shot.fov;
@@ -60,9 +66,9 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
         // Position and look target both damp independently of refresh rate.
         cameraYaw = interpolateHeading(cameraYaw, yaw, 1 - Math.exp(-6 * dt));
         cameraForward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
-        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)),
-          desired = car.position.clone(),
-          look = car.position.clone();
+        forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+        desired.copy(car.position);
+        look.copy(car.position);
         if (view === 1) {
           desired.addScaledVector(forward, 1.05);
           desired.y += 1.22;
@@ -104,10 +110,15 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
         // Body velocity is in simulation seconds; the camera spring advances in real seconds.
         const scale = frame.timeScale ?? 1;
         targetVelocity.set(state.vx * scale, 0, state.vz * scale);
-        if (view === 1) camera.position.copy(desired);
-        else springFollow(camera.position, velocity, desired, targetVelocity, dt, 10);
+        if (view === 1) {
+          springPosition.copy(desired);
+          velocity.copy(targetVelocity);
+        } else springFollow(springPosition, velocity, desired, targetVelocity, dt, 10);
+        // Shake belongs to the rendered pose only, never to the next spring step.
+        camera.position.copy(springPosition);
+        cameraLook.addScaledVector(targetVelocity, dt);
         cameraLook.lerp(look, 1 - Math.exp(-(view === 1 ? 24 : 9) * dt));
-        cameraLook.y = look.y;
+        cameraLook.y = THREE.MathUtils.damp(cameraLook.y, look.y, 16, dt);
         if (view !== 1) {
           for (const r of rivals) {
             if (
@@ -121,7 +132,7 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           }
         }
         const highSpeed = THREE.MathUtils.smoothstep(Math.abs(state.speed), 35, 80);
-        const shake = highSpeed * 0.012 + state.boost * 0.045 + impact * 0.19;
+        const shake = highSpeed * 0.012 + state.boost * 0.022 + impact * 0.19;
         camera.position.x += Math.sin(elapsed * 83) * shake;
         camera.position.y += Math.sin(elapsed * 107) * shake * 0.65;
         camera.position.addScaledVector(forward, -impact * 0.5);

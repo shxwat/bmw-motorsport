@@ -163,11 +163,11 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
             color: 0xcdd1d3,
             map: id === 'm4' ? null : original.map,
             normalMap: id === 'm4' ? null : original.normalMap,
-            roughness: 0.27,
-            metalness: 0.28,
+            roughness: 0.21,
+            metalness: 0.42,
             clearcoat: 1,
-            clearcoatRoughness: 0.18,
-            envMapIntensity: 0.8,
+            clearcoatRoughness: 0.085,
+            envMapIntensity: 1.18,
           })
         : new THREE.MeshStandardMaterial().copy(original);
       const glazing =
@@ -188,7 +188,7 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
       material.name = original.name;
       material.userData.racePaint = paint;
       if (material instanceof THREE.MeshStandardMaterial) {
-        material.envMapIntensity = 0.8;
+        if (!paint && !glazing) material.envMapIntensity = 0.8;
         if (glazing) {
           material.color.set(0x18222b);
           material.transparent = true;

@@ -20,6 +20,7 @@ import { shortcutRibbon, type CircuitRuntime, createCircuitRuntime } from './run
 import { createZoneVisuals } from './zones.ts';
 import { groundHeight, type TerrainOptions } from './terrain.ts';
 import { buildJungle, type ThemeContext } from './themes/jungle.ts';
+import { buildPass } from './themes/pass.ts';
 import { buildCity } from './themes/city.ts';
 import {
   ROAD_HALF,
@@ -69,7 +70,8 @@ export function createWorld(
   runtime: CircuitRuntime = createCircuitRuntime(CIRCUITS[0], track),
 ) {
   const circuit = runtime.def,
-    theme = circuit.theme;
+    theme = circuit.theme,
+    pass = theme === 'pass';
   const sunOffset = new THREE.Vector3(...circuit.sky.sun).setLength(SUN_OFFSET.length());
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(circuit.sky.fog, circuit.sky.fogDensity);
@@ -103,7 +105,7 @@ export function createWorld(
     scene.add(m);
     return m;
   }
-  const gorge = createStuntFeatures(scene, track, theme);
+  const gorge = pass ? undefined : createStuntFeatures(scene, track, theme);
   // Photographed asphalt in metre-scaled tiles; a low-frequency world tint breaks up repetition.
   const asphalt =
     theme === 'jungle'
@@ -140,9 +142,10 @@ export function createWorld(
         '#include <map_fragment>',
         `#include <map_fragment>
  float patchy=sin(vRoadWorld.x*.043+sin(vRoadWorld.z*.031)*2.)*sin(vRoadWorld.z*.037+vRoadWorld.x*.011);
- diffuseColor.rgb*=.92+patchy*.08;`,
+ diffuseColor.rgb*=.86+patchy*.12;`,
       );
   };
+  asphalt.roughness = theme === 'city' ? 0.54 : theme === 'jungle' ? 0.72 : 0.81;
   asphalt.customProgramCacheKey = () => `track-asphalt-v2-${theme}`;
   ribbon(-ROAD_HALF, ROAD_HALF, asphalt);
   // The procedural maps remain the fallback grain under the photographed set.
@@ -156,8 +159,9 @@ export function createWorld(
     polygonOffsetFactor: -1,
   });
   ribbon(-ROAD_HALF, ROAD_HALF, deposits, 0.005);
-  const shoulder =
-    theme === 'jungle'
+  const shoulder = pass
+    ? surfaceMaterial('gravel_floor_02', { repeat: [6, 12], metalness: 0, color: 0xafa89c })
+    : theme === 'jungle'
       ? surfaceMaterial('forrest_ground_01', { repeat: [4, 10], metalness: 0, color: 0xb8c79a })
       : theme === 'city'
         ? surfaceMaterial('dirty_concrete', { repeat: [4, 10], metalness: 0, color: 0x9c9c98 })
@@ -271,7 +275,7 @@ export function createWorld(
   instances(
     kerbGeometry(),
     new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02 }),
-    curbs,
+    pass ? [] : curbs,
   );
   const galvanised = new THREE.MeshStandardMaterial({
     color: 0xc3c9cc,
@@ -295,13 +299,13 @@ export function createWorld(
       new THREE.MeshStandardMaterial({ color: 0x737b7e, metalness: 0.85, roughness: 0.5 }),
       posts,
     );
-    createTyreWalls(track, scene, runtime);
+    if (!pass) createTyreWalls(track, scene, runtime);
   }
 
   // Terrain blends into the road shoulder, avoiding intersections with the driveable surface.
   const terrainOptions: TerrainOptions = {
-    relief: theme === 'jungle' ? 'jungle' : theme === 'city' ? 'flat' : 'hills',
-    segments: theme === 'alpine' ? 128 : 200,
+    relief: pass ? 'pass' : theme === 'jungle' ? 'jungle' : theme === 'city' ? 'flat' : 'hills',
+    segments: pass ? 240 : theme === 'alpine' ? 128 : 200,
     ...(runtime.shortcuts.length
       ? {
           carve: runtime.shortcutGround,
@@ -403,46 +407,48 @@ export function createWorld(
       ? -60 + fade * (110 + ridge(x, z) * 300 + detail * 0.9 + crinkle)
       : -60 + fade * (80 + ridge(x, z) * 160 + detail * 0.3);
   };
-  for (let i = 0; i < mp.count; i++) {
-    const x = mp.getX(i),
-      z = mp.getZ(i);
-    const height = massifHeight(x, z);
-    mp.setY(i, height);
-    const c = new THREE.Color();
-    if (jungleHills) c.set(height > 380 ? 0x50624a : 0x2c4a26);
-    else if (height > 580) c.set(0x9da9a7);
-    else if (height > 320) c.set(0x64736e);
-    else c.set(0x3e5246);
-    c.multiplyScalar(0.86 + random() * 0.2);
-    mc.push(c.r, c.g, c.b);
-  }
-  massif.setAttribute('color', new THREE.Float32BufferAttribute(mc, 3));
-  massif.computeVertexNormals();
-  if (jungleHills) {
-    // Bare wet rock on steep faces, rainforest canopy colour where trees can hold on.
-    const normals = massif.attributes.normal,
-      colorsAttr = massif.attributes.color;
+  if (!pass && theme !== 'city') {
     for (let i = 0; i < mp.count; i++) {
-      const steep = THREE.MathUtils.smoothstep(normals.getY(i), 0.62, 0.84);
-      const c = new THREE.Color(0x4e5548)
-        .lerp(new THREE.Color(0x1f3d1a), steep)
-        .multiplyScalar(0.8 + random() * 0.35);
-      colorsAttr.setXYZ(i, c.r, c.g, c.b);
+      const x = mp.getX(i),
+        z = mp.getZ(i);
+      const height = massifHeight(x, z);
+      mp.setY(i, height);
+      const c = new THREE.Color();
+      if (jungleHills) c.set(height > 380 ? 0x50624a : 0x2c4a26);
+      else if (height > 580) c.set(0x9da9a7);
+      else if (height > 320) c.set(0x64736e);
+      else c.set(0x3e5246);
+      c.multiplyScalar(0.86 + random() * 0.2);
+      mc.push(c.r, c.g, c.b);
     }
+    massif.setAttribute('color', new THREE.Float32BufferAttribute(mc, 3));
+    massif.computeVertexNormals();
+    if (jungleHills) {
+      // Bare wet rock on steep faces, rainforest canopy colour where trees can hold on.
+      const normals = massif.attributes.normal,
+        colorsAttr = massif.attributes.color;
+      for (let i = 0; i < mp.count; i++) {
+        const steep = THREE.MathUtils.smoothstep(normals.getY(i), 0.62, 0.84);
+        const c = new THREE.Color(0x4e5548)
+          .lerp(new THREE.Color(0x1f3d1a), steep)
+          .multiplyScalar(0.8 + random() * 0.35);
+        colorsAttr.setXYZ(i, c.r, c.g, c.b);
+      }
+    }
+    const rock = surfaceTexture('rock');
+    const mountains = new THREE.Mesh(
+      massif,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: rock,
+        bumpMap: rock,
+        bumpScale: 1.8,
+        roughness: 1,
+      }),
+    );
+    // A street circuit has a skyline instead of a mountain range.
+    scene.add(mountains);
   }
-  const rock = surfaceTexture('rock');
-  const mountains = new THREE.Mesh(
-    massif,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: rock,
-      bumpMap: rock,
-      bumpScale: 1.8,
-      roughness: 1,
-    }),
-  );
-  // A street circuit has a skyline instead of a mountain range.
-  if (theme !== 'city') scene.add(mountains);
   // Photographic alpha foliage with GPU cylindrical billboarding, one draw call.
   const trees: { p: THREE.Vector3; yaw: number; scale: THREE.Vector3; color: number }[] = [];
   for (let i = 0; i < (theme === 'alpine' ? 1050 : 0); i++) {
@@ -503,7 +509,7 @@ export function createWorld(
   fenceMap.colorSpace = THREE.SRGBColorSpace;
   const fences: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [],
     highPosts: typeof fences = [];
-  for (let d = 0; d < track.length; d += 8) {
+  for (let d = 0; d < (pass ? 0 : track.length); d += 8) {
     const q = track.at(d);
     for (const side of [-1, 1]) {
       if (runtime.barrierOpen(d, side) || runtime.barrierOpen(d + 4, side)) continue;
@@ -540,8 +546,8 @@ export function createWorld(
     new THREE.MeshStandardMaterial({ color: 0x7e8d8e, metalness: 0.6, roughness: 0.6 }),
     highPosts,
   );
-  createSponsorBoards(track, scene, theme !== 'city');
-  const venue = createVenue(track, scene);
+  if (!pass) createSponsorBoards(track, scene, theme !== 'city');
+
   // Venue footprint in world space (grandstand, pit building, apron), kept clear of scenery.
   const startPoint = track.at(0);
   const reserved = (x: number, z: number) => {
@@ -560,6 +566,7 @@ export function createWorld(
     reserved,
     massif: theme === 'jungle' ? massifHeight : undefined,
   };
+  const venue = pass ? buildPass(themeContext) : createVenue(track, scene);
   const themeWorld =
     theme === 'jungle'
       ? buildJungle(themeContext)
@@ -579,11 +586,15 @@ export function createWorld(
     mesh.receiveShadow = true;
     scene.add(mesh);
   }
-  if (theme === 'city') {
+  if (pass) {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffb13c, roughness: 0.72 });
+    for (const side of [-1, 1]) ribbon(side * 0.23 - 0.075, side * 0.23 + 0.075, gold, 0.022);
+  }
+  if (theme === 'city' || pass) {
     // Dashed lane lines: two lanes each way on a 32 m boulevard.
     const dashes: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [];
     for (let d = 0; d < track.length; d += 9)
-      for (const lane of [-8, 0, 8]) {
+      for (const lane of pass ? [-8, 8] : [-8, 0, 8]) {
         const q = track.at(d);
         dashes.push({
           p: q.p
@@ -591,6 +602,7 @@ export function createWorld(
             .addScaledVector(q.right, lane)
             .add(new THREE.Vector3(0, 0.017, 0)),
           yaw: Math.atan2(q.t.x, q.t.z),
+          pitch: -Math.asin(q.t.y),
         });
       }
     instances(

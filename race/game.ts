@@ -57,7 +57,11 @@ import {
 } from './camera/start-sequence.ts';
 import { createDamageRig } from './vehicle/damage.ts';
 import { createTyreFeedback } from './fx/tyre-feedback.ts';
-import { rewardNitro } from './vehicle/nitro.ts';
+import { showroom } from './fx/showroom.ts';
+import { roadLight } from './fx/road-light.ts';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { prepareDetail } from './vehicle/detail.ts';
+import { rewardNitro, wakeStrength } from './vehicle/nitro.ts';
 import { createExhaust } from './fx/exhaust.ts';
 import { createRaceEffects } from './fx/effects.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
@@ -126,18 +130,53 @@ garageScene.add(createM5StudioLights());
 garageScene.add(new THREE.HemisphereLight(0xc9e4ec, 0x232a32, 1.2));
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x17222b, roughness: 0.47, metalness: 0.2 }),
+  new THREE.MeshStandardMaterial({ color: 0x0c131f, roughness: 0.34, metalness: 0.46 }),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.03;
 floor.receiveShadow = true;
-garageScene.add(floor);
+garageScene.add(floor, showroom());
+// A small planar capture confined to the display plinth. The race scene never renders it.
+const polished = new Reflector(new THREE.CircleGeometry(4.18, 96), {
+  textureWidth: 640,
+  textureHeight: 400,
+  multisample: 0,
+  color: 0xaaaaaa,
+});
+polished.rotation.x = -Math.PI / 2;
+polished.position.y = -0.022;
+const polish = polished.material as THREE.ShaderMaterial;
+polish.transparent = true;
+polish.depthWrite = false;
+polish.fragmentShader = polish.fragmentShader.replace(
+  '#include <tonemapping_fragment>',
+  `
+ gl_FragColor.a=.32;
+ #include <tonemapping_fragment>`,
+);
+// Reuse the capture during slow turntable motion. Dragging still tracks the camera each frame.
+const captureFloor = polished.onBeforeRender.bind(polished);
+let lastCapture = -Infinity;
+let dragging = false;
+controls.addEventListener('start', () => {
+  dragging = true;
+});
+controls.addEventListener('end', () => {
+  dragging = false;
+});
+polished.onBeforeRender = (...args) => {
+  const now = performance.now();
+  if (!dragging && now - lastCapture < 48) return;
+  lastCapture = now;
+  captureFloor(...args);
+};
+garageScene.add(polished);
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(4.2, 4.22, 128),
   new THREE.MeshBasicMaterial({
-    color: 0x677775,
+    color: 0x83ceff,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.66,
     side: THREE.DoubleSide,
   }),
 );
@@ -293,6 +332,7 @@ interface Rival {
   color: string;
   driver: RacingDriver;
   recovery: CheckpointRecovery;
+  detail?: Awaited<ReturnType<typeof prepareDetail>>;
   shadowMeshes: THREE.Mesh[];
   castingShadow: boolean;
   tune: number;
@@ -303,6 +343,7 @@ interface Rival {
   exhaustPoints: THREE.Vector3[];
 }
 const rivals: Rival[] = [];
+const tailSpill = roadLight();
 const contactShadows = Array.from({ length: RACE_GRID.length }, () => contactShadow());
 const models = new Map<BmwModelId, RaceModel>();
 const modelVisual = new THREE.Group();
@@ -540,7 +581,7 @@ for (const option of CIRCUITS) {
   button.title = option.tagline;
   button.className = option.id === circuit.id ? 'active' : '';
   button.setAttribute('aria-pressed', String(option.id === circuit.id));
-  button.innerHTML = `<b>${option.name.toUpperCase()}</b><span>${option.theme.toUpperCase()}</span>`;
+  button.innerHTML = `<b>${option.name.toUpperCase()}</b><span>${option.theme === 'pass' ? 'SUMMIT' : option.theme.toUpperCase()}</span>`;
   button.onclick = () => {
     if (option.id === circuit.id) return;
     saveGarage();
@@ -553,14 +594,18 @@ for (const option of CIRCUITS) {
   };
   $('circuits').append(button);
 }
-const CIRCUIT_SHORT = { alpine: 'Alpine', jungle: 'Jungle', city: 'Downtown' }[circuit.theme];
+const CIRCUIT_SHORT = { alpine: 'Alpine', jungle: 'Jungle', city: 'Downtown', pass: 'Frost Pass' }[
+  circuit.theme
+];
 for (const mode of RACE_MODES) mode.title = mode.title.replace('Alpine', CIRCUIT_SHORT);
 $('circuit-tagline').textContent = circuit.tagline;
 document
   .querySelectorAll('.circuit-name')
   .forEach((el) => (el.textContent = circuit.name.toUpperCase()));
 $('intro-title').textContent = `${circuit.name.toUpperCase()} GRAND PRIX`;
+if (!RAMPS.length) $('race-modes').style.gridTemplateColumns = 'repeat(2,1fr)';
 for (const option of RACE_MODES) {
+  if (!RAMPS.length && option.id === 'stunt') continue;
   const button = document.createElement('button');
   button.dataset.raceMode = option.id;
   button.innerHTML = `<b>${option.label}</b><span>${modeDetail(option)}</span>`;
@@ -745,7 +790,7 @@ void (async () => {
     });
     rivals.push({
       root: clone,
-      wheels: [],
+      wheels: model.wheels,
       distance: RACE_GRID[i].distance,
       speed: 0,
       lane: RACE_GRID[i].lane,
@@ -763,11 +808,12 @@ void (async () => {
       mounts: model.mounts,
       exhaustPoints: model.exhaust,
     });
-    clone.traverse((o) => {
-      if (o.name.startsWith('Wheel_')) rivals[i].wheels.push(o);
-    });
   });
   damageRigs.push(...rivals.map((r) => createDamageRig(r.root)));
+  for (const rival of rivals) {
+    rival.detail = await prepareDetail(rival.root);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
   $<HTMLButtonElement>('start').disabled = true;
   $<HTMLButtonElement>('showcase').disabled = true;
   $('start-label').textContent = 'PREPARING CIRCUIT';
@@ -806,7 +852,7 @@ void (async () => {
       r.lap = new LapProgress(track.length, 0);
     });
     dynamics.onImpact = handleImpact;
-    const layout = propLayout(track);
+    const layout = circuit.theme === 'pass' ? [] : propLayout(track);
     dynamics.addProps(layout);
     props = createPropVisuals(world!.scene, layout);
     props.update(dynamics.props, dynamics.props.keys());
@@ -881,6 +927,7 @@ function ensureWorld() {
   world = createWorld(track, circuitRuntime);
   spray = createSpray(world.scene);
   applyQuality(activeTier);
+  world.scene.add(tailSpill.mesh);
   contactShadows.forEach((s) => world!.scene.add(s));
   tyreFeedback = createTyreFeedback(world.scene);
   rivals.forEach((r) => (r.exhaust = createExhaust(r.root, r.exhaustPoints, -1)));
@@ -933,7 +980,9 @@ function startRace(demo = false) {
   if (!demo)
     try {
       const stored = Number(
-        localStorage.getItem(`m-drive-best-${selectedModel}-${selected}-${raceMode.id}`),
+        localStorage.getItem(
+          `m-drive-best-${circuit.id}-${selectedModel}-${selected}-${raceMode.id}`,
+        ),
       );
       if (stored > 0) bestLap = stored;
     } catch {}
@@ -947,6 +996,7 @@ function startRace(demo = false) {
   parts.wheels?.forEach(resetWheel);
   player.reset(RACE_GRID[RACE_GRID.length - 1].distance, RACE_GRID[RACE_GRID.length - 1].lane);
   state = player.state;
+  state.draft = 0;
   playerDriver.reset(RACE_GRID[RACE_GRID.length - 1].lane);
   playerDriver.fixedLine = raceMode.id === 'stunt';
   playerDriver.preferredLane = raceMode.id === 'stunt' ? -5.2 : 1.75;
@@ -976,7 +1026,7 @@ function startRace(demo = false) {
     );
   player.render(car, parts.wheels || [], 1);
   rivals.forEach((r) => r.physical!.render(r.root, r.wheels, 1));
-  finishPass.refreshBloom(world!.scene);
+
   $('garage').hidden = true;
   $('modal').hidden = true;
   $('race-hud').hidden = false;
@@ -1102,6 +1152,7 @@ function reset() {
   if (mode !== 'racing') return;
   restoreCheckpoint(player, safeCheckpoint(road.distance));
   state = player.state;
+  state.draft = 0;
   playerDriver.reset(0);
   player.render(car, parts.wheels || [], 1);
   road = track.nearest(state.x, state.z);
@@ -1333,6 +1384,7 @@ function flushImpactEffects() {
   for (const [index, hit] of strongest) damageRigs[index]?.hit(hit.point, hit.direction, hit.speed);
   pendingImpacts.length = 0;
 }
+const separation = new THREE.Vector3();
 function physics(dt: number) {
   impactCooldown = Math.max(0, impactCooldown - dt);
   const checkpoint = playerRecovery.update(player, track, dt, showcase || input().throttle > 0);
@@ -1374,7 +1426,7 @@ function physics(dt: number) {
       r.driver.reset(0);
     }
     const command = r.driver.command(track, c.state, r.distance, progress.progress, traffic, dt);
-    if (r.brakeMaterial) r.brakeMaterial.emissiveIntensity = command.brake > 0 ? 3.5 : 0.65;
+    if (r.brakeMaterial) r.brakeMaterial.emissiveIntensity = command.brake > 0 ? 7.5 : 0.85;
     return command;
   });
   dynamics.step([drive, ...rivalInputs], [TUNES[selected], ...rivals.map((r) => TUNES[r.tune])]);
@@ -1391,10 +1443,30 @@ function physics(dt: number) {
     }
   }
   road = track.nearest(state.x, state.z, road.index);
+  let draft = 0;
   for (const [i, r] of rivals.entries()) {
-    const delta = r.physical!.current.position.clone().sub(player.current.position);
+    const delta = separation.subVectors(r.physical!.current.position, player.current.position);
     const ahead = delta.dot(player.forward),
       side = Math.abs(delta.dot(player.right));
+    if (
+      player.grounded >= 2 &&
+      r.physical!.grounded >= 2 &&
+      !r.finished &&
+      !drive.brake &&
+      !drive.nitro &&
+      !state.wrecked
+    )
+      draft = Math.max(
+        draft,
+        wakeStrength(
+          ahead,
+          side,
+          Math.abs(delta.y),
+          player.forward.dot(r.physical!.forward),
+          state.speed,
+          r.speed,
+        ),
+      );
     const previousAhead = nearMissAhead.get(i) ?? ahead;
     if (
       previousAhead > 0 &&
@@ -1413,6 +1485,8 @@ function physics(dt: number) {
     }
     nearMissAhead.set(i, ahead);
   }
+  state.draft = THREE.MathUtils.damp(state.draft ?? 0, draft, 8, dt);
+  if (draft > 0) rewardNitro(state, draft * 0.14 * dt);
   if (progress.update(road.distance)) {
     const lapTime = time - lapStart;
     lapStart = time;
@@ -1421,7 +1495,7 @@ function physics(dt: number) {
       if (!showcase)
         try {
           localStorage.setItem(
-            `m-drive-best-${selectedModel}-${selected}-${raceMode.id}`,
+            `m-drive-best-${circuit.id}-${selectedModel}-${selected}-${raceMode.id}`,
             String(bestLap),
           );
         } catch {}
@@ -1525,14 +1599,22 @@ function updateRace(dt: number) {
   contactShadows[0].position.set(x, track.heightAt(x, z, road.index) + 0.018, z);
   contactShadows[0].rotation.set(0, yaw, 0);
   contactShadows[0].visible = player.grounded > 0;
-  if (parts.taillightMaterial)
-    parts.taillightMaterial.emissiveIntensity = activeDrive.brake ? 3.5 : 0.65;
+  const braking = mode === 'racing' && activeDrive.brake > 0;
+  tailSpill.update(
+    contactShadows[0],
+    BMW_MODELS.find((m) => m.id === selectedModel)!.length,
+    braking ? 1 : 0,
+    mode === 'racing' ? state.boost : 0,
+    dt,
+  );
+  if (parts.taillightMaterial) parts.taillightMaterial.emissiveIntensity = braking ? 7.5 : 0.85;
   rivals.forEach((r, i) => {
     r.physical!.render(r.root, r.wheels, alpha);
     r.exhaust?.update(dt, mode === 'racing' ? r.physical!.state.boost : 0);
     const distance = r.root.position.distanceTo(car.position);
     r.root.visible = distance < 180;
-    const cast = distance < 55;
+    r.detail?.(distance, activeTier === 'high' ? 48 : activeTier === 'medium' ? 30 : 19);
+    const cast = distance < (activeTier === 'high' ? 38 : activeTier === 'medium' ? 26 : 15);
     if (cast !== r.castingShadow) {
       r.castingShadow = cast;
       r.shadowMeshes.forEach((m) => (m.castShadow = cast));
@@ -1682,9 +1764,10 @@ let quality: 'auto' | QualityTier = 'auto',
   metricsFrames = 0;
 function applyQuality(tier: QualityTier) {
   activeTier = tier;
+  polished.visible = tier !== 'low' && renderer.extensions.has('EXT_color_buffer_float');
   pixelRatio = Math.min(devicePixelRatio, QUALITY_SETTINGS[tier].dpr);
-  renderer.setPixelRatio(pixelRatio);
-  if (world) {
+  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  if (world && world.sun.shadow.mapSize.x !== QUALITY_SETTINGS[tier].shadow) {
     world.sun.shadow.mapSize.setScalar(QUALITY_SETTINGS[tier].shadow);
     world.sun.shadow.map?.dispose();
     world.sun.shadow.map = null;
@@ -1776,7 +1859,7 @@ if (location.search.includes('bench'))
             )
           : [],
       cinematicShot: stuntDirector.shot,
-      stuntsAvailable: true,
+      stuntsAvailable: RAMPS.length > 0,
       milestones: player?.stunt.milestones,
       stuntPhase: player?.stunt.phase,
       stunt: player

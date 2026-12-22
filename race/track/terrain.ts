@@ -3,7 +3,7 @@ import type { Track } from './path.ts';
 import { STUNT_GAP } from './stunt-layout.ts';
 export interface TerrainOptions {
   /** Hills (alpine/jungle) or a level city ground just under the road. */
-  relief?: 'hills' | 'jungle' | 'flat';
+  relief?: 'hills' | 'jungle' | 'flat' | 'pass';
   segments?: number;
   /** Nearest shortcut centreline: terrain is pressed below it. */
   carve?: (x: number, z: number) => { distance: number; y: number };
@@ -23,6 +23,19 @@ export function terrainBase(x: number, z: number, relief: TerrainOptions['relief
 export function groundHeight(track: Track, x: number, z: number, options: TerrainOptions = {}) {
   const relief = options.relief ?? 'hills',
     q = track.nearest(x, z);
+  if (relief === 'pass') {
+    const shelf = q.p.y - 1.3;
+    const basin = -34 + Math.sin(x * 0.011 + z * 0.004) * 12 + Math.cos(z * 0.017) * 8;
+    const ridge = Math.max(
+      0,
+      Math.sin(x * 0.009 - z * 0.006) + 0.6 * Math.cos(z * 0.013 + x * 0.004),
+    );
+    return THREE.MathUtils.lerp(
+      shelf,
+      basin + ridge * 72,
+      THREE.MathUtils.smoothstep(q.error, 32, 117),
+    );
+  }
   let y =
     relief === 'flat'
       ? q.p.y - 0.1

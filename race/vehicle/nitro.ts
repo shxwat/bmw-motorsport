@@ -14,3 +14,27 @@ export function updateNitro(s: VehicleState, input: DriveInput, dt: number, grou
   s.boost += (Number(boosting) - s.boost) * (1 - Math.exp(-12 * dt));
   return boosting;
 }
+
+/** A single leading car supplies the wake. Distances measured centre to centre in metres. */
+export function wakeStrength(
+  ahead: number,
+  side: number,
+  height: number,
+  alignment: number,
+  speed: number,
+  leaderSpeed: number,
+) {
+  if (
+    ahead < 5 ||
+    ahead >= 32 ||
+    height > 1.4 ||
+    alignment < 0.93 ||
+    speed < 16 ||
+    leaderSpeed < 14
+  )
+    return 0;
+  const width = 1.55 + ahead * 0.025;
+  return (
+    Math.max(0, 1 - side / width) * Math.min(1, (32 - ahead) / 20) * Math.min(1, (speed - 16) / 12)
+  );
+}

@@ -51,7 +51,7 @@ export function rampGeometry(track: Track, ramp: RampSpec) {
 export function createStuntFeatures(
   scene: THREE.Scene,
   track: Track,
-  theme: 'alpine' | 'jungle' | 'city' = 'alpine',
+  theme: 'alpine' | 'jungle' | 'city' | 'pass' = 'alpine',
 ) {
   const mat = surfaceMaterial('metal_plate', { color: 0xc9ced2, roughness: 1 });
   const overlay = new THREE.MeshStandardMaterial({

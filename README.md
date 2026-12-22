@@ -4,7 +4,9 @@ A Three.js arcade racer with a Rapier 3D vehicle foundation. The original intera
 
 ## Race modes
 
-Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven physical AI rivals around the 3.38 km Alpine Motorsport Park:
+Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven AI rivals on Alpine GP, Jungle Rush, Neon Downtown or Frost Pass. The garage remembers the last circuit you chose.
+
+Frost Pass opens by default for new players. The 4.90 km road course climbs 124 m through a concrete avalanche gallery and mountain switchbacks. Quick Race and Grand Prix are available there. The three other circuits also include Stunt Run. Use `/?track=pass` to go straight to the mountain circuit.
 
 - **Quick Race**: one lap, twelve cars, finish classification.
 - **Grand Prix**: three laps with lap timing and a final result.
@@ -37,7 +39,7 @@ Arcade forces add grip, drift assistance, speed-dependent downforce, air control
 
 Six physical ramps use anti-slip steel deck panels, bolted seams, hazard edges and batched structural braces, with side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, six ramp-specific film shots with alternate takes, a stable horizon and eased entry/exit, letterbox bars and a bass sweep. Touchdown adds a short bass thump, camera kick and contact-only tyre dust. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
 
-Nitro earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine pitch and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
+Follow a moving rival closely on a straight to earn up to 14% extra nitro per second. The slipstream fades as you pull alongside, brake or boost. Nitro also earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine pitch and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
 
 Rivals plan a racing line, select passing lanes, brake for traffic and use nitro on clear straights. Bounded rubber-banding changes target pace through normal controls; rivals are dynamic bodies throughout the race.
 
@@ -47,9 +49,9 @@ Additional BMW model attribution, source URLs and file hashes are in [public/car
 
 Bundled CC0 **Kloppenheim 06 (Pure Sky)** by Greg Zaal and Jarod Guest supplies HDR lighting and paint reflections through RGBELoader/PMREM. [Environment credits and content hash](public/environments/LICENSE.md) ship with the asset. Paint uses physical clearcoat and restrained roughness; glass is tinted.
 
-The pinned **postprocessing 6.39.5** pipeline uses AgX, selective bloom for lights/flames, SMAA, subtle vignette and radial speed sampling. A tight directional shadow follows the player. The 32 m wide circuit has repeating asphalt normal/roughness maps, kerbs, runoff, Armco, catch fencing, skyline, pit garages and a grandstand with 1,174 instanced spectators. The fictional track is an original layout.
+The pinned **postprocessing 6.39.5** pipeline uses AgX, HDR highlight bloom, SMAA, subtle vignette and radial speed sampling. A tight directional shadow follows the player. The 32 m wide circuit has repeating asphalt normal/roughness maps, kerbs, runoff, Armco, catch fencing, skyline, pit garages and a grandstand with 1,174 instanced spectators. The fictional track is an original layout.
 
-Race-body batching, shared model geometry, independent impact panels, spatial damage queries, instanced scenery, distant-car culling and shadow distance limits bound rendering work. Measured sustained frame time controls high/medium/low quality; slow tiers have increasing retry backoff. Car/effect shaders are prepared while the circuit loads.
+Race-body batching, shared model geometry, independent impact panels, spatial damage queries, instanced scenery, distance-based meshoptimizer triangle reduction, distant-car culling and shadow distance limits bound rendering work. Measured sustained frame time controls high/medium/low quality; slow tiers have increasing retry backoff. Car/effect shaders are prepared while the circuit loads.
 
 The local pine cutout at `public/textures/stone-pine.png` was generated with imagegen. Engine/road audio is synthesised, with shift cuts, scrub, wind, crash and boost responses; it is not a BMW engine recording. Audio unlocks after a start/sound gesture and can be muted in the top bar.
 

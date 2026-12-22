@@ -31,7 +31,7 @@ let atlasMeta: Promise<{ sprites: Record<FoliageSprite, AtlasRect> }> | undefine
  * One draw call of camera-facing (cylindrical) cards. Each instance picks its atlas rectangle,
  * and the crown sways in a gentle per-instance wind.
  */
-export function createFoliage(scene: THREE.Scene, list: FoliageInstance[]) {
+export function createFoliage(scene: THREE.Scene, list: FoliageInstance[], bakedLight = false) {
   const geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const rects = new Float32Array(list.length * 4);
   geometry.setAttribute('aRect', new THREE.InstancedBufferAttribute(rects, 4));
@@ -39,7 +39,8 @@ export function createFoliage(scene: THREE.Scene, list: FoliageInstance[]) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const time = { value: 0 };
-  const material = new THREE.MeshLambertMaterial({
+  const Material = bakedLight ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
+  const material = new Material({
     map,
     alphaTest: 0.42,
     side: THREE.DoubleSide,

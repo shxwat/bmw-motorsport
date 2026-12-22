@@ -1,6 +1,6 @@
 import { ALPINE_POINTS, filletLoop, startLoopAt } from './path.ts';
 import { RAMPS, STUNT_GAP, type RampSpec } from './stunt-layout.ts';
-export type CircuitTheme = 'alpine' | 'jungle' | 'city';
+export type CircuitTheme = 'alpine' | 'jungle' | 'city' | 'pass';
 /** A stretch of road with a special surface. `lane`/`width` are across the road in metres. */
 export interface SurfaceZone {
   kind: 'mud' | 'water' | 'broken';
@@ -312,9 +312,62 @@ export const CIRCUITS: CircuitDef[] = [
       exposure: 1.08,
     },
   },
+  {
+    id: 'pass',
+    name: 'Frost Pass',
+    theme: 'pass',
+    tagline: 'Glacier lake, rock galleries and summit switchbacks',
+    points: [
+      [0, 12, 0],
+      [0, 12, -175],
+      [32, 17, -346],
+      [158, 28, -462],
+      [342, 42, -500],
+      [489, 56, -457],
+      [550, 67, -344],
+      [509, 76, -248],
+      [357, 87, -212],
+      [237, 98, -154],
+      [223, 106, -52],
+      [309, 116, 20],
+      [488, 127, 68],
+      [581, 133, 182],
+      [527, 136, 310],
+      [373, 131, 393],
+      [203, 119, 365],
+      [46, 108, 288],
+      [-111, 96, 306],
+      [-268, 85, 450],
+      [-434, 73, 491],
+      [-558, 61, 397],
+      [-547, 48, 250],
+      [-421, 39, 166],
+      [-315, 32, 74],
+      [-315, 26, -70],
+      [-271, 20, -212],
+      [-168, 15, -227],
+      [-116, 12, -121],
+      [-144, 12, 80],
+      [-114, 12, 171],
+      [-35, 12, 176],
+      [0, 12, 103],
+    ],
+    ramps: [],
+    shortcuts: [],
+    zones: [],
+    sky: {
+      hdr: 'kloppenheim_06_puresky_1k.hdr',
+      sun: [-158, 94, -92],
+      sunColor: 0xffdbad,
+      sunIntensity: 3.85,
+      fog: 0xb1c6d6,
+      fogDensity: 0.00039,
+      exposure: 1.04,
+    },
+  },
 ];
 export function circuitById(id: string | null | undefined) {
-  return CIRCUITS.find((c) => c.id === id) ?? CIRCUITS[0];
+  return CIRCUITS.find((c) => c.id === id) ?? CIRCUITS.find((c) => c.id === 'pass')!;
 }
 /** Swap the shared ramp/gap tables that physics, AI, camera and recovery all read. */
 export function activateCircuit(def: CircuitDef) {

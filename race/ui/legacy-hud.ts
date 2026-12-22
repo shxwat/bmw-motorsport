@@ -158,7 +158,13 @@ export function createLegacyHud(track: Track) {
           `${mode === 'finished' ? 100 : stunt ? Math.min(100, (time / raceMode.seconds) * 100) : ((Math.max(0, progress.progress) % track.length) / track.length) * 100}%`;
         $('nitro-fill').style.width = `${state.nitro * 100}%`;
         $('nitro-label').textContent =
-          state.boost > 0.25 ? 'NITRO ACTIVE' : state.boostLocked ? 'RECHARGING' : 'NITRO';
+          state.boost > 0.25
+            ? 'NITRO ACTIVE'
+            : (state.draft ?? 0) > 0.16
+              ? 'SLIPSTREAM +' + Math.round((state.draft ?? 0) * 14) + '%/S'
+              : state.boostLocked
+                ? 'RECHARGING'
+                : 'NITRO';
         $('damage-value').textContent = `${Math.round((1 - state.damage) * 100)}%`;
         $('damage-fill').style.width = `${(1 - state.damage) * 100}%`;
         $('damage-meter').classList.toggle('critical', state.damage > 0.65);
