@@ -7,6 +7,7 @@ export class DrivingAudio {
   master?: GainNode;
   private engines?: EngineMix;
   road?: GainNode;
+  rumble?: GainNode;
   wind?: GainNode;
   scrub?: GainNode;
   muted = false;
@@ -44,6 +45,7 @@ export class DrivingAudio {
         return g;
       };
       this.road = layer('bandpass', 480, 0.6);
+      this.rumble = layer('lowpass', 290, 0.95);
       this.wind = layer('highpass', 1800, 0.4);
       this.scrub = layer('bandpass', 2200, 2.8);
       noise.start();
@@ -71,18 +73,36 @@ export class DrivingAudio {
     this.engines!.update(cars, throttle);
     const active = !!cars.length;
     const { speed, slip, boost } = cars[0]?.state ?? { speed: 0, slip: 0, boost: 0 };
+    const contact = cars[0]?.grounded >= 2;
+    const surface = contact ? cars[0]?.surface : undefined;
+    const loose = surface === 'dirt' || surface === 'mud';
+    const water = surface === 'water';
+    const rolling = Math.min(1, Math.abs(speed) / 28);
+    this.rumble!.gain.setTargetAtTime(
+      loose ? rolling * (0.17 + 0.04 * Math.sin(t * 33) + 0.026 * Math.sin(t * 77)) : 0,
+      t,
+      0.035,
+    );
     this.road!.gain.setTargetAtTime(
-      active ? Math.min(0.15, Math.abs(speed) * (wet ? 0.0027 : 0.0015)) : 0,
+      contact
+        ? Math.min(0.18, Math.abs(speed) * (water ? 0.009 : loose ? 0.0035 : wet ? 0.0027 : 0.0015))
+        : 0,
       t,
       0.14,
     );
     this.wind!.gain.setTargetAtTime(
-      active ? Math.min(0.085, Math.pow(Math.abs(speed) / 80, 2) * 0.085 + boost * 0.075) : 0,
+      water
+        ? rolling * 0.13
+        : active
+          ? Math.min(0.085, Math.pow(Math.abs(speed) / 80, 2) * 0.085 + boost * 0.075)
+          : 0,
       t,
       0.25,
     );
     this.scrub!.gain.setTargetAtTime(
-      active && Math.abs(speed) > 7 ? Math.min(0.15, Math.max(0, slip - 0.7) * 0.035) : 0,
+      contact && !water && !loose && Math.abs(speed) > 7
+        ? Math.min(0.15, Math.max(0, slip - 0.7) * 0.035)
+        : 0,
       t,
       0.06,
     );

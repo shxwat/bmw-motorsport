@@ -12,9 +12,11 @@ The WebP thumbnails in `public/garage` were rendered from the bundled car models
 
 ## Race modes
 
-Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven AI rivals on Alpine GP, Jungle Rush, Neon Downtown or Frost Pass. The garage remembers the last circuit you chose.
+Choose from six actual BMW model assets — F90 M5 Competition, G82 M4 Competition, E89 Z4 GT3, E36 M3, E30 M3 and 2001 E46 M3 GTR — with three arcade setups and six finishes. Race eleven AI rivals on Alpine GP, Jungle Rush, Neon Downtown, Frost Pass or Ridge Rally. The garage remembers the last circuit you chose.
 
-Frost Pass opens by default for new players. The 4.90 km road course climbs 124 m through a concrete avalanche gallery and mountain switchbacks. Quick Race and Grand Prix are available there. The three other circuits also include Stunt Run. Use `/?track=pass` to go straight to the mountain circuit.
+Frost Pass opens by default for new players. The 4.90 km road course climbs 124 m through a concrete avalanche gallery and mountain switchbacks. Quick Race and Grand Prix are available on both mountain circuits. Alpine GP, Jungle Rush and Neon Downtown also include Stunt Run. Use `/?track=pass` to go straight to Frost Pass.
+
+Open `/?track=rally` for Ridge Rally, a 4.68 km gravel loop with two shallow water crossings, five muddy sections and a climb to a 101 m summit. The co-driver display counts down to turns and recommends a line around mud. Grip depends on the surface under each wheel. The tyre ruts in the road mesh also affect suspension travel.
 
 - **Quick Race**: one lap, twelve cars, finish classification.
 - **Grand Prix**: three laps with lap timing and a final result.

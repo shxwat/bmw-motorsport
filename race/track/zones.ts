@@ -11,23 +11,35 @@ export function roadPatch(
   outer: number,
   height: number,
   step = 2,
+  followRuts = track.offroad,
 ) {
   const positions: number[] = [],
     uv: number[] = [],
     unit: number[] = [],
     indices: number[] = [];
   const rows = Math.max(2, Math.ceil((end - start) / step));
+
+  const across = [
+    inner,
+    ...(followRuts ? track.lanes.filter((r) => r > inner && r < outer) : []),
+    outer,
+  ];
   for (let i = 0; i <= rows; i++) {
     const d = start + ((end - start) * i) / rows,
       q = track.at(d);
-    for (const [k, r] of [inner, outer].entries()) {
-      positions.push(q.p.x + q.right.x * r, q.p.y + height, q.p.z + q.right.z * r);
+    for (const r of across) {
+      const x = q.p.x + q.right.x * r,
+        z = q.p.z + q.right.z * r;
+      positions.push(x, (followRuts ? track.heightAt(x, z, q.index) : q.p.y) + height, z);
       uv.push(r / 4, (d - start) / 4);
-      unit.push(k, i / rows);
+      unit.push((r - inner) / (outer - inner), i / rows);
     }
     if (i < rows) {
-      const k = i * 2;
-      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      const n = across.length;
+      for (let j = 0; j < n - 1; j++) {
+        const k = i * n + j;
+        indices.push(k, k + 1, k + n, k + 1, k + n + 1, k + n);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -109,24 +121,79 @@ export function waterMaterial(opacity = 0.88) {
 export function createZoneVisuals(scene: THREE.Scene, track: Track, zones: SurfaceZone[]) {
   const mud = surfaceMaterial('brown_mud_leaves_01', { metalness: 0, color: 0xc9b9a0 });
   // The scan is quite brown; pull it toward weathered grey tarmac.
-  const broken = surfaceMaterial('road_damaged', {
-    metalness: 0,
-    color: new THREE.Color(1.15, 1.25, 1.45),
-  });
+  const broken =
+    zones.some((z) => z.kind === 'broken') &&
+    surfaceMaterial('road_damaged', {
+      metalness: 0,
+      color: new THREE.Color(1.15, 1.25, 1.45),
+    });
   const water = waterMaterial(0.82);
+  if (track.offroad) {
+    // Leave the stony riverbed visible at the shallow, uneven banks.
+    water.material.envMapIntensity = 0.56;
+    water.material.normalScale.setScalar(0.97);
+    water.material.roughness = 0.18;
+    water.material.color.setHex(0x173231);
+    water.material.defines = { ...water.material.defines, USE_UV1: '' };
+    water.material.onBeforeCompile = (s) => {
+      s.vertexShader =
+        'varying vec2 fordUv;\n' +
+        s.vertexShader.replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+        fordUv=vec2(uv.x,uv1.y*7.);`,
+        );
+      s.fragmentShader =
+        'varying vec2 fordUv;\n' +
+        s.fragmentShader
+          .replace(
+            '#include <normal_fragment_maps>',
+            `
+          // Two oblique current directions break up the repeating waves.
+          vec2 river=vNormalMapUv;
+          vec2 crossFlow=mat2(.72,-.69,.69,.72)*river;
+          vec2 chop=texture2D(normalMap,crossFlow*3.91).xy-.5;
+          vec2 wave=texture2D(normalMap,river*1.76+chop*.4).xy-.5;
+          normal=normalize(tbn*vec3((wave+chop*.63)*normalScale,1.));
+        `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+        vec2 p=fordUv;
+        float shore=min(p.y,7.-p.y);
+        float ripple=texture2D(normalMap,p*1.41).r-.5;
+        float depth=shore+.17*sin(3.*p.x)+.12*sin(6.2*p.x+2.*p.y)+.48*ripple;
+        float coverage=smoothstep(.02,.64,depth);
+        diffuseColor.a*=coverage;
+        outgoingLight=mix(outgoingLight,vec3(.32,.40,.41),(.5+ripple)*(1.-smoothstep(.1,.54,depth)));
+        #include <opaque_fragment>`,
+          );
+    };
+  }
   zones.forEach((zone, i) => {
     const inner = zone.lane - zone.width / 2,
       outer = zone.lane + zone.width / 2;
     if (zone.kind === 'water') {
       // A ford: the river crosses the road and runs off into both banks.
-      const pad = 48,
-        g = roadPatch(track, zone.start - 6, zone.end + 6, inner - pad, outer + pad, 0.09, 3);
+      const pad = track.offroad ? 0 : 48,
+        margin = track.offroad ? 0 : 6,
+        g = roadPatch(
+          track,
+          zone.start - margin,
+          zone.end + margin,
+          inner - pad,
+          outer + pad,
+          0.09,
+          2,
+          false,
+        );
       const mesh = new THREE.Mesh(g, water.material);
       mesh.renderOrder = 3;
       scene.add(mesh);
       return;
     }
-    const base = zone.kind === 'mud' ? mud : broken;
+    const base = zone.kind === 'mud' || !broken ? mud : broken;
     const material = base.clone();
     material.alphaMap = patchMask(31 + i * 17, zone.kind === 'broken');
     material.transparent = true;
@@ -203,7 +270,9 @@ export function createSpray(scene: THREE.Scene, capacity = 600, wet = false) {
   let next = 0;
   const mudColor = new THREE.Color(0x4a3420),
     waterColor = new THREE.Color(0x9fc4d0),
-    dirtColor = new THREE.Color(0x9a6b45);
+    dirtColor = new THREE.Color(0x9a6b45),
+    dust = new THREE.Color(0xcba783),
+    mist = new THREE.Color(0.58, 0.67, 0.74);
   return {
     wake(
       at: THREE.Vector3,
@@ -211,9 +280,12 @@ export function createSpray(scene: THREE.Scene, capacity = 600, wet = false) {
       forward: THREE.Vector3,
       right: THREE.Vector3,
       dt: number,
+      kind?: 'dirt' | 'mud' | 'water',
     ) {
       const speed = velocityCar.length();
-      const pairs = Math.floor(Math.min(164, (speed - 7) * 4.2) * dt + Math.random());
+      const colour = kind === 'mud' ? mudColor : kind === 'dirt' ? dust : mist;
+      const splash = kind === 'water';
+      const pairs = Math.floor(Math.min(180, (speed - 5) * (splash ? 8 : 4)) * dt + Math.random());
       for (let j = 0; j < pairs; j++)
         for (const side of [-1, 1]) {
           const i = next++ % capacity,
@@ -223,12 +295,11 @@ export function createSpray(scene: THREE.Scene, capacity = 600, wet = false) {
           positions[k] = at.x - forward.x * back + right.x * lateral;
           positions[k + 1] = at.y - 0.23 - forward.y * back;
           positions[k + 2] = at.z - forward.z * back + right.z * lateral;
-          velocity[k] = velocityCar.x * 0.26 + right.x * side * (1 + Math.random() * 2);
-          velocity[k + 1] = velocityCar.y * 0.26 + 1 + Math.random() * 2.8;
-          velocity[k + 2] = velocityCar.z * 0.26 + right.z * side * (1 + Math.random() * 2);
-          colors[k] = 0.58;
-          colors[k + 1] = 0.67;
-          colors[k + 2] = 0.74;
+          const drift = side * (1 + Math.random() * (splash ? 6 : 2));
+          velocity[k] = velocityCar.x * 0.26 + right.x * drift;
+          velocity[k + 1] = velocityCar.y * 0.26 + 1 + Math.random() * (splash ? 6 : 2.8);
+          velocity[k + 2] = velocityCar.z * 0.26 + right.z * drift;
+          colour.toArray(colors, k);
           life[i] = 0.26 + Math.random() * 0.28;
         }
     },

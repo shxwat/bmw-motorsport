@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SurfaceZone } from '../track/circuits.ts';
 import type { Track } from '../track/path.ts';
 import type { VehicleState, DriveInput } from '../vehicle/state.ts';
 import { showcaseInput } from './showcase-driver.ts';
@@ -38,7 +39,9 @@ export class RacingDriver {
   private readonly ahead: { gap: number; lane: number; speed: number }[] = [];
   fixedLine = false;
   targetLane: number;
-  constructor(id: number, lane: number, skill = 1) {
+  private readonly zones: readonly SurfaceZone[];
+  constructor(id: number, lane: number, skill = 1, zones: readonly SurfaceZone[] = []) {
+    this.zones = zones;
     this.id = id;
     this.skill = skill;
     this.preferredLane = [-8.8, -5.2, -1.75, 1.75, 5.2, 8.8][id % 6];
@@ -79,6 +82,17 @@ export class RacingDriver {
         .cross(q.t).y;
       this.targetLane =
         distance < 100 ? q.offset : THREE.MathUtils.clamp(this.preferredLane + turn * 5, -10, 10);
+      if (track.offroad) {
+        this.targetLane = THREE.MathUtils.clamp(this.targetLane, -6.8, 6.8);
+        const mud = this.zones.find(
+          (z) => z.kind === 'mud' && q.distance >= z.start - 68 && q.distance < z.end,
+        );
+        if (mud) {
+          const dry = -Math.sign(mud.lane) * (this.id % 2 ? 4 : 7.3);
+          if (!ahead.some((o) => o.gap > -9 && o.gap < 23 && Math.abs(o.lane - dry) < 2.6))
+            this.targetLane = dry;
+        }
+      }
       const blocker = ahead.find(
         (o) => o.gap > 0 && o.gap < 29 && Math.abs(o.lane - q.offset) < 2.5,
       );
@@ -97,8 +111,14 @@ export class RacingDriver {
     for (const o of ahead)
       if (o.gap > 0 && o.gap < 22 && Math.abs(o.lane - q.offset) < 2.25)
         speedLimit = Math.min(speedLimit, Math.max(0, o.speed + (o.gap - 7) * 1.1));
-    const drive = showcaseInput(track, state, q.distance, this.lane, pace);
-    const underpass = q.distance > 2750 && q.distance < 2925;
+    const drive = showcaseInput(
+      track,
+      state,
+      q.distance,
+      this.lane,
+      track.offroad ? pace * 0.93 : pace,
+    );
+    const underpass = !track.offroad && q.distance > 2750 && q.distance < 2925;
     if (underpass) speedLimit = Math.min(speedLimit, 48);
     if (state.speed > speedLimit + 0.5) {
       drive.throttle = 0;

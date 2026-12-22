@@ -321,7 +321,7 @@ export class PhysicsCar {
     const frontShare = tune.id === 'drift' ? 0 : profile.drive;
     const braking =
       s.gear < 0 ? 0 : s.speed < -0.3 && input.throttle ? input.throttle : input.brake;
-    const adhesion = wet ? 0.74 : 1;
+    const adhesion = this.engine.track.offroad ? 0.67 : wet ? 0.74 : 1;
     for (let i = 0; i < 4; i++) {
       const m = this.mounts[i],
         rear = m.z < 0;
@@ -343,26 +343,45 @@ export class PhysicsCar {
       );
     }
     this.surface = undefined;
-    if (this.grounded >= 2 && this.engine.runtime) {
+    const { track, runtime } = this.engine;
+    let looseness = adhesion;
+    if (this.grounded >= 2 && runtime) {
       const p = this.body.translation();
-      this.surface = this.engine.runtime.surfaceAt(p.x, p.z, this.surfaceHint);
-      this.surfaceHint = this.engine.track.nearest(p.x, p.z, this.surfaceHint).index;
-    }
-    // Mud and water drag the car down and let it slide; dirt is just loose.
-    const drag = this.surface ? SURFACE_DRAG[this.surface] : 0,
-      looseness = adhesion * (this.surface ? SURFACE_GRIP[this.surface] : 1);
-    if (drag) {
-      this.body.addForce(
-        this.velocity
-          .clone()
-          .setY(0)
-          .multiplyScalar(-drag * MASS),
-        true,
-      );
-      for (let i = 0; i < 4; i++)
+      const q = track.nearest(p.x, p.z, this.surfaceHint);
+      this.surfaceHint = q.index;
+      this.surface = runtime.shortcuts.length
+        ? runtime.surfaceAt(p.x, p.z, q.index)
+        : runtime.surfaceOnRoad(q.distance, q.offset);
+      // Project each contact into the local road frame. A single wheel in
+      // the mud loses grip without taking the other three with it.
+      let drag = 0;
+      for (let i = 0; i < 4; i++) {
+        let kind = this.surface;
+        if (track.offroad) {
+          if (!this.controller.wheelIsInContact(i)) continue;
+          const m = this.mounts[i];
+          const x = m.x * this.right.x + m.z * this.forward.x;
+          const z = m.x * this.right.z + m.z * this.forward.z;
+          kind = runtime.surfaceOnRoad(
+            q.distance + x * q.t.x + z * q.t.z,
+            q.offset + x * q.right.x + z * q.right.z,
+          );
+        }
+        if (!kind) continue;
+        looseness -= adhesion * (1 - SURFACE_GRIP[kind]) * 0.25;
+        drag += (track.offroad && kind === 'dirt' ? 0.032 : SURFACE_DRAG[kind]) * 0.25;
         this.controller.setWheelFrictionSlip(
           i,
-          this.controller.wheelFrictionSlip(i)! * looseness + 0.4,
+          this.controller.wheelFrictionSlip(i)! * adhesion * SURFACE_GRIP[kind] + 0.4,
+        );
+      }
+      if (drag)
+        this.body.addForce(
+          this.velocity
+            .clone()
+            .setY(0)
+            .multiplyScalar(-drag * MASS),
+          true,
         );
     }
     if (this.grounded >= 2) {

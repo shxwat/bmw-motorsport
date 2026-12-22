@@ -33,7 +33,15 @@ export function setTextureUploader(renderer: THREE.WebGLRenderer) {
 }
 const cache = new Map<string, THREE.Texture>(),
   views = new Map<string, THREE.Texture[]>();
-function load(set: SurfaceSet, map: 'diff' | 'nor_gl' | 'arm') {
+type ExtraMaps = {
+  dark_rock_02: 'diff' | 'nor_gl' | 'arm';
+  snow_field_aerial: 'diff' | 'nor_gl';
+  worn_asphalt: 'diff';
+};
+export function surfaceMap<K extends SurfaceSet | keyof ExtraMaps>(
+  set: K,
+  map: K extends keyof ExtraMaps ? ExtraMaps[K] : 'diff' | 'nor_gl' | 'arm',
+) {
   const key = `${set}_${map}`;
   let texture = cache.get(key);
   if (!texture) {
@@ -45,7 +53,7 @@ function load(set: SurfaceSet, map: 'diff' | 'nor_gl' | 'arm') {
       if (uploader && uploads.length === 1) requestAnimationFrame(pump);
     });
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 8;
+    texture.anisotropy = set === 'dark_rock_02' || set === 'snow_field_aerial' ? 2 : 8;
     texture.colorSpace = map === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     cache.set(key, texture);
   }
@@ -63,7 +71,7 @@ interface SurfaceOptions {
 /** One shared texture upload per set; each material gets its own repeat via cloned texture views. */
 export function surfaceMaterial(set: SurfaceSet, options: SurfaceOptions = {}) {
   const view = (map: 'diff' | 'nor_gl' | 'arm') => {
-    const base = load(set, map);
+    const base = surfaceMap(set, map);
     if (!options.repeat) return base;
     const t = base.clone();
     t.repeat.set(...options.repeat);

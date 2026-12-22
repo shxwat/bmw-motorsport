@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { terrainGeometry } from './terrain.ts';
-import { asphaltMaps } from './asphalt-maps.ts';
+import { alpineGround, roadFinish } from './mountain-materials.ts';
 import { STUNT_GAP } from './stunt-layout.ts';
 import { createStuntFeatures } from './ramps.ts';
 import { roadRibbon } from './ribbon.ts';
@@ -72,7 +72,8 @@ export function createWorld(
 ) {
   const circuit = runtime.def,
     theme = circuit.theme,
-    pass = theme === 'pass';
+    rally = theme === 'rally',
+    pass = theme === 'pass' || rally;
   const sunOffset = new THREE.Vector3(...circuit.sky.sun).setLength(SUN_OFFSET.length());
   const scene = new THREE.Scene();
   const edge = pass ? PASS_HALF : ROAD_HALF;
@@ -109,8 +110,14 @@ export function createWorld(
   }
   const gorge = pass ? undefined : createStuntFeatures(scene, track, theme);
   // Photographed asphalt in metre-scaled tiles; a low-frequency world tint breaks up repetition.
-  const asphalt =
-    theme === 'jungle'
+  const asphalt = rally
+    ? surfaceMaterial('red_dirt_mud_01', {
+        repeat: [5.7, 5.7],
+        color: new THREE.Color(0.81, 1.24, 1.84),
+        normalScale: 1.12,
+        metalness: 0,
+      })
+    : theme === 'jungle'
       ? surfaceMaterial('asphalt_02', {
           repeat: [(ROAD_HALF * 2) / 4, 8],
           color: new THREE.Color(0.95, 0.97, 0.95),
@@ -131,77 +138,58 @@ export function createWorld(
             normalScale: 1.3,
             metalness: 0,
           });
-  asphalt.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvRoadWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
- float patchy=sin(vRoadWorld.x*.043+sin(vRoadWorld.z*.031)*2.)*sin(vRoadWorld.z*.037+vRoadWorld.x*.011);
- diffuseColor.rgb*=.86+patchy*.12;`,
-      );
-    if (pass) {
-      // Store a wetness mask in the opaque HDR target for the reflection pass.
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-          float pool=texture2D(roughnessMap,vRoughnessMapUv*.096).g;
-          float grit=texture2D(map,vMapUv*vec2(.9,.34)).r;
-          float streak=texture2D(map,vMapUv*vec2(.31,.043)).g;
-          float wet=smoothstep(-.09,.34, .18*patchy+1.85*(pool-.77)+3.8*(grit-.018)+4.*(streak-.018));
-          roughnessFactor=mix(.56,.22,wet);
-          diffuseColor.rgb*=1.-.26*wet;`,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `#include <opaque_fragment>
-          gl_FragColor.a=.76-.43*wet;`,
-        );
-    }
-  };
-  if (pass) {
-    asphalt.normalScale.setScalar(0.87);
-    asphalt.color.setRGB(2.2, 2.42, 2.64);
-    asphalt.envMapIntensity = 0.34;
+  if (pass && !rally) {
+    asphalt.normalScale.setScalar(1.45);
+    asphalt.color.setRGB(2.35, 2.69, 3.08);
+    asphalt.envMapIntensity = 0.35;
   }
-  asphalt.roughness = pass ? 0.34 : theme === 'city' ? 0.54 : theme === 'jungle' ? 0.72 : 0.81;
-  asphalt.customProgramCacheKey = () => `track-asphalt-v2-${theme}`;
-  ribbon(-edge, edge, asphalt);
-  // The procedural maps remain the fallback grain under the photographed set.
-  void asphaltMaps;
-  const deposits = new THREE.MeshStandardMaterial({
-    map: rubberTexture(),
-    transparent: true,
-    depthWrite: false,
-    roughness: 0.96,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  });
-  if (pass) deposits.opacity = 0.48;
-  ribbon(-edge, edge, deposits, 0.005);
-  const shoulder = pass
-    ? surfaceMaterial('gravel_floor_02', { repeat: [6, 12], metalness: 0, color: 0x645e58 })
-    : theme === 'jungle'
-      ? surfaceMaterial('forrest_ground_01', { repeat: [4, 10], metalness: 0, color: 0xb8c79a })
+  roadFinish(asphalt, pass && !rally, rally);
+  asphalt.roughness = rally
+    ? 0.91
+    : pass
+      ? 0.34
       : theme === 'city'
-        ? surfaceMaterial('dirty_concrete', { repeat: [4, 10], metalness: 0, color: 0x9c9c98 })
-        : surfaceMaterial('sparse_grass', {
-            repeat: [4, 10],
-            color: new THREE.Color(0.75, 1.85, 3.2),
-            metalness: 0,
-          });
+        ? 0.54
+        : theme === 'jungle'
+          ? 0.72
+          : 0.81;
+  ribbon(-edge, edge, asphalt);
+  if (!rally) {
+    const deposits = new THREE.MeshStandardMaterial({
+      map: rubberTexture(),
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.96,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    if (pass) deposits.opacity = 0.48;
+    ribbon(-edge, edge, deposits, 0.005);
+  }
+  const shoulder = rally
+    ? surfaceMaterial('brown_mud_leaves_01', { repeat: [5, 5], metalness: 0, color: 0xc1baa4 })
+    : pass
+      ? surfaceMaterial('gravel_floor_02', { repeat: [6, 12], metalness: 0, color: 0x645e58 })
+      : theme === 'jungle'
+        ? surfaceMaterial('forrest_ground_01', { repeat: [4, 10], metalness: 0, color: 0xb8c79a })
+        : theme === 'city'
+          ? surfaceMaterial('dirty_concrete', { repeat: [4, 10], metalness: 0, color: 0x9c9c98 })
+          : surfaceMaterial('sparse_grass', {
+              repeat: [4, 10],
+              color: new THREE.Color(0.75, 1.85, 3.2),
+              metalness: 0,
+            });
   shoulder.aoMapIntensity = 0.35;
-  ribbon(-SHOULDER_EDGE, -edge, shoulder, -0.012);
-  ribbon(edge, SHOULDER_EDGE, shoulder, -0.012);
-  const escape =
-    theme === 'jungle'
+  if (rally) {
+    ribbon(-ROAD_HALF, -edge, shoulder);
+    ribbon(edge, ROAD_HALF, shoulder);
+  }
+  const shoulderStart = rally ? ROAD_HALF : edge;
+  ribbon(-SHOULDER_EDGE, -shoulderStart, shoulder, -0.012);
+  ribbon(shoulderStart, SHOULDER_EDGE, shoulder, -0.012);
+  const escape = rally
+    ? shoulder
+    : theme === 'jungle'
       ? surfaceMaterial('red_dirt_mud_01', { repeat: [8, 10], metalness: 0, color: 0xc8b09a })
       : theme === 'city'
         ? surfaceMaterial('concrete_pavement_02', { repeat: [6, 8], metalness: 0 })
@@ -212,8 +200,9 @@ export function createWorld(
           });
   ribbon(-ESCAPE_EDGE, -SHOULDER_EDGE, escape, -0.018);
   ribbon(SHOULDER_EDGE, ESCAPE_EDGE, escape, -0.018);
-  const gravel =
-    theme === 'jungle'
+  const gravel = rally
+    ? shoulder
+    : theme === 'jungle'
       ? surfaceMaterial('forrest_ground_01', { repeat: [10, 14], metalness: 0, color: 0xa9bc8a })
       : theme === 'city'
         ? surfaceMaterial('concrete_pavement_02', { repeat: [8, 14], metalness: 0 })
@@ -226,8 +215,8 @@ export function createWorld(
   ribbon(-GRAVEL_EDGE, -ESCAPE_EDGE, gravel, -0.07);
   ribbon(ESCAPE_EDGE, GRAVEL_EDGE, gravel, -0.07);
   const white = new THREE.MeshStandardMaterial({ color: 0xd3d4c9, roughness: 0.9 });
-  ribbon(-edge + 0.5, -edge + 0.65, white, 0.018);
-  ribbon(edge - 0.65, edge - 0.5, white, 0.018);
+  if (!rally) ribbon(-edge + 0.5, -edge + 0.65, white, 0.018);
+  if (!rally) ribbon(edge - 0.65, edge - 0.5, white, 0.018);
   // Curbs, dashed centre-line, rails and their supports each use one draw call.
   function instances(
     geometry: THREE.BufferGeometry,
@@ -255,39 +244,44 @@ export function createWorld(
     return mesh;
   }
   const curbs: { p: THREE.Vector3; yaw: number; pitch?: number; color: number }[] = [],
-    rails: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [],
+    rails: { p: THREE.Vector3; yaw: number; pitch?: number; scale: THREE.Vector3 }[] = [],
     posts: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [];
   for (let d = 0; d < track.length; d += 3) {
     const q = track.at(d),
       yaw = Math.atan2(q.t.x, q.t.z);
     [-1, 1].forEach((side) => {
       // Turn the profile around on the left so its raised lip always faces the run-off.
-      curbs.push({
-        p: q.p
-          .clone()
-          .addScaledVector(q.right, side * (edge - 0.04))
-          .add(new THREE.Vector3(0, 0.004, 0)),
-        yaw: yaw + (side < 0 ? Math.PI : 0),
-        pitch: -side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
-        color:
-          theme === 'city'
-            ? 0x9a9a96
-            : Math.floor(d / 3) % 2
-              ? 0xe4e4dc
-              : theme === 'jungle'
-                ? 0xd8a21c
-                : 0xb1271d,
-      });
-      if (runtime.barrierOpen(d, side) || runtime.barrierOpen(d + 3, side)) return;
-      // Double W-beam: two galvanised rails, faces toward the circuit.
-      for (const h of [0.55, 0.98])
-        rails.push({
+      if (!rally)
+        curbs.push({
           p: q.p
             .clone()
-            .addScaledVector(q.right, side * BARRIER_OFFSET)
-            .add(new THREE.Vector3(0, h, 0)),
-          yaw: yaw + (side > 0 ? Math.PI : 0),
-          pitch: side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
+            .addScaledVector(q.right, side * (edge - 0.04))
+            .add(new THREE.Vector3(0, 0.004, 0)),
+          yaw: yaw + (side < 0 ? Math.PI : 0),
+          pitch: -side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
+          color:
+            theme === 'city'
+              ? 0x9a9a96
+              : Math.floor(d / 3) % 2
+                ? 0xe4e4dc
+                : theme === 'jungle'
+                  ? 0xd8a21c
+                  : 0xb1271d,
+        });
+      if (runtime.barrierOpen(d, side) || runtime.barrierOpen(d + 3, side)) return;
+      // Outer rails travel further on hairpins. Fit the beam to the actual
+      // endpoints so neighbouring sections meet even on steep switchbacks.
+      const next = track.at(Math.min(d + 3, track.length));
+      const a = q.p.clone().addScaledVector(q.right, side * BARRIER_OFFSET);
+      const b = next.p.clone().addScaledVector(next.right, side * BARRIER_OFFSET);
+      const delta = b.clone().sub(a);
+      const centre = a.lerp(b, 0.5);
+      for (const h of [0.55, 0.98])
+        rails.push({
+          p: centre.clone().setY(centre.y + h),
+          yaw: Math.atan2(delta.x, delta.z) + (side > 0 ? Math.PI : 0),
+          pitch: side * Math.atan2(delta.y, Math.hypot(delta.x, delta.z)),
+          scale: new THREE.Vector3(1, 1, (delta.length() + 0.06) / 3.12),
         });
       if (Math.floor(d / 3) % 2 === 0)
         posts.push({
@@ -299,11 +293,17 @@ export function createWorld(
         });
     });
   }
-  instances(
-    kerbGeometry(),
-    new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide }),
-    curbs,
-  );
+  if (!rally) {
+    const paint = surfaceMaterial('dirty_concrete', {
+      worldTile: 2.8,
+      color: new THREE.Color(2.9, 3.03, 3.1),
+      normalScale: 0.71,
+      metalness: 0,
+      roughness: 0.72,
+    });
+    paint.side = THREE.DoubleSide;
+    instances(kerbGeometry(), paint, curbs);
+  }
   const galvanised = new THREE.MeshStandardMaterial({
     color: 0xc3c9cc,
     metalness: 0.92,
@@ -361,16 +361,18 @@ export function createWorld(
   }
   ground.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   ground.computeVertexNormals();
-  const grassMaterial = surfaceMaterial(
-    theme === 'jungle'
-      ? 'forrest_ground_01'
-      : theme === 'city'
-        ? 'concrete_pavement_02'
-        : 'sparse_grass',
-    { repeat: theme === 'city' ? [600, 600] : [460, 460], metalness: 0 },
-  );
+  const grassMaterial = pass
+    ? alpineGround(rally)
+    : surfaceMaterial(
+        theme === 'jungle'
+          ? 'forrest_ground_01'
+          : theme === 'city'
+            ? 'concrete_pavement_02'
+            : 'sparse_grass',
+        { repeat: theme === 'city' ? [600, 600] : [460, 460], metalness: 0 },
+      );
   grassMaterial.aoMapIntensity = 0.4;
-  grassMaterial.vertexColors = true;
+  grassMaterial.vertexColors = !pass;
   const terrain = new THREE.Mesh(ground, grassMaterial);
   const hasGap = STUNT_GAP.end > STUNT_GAP.start,
     gap = hasGap
@@ -380,41 +382,34 @@ export function createWorld(
           right: new THREE.Vector3(1, 0, 0),
           t: new THREE.Vector3(0, 0, 1),
         };
-  terrain.material.onBeforeCompile = (shader) => {
-    shader.uniforms.gapCenter = { value: gap.p };
-    shader.uniforms.gapRight = { value: gap.right };
-    shader.uniforms.gapForward = { value: gap.t };
-    shader.vertexShader = 'varying vec3 vGapWorld;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvGapWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
-    );
-    shader.fragmentShader =
-      'varying vec3 vGapWorld; uniform vec3 gapCenter;uniform vec3 gapRight;uniform vec3 gapForward;\n' +
-      shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\nvec3 gd=vGapWorld-gapCenter;if(abs(dot(gd,gapRight))<20. && abs(dot(gd,gapForward))<14.1)discard;',
-      )
-      // Two incommensurate scales of the same grass hide the tile grid at distance.
-      .replace(
-        '#include <map_fragment>',
-        `#ifdef USE_MAP
+  if (!pass)
+    terrain.material.onBeforeCompile = (shader) => {
+      shader.uniforms.gapCenter = { value: gap.p };
+      shader.uniforms.gapRight = { value: gap.right };
+      shader.uniforms.gapForward = { value: gap.t };
+      shader.vertexShader = 'varying vec3 vGapWorld;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvGapWorld=(modelMatrix*vec4(transformed,1.)).xyz;',
+      );
+      shader.fragmentShader =
+        'varying vec3 vGapWorld; uniform vec3 gapCenter;uniform vec3 gapRight;uniform vec3 gapForward;\n' +
+        shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\nvec3 gd=vGapWorld-gapCenter;if(abs(dot(gd,gapRight))<20. && abs(dot(gd,gapForward))<14.1)discard;',
+        )
+        // Two incommensurate scales of the same grass hide the tile grid at distance.
+        .replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
  vec4 grassNear=texture2D(map,vMapUv),grassFar=texture2D(map,vMapUv*.173+vec2(.31,.67));
  diffuseColor*=mix(grassNear,grassFar,.45);
- ${
-   pass
-     ? `
- float stain=texture2D(map,vMapUv*.035).r;
- float shelf=smoothstep(12.,75.,vGapWorld.y+122.*grassFar.g+155.*stain+13.*sin(vGapWorld.z*.08));
- diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.72,.48,.57),vec3(.53,.6,.67)*(.65+1.4*grassNear.g),shelf);`
-     : ''
- }
  #endif`,
-      );
-  };
-  terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut-v2';
+        );
+    };
+  if (!pass) terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut-v2';
   terrain.receiveShadow = true;
   scene.add(terrain);
   // A continuous ridged massif: layered frequencies make irregular rock faces and summits.
@@ -503,25 +498,26 @@ export function createWorld(
         .getHex(),
     });
   }
-  const treeMap = new THREE.TextureLoader().load('/textures/stone-pine.png');
-  treeMap.colorSpace = THREE.SRGBColorSpace;
-  treeMap.anisotropy = 8;
-  const treeMaterial = new THREE.MeshBasicMaterial({
-    map: treeMap,
-    alphaTest: 0.45,
-    side: THREE.DoubleSide,
-    color: 0xc9cbbd,
-  });
-  treeMaterial.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
+  if (trees.length) {
+    const treeMap = new THREE.TextureLoader().load('/textures/stone-pine.png');
+    treeMap.colorSpace = THREE.SRGBColorSpace;
+    treeMap.anisotropy = 8;
+    const treeMaterial = new THREE.MeshBasicMaterial({
+      map: treeMap,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      color: 0xc9cbbd,
+    });
+    treeMaterial.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
  vec3 treeRight=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));transformed.x=position.x*treeRight.x;transformed.z=position.x*treeRight.z;`,
-    );
-  };
-  treeMaterial.customProgramCacheKey = () => 'pine-billboard-v1';
-  if (trees.length)
+      );
+    };
+    treeMaterial.customProgramCacheKey = () => 'pine-billboard-v1';
     instances(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), treeMaterial, trees);
+  }
   if (theme === 'alpine') createArcadeScenery(track, scene);
   // Catch fencing follows the course in one instanced batch, with no per-frame CPU animation.
   const fenceCanvas = document.createElement('canvas');

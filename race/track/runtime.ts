@@ -152,13 +152,18 @@ export function createCircuitRuntime(def: CircuitDef, track: Track) {
       (zone) => d >= zone.start && d <= zone.end && Math.abs(offset - zone.lane) <= zone.width / 2,
     );
   }
+  function surfaceOnRoad(distance: number, offset: number): SurfaceKind | undefined {
+    if (def.theme === 'pass' && Math.abs(offset) > PASS_HALF) return 'dirt';
+    const zone = zoneAt(distance, offset);
+    if (zone) return zone.kind;
+    if (def.theme === 'rally') return Math.abs(offset) > PASS_HALF ? 'mud' : 'dirt';
+    return undefined;
+  }
   function surfaceAt(x: number, z: number, hint?: number): SurfaceKind | undefined {
     const shortcut = onShortcut(x, z, 0);
     if (shortcut) return shortcut.spec.surface === 'dirt' ? 'dirt' : undefined;
     const q = track.nearest(x, z, hint);
-    if (def.theme === 'pass' && Math.abs(q.offset) > PASS_HALF) return 'dirt';
-    const zone = zoneAt(q.distance, q.offset);
-    return zone?.kind;
+    return surfaceOnRoad(q.distance, q.offset);
   }
   return {
     def,
@@ -170,6 +175,7 @@ export function createCircuitRuntime(def: CircuitDef, track: Track) {
     shortcutGround,
     zoneAt,
     surfaceAt,
+    surfaceOnRoad,
   };
 }
 export type CircuitRuntime = ReturnType<typeof createCircuitRuntime>;

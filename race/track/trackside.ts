@@ -20,8 +20,8 @@ function stripGeometry(profile: [number, number][], length: number) {
 export function armcoGeometry() {
   const front: [number, number][] = [],
     back: [number, number][] = [];
-  for (let i = 0; i <= 24; i++) {
-    const s = i / 24,
+  for (let i = 0; i <= 12; i++) {
+    const s = i / 12,
       y = -0.155 + s * 0.31,
       x = -0.06 - 0.025 * Math.cos(4 * Math.PI * s - Math.PI);
     front.push([x, y]);

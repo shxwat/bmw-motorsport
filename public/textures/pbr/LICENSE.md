@@ -23,3 +23,15 @@ aerial_asphalt_01, concrete_pavement_02, brick_wall_10, dirty_concrete — https
   with glTF-Transform (512 px WebP textures).
 - `public/textures/foliage/jungle-atlas.webp`: sprites rendered offline from the CC0 Poly Haven
   models island_tree_01/02/03, pachira_aquatica_01 and fern_02, plus procedurally generated palms.
+
+## Mountain circuits
+
+Additional Poly Haven scans, converted to WebP under [CC0](https://polyhaven.com/license)
+
+- [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) for cliff faces
+- [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial) for snow cover
+- [Worn Asphalt](https://polyhaven.com/a/worn_asphalt) for surface variation
+
+The four views in `public/textures/foliage/alpine-fir.webp` were rendered offline
+from [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and
+[Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium), also CC0.

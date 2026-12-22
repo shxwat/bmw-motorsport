@@ -102,7 +102,7 @@ export const ALPINE_POINTS: [number, number, number][] = [
   [-110, 2, 190],
   [0, 2, 200],
 ];
-export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
+export function makeTrack(points: [number, number, number][] = ALPINE_POINTS, offroad = false) {
   const curve = new THREE.CatmullRomCurve3(
     points.map((p) => new THREE.Vector3(...p)),
     true,
@@ -111,7 +111,7 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
   );
   curve.arcLengthDivisions = 4000;
   const length = curve.getLength(),
-    count = 1200,
+    count = offroad ? 2400 : 1200,
     spacing = length / count;
   const samples: RoadPoint[] = Array.from({ length: count }, (_, i) => {
     const t = curve.getTangentAt(i / count).normalize();
@@ -123,6 +123,55 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
       index: i,
     };
   });
+  // Cross sections are shared by the rendered road, the collision mesh and
+  // ground queries. Ease out the corrugations at the grid and lap seam.
+  const lanes = offroad
+    ? [
+        -ROAD_HALF,
+        -PASS_HALF,
+        -8,
+        -6,
+        -4.3,
+        -3.5,
+        -2.7,
+        0,
+        2.7,
+        3.5,
+        4.3,
+        6,
+        8,
+        PASS_HALF,
+        ROAD_HALF,
+      ]
+    : [-ROAD_HALF, ROAD_HALF];
+  const bed = offroad
+    ? samples.map(({ distance: d, p }) => {
+        const strength = THREE.MathUtils.smoothstep(Math.min(d, length - d), 55, 100);
+        p.y +=
+          strength * (0.038 * Math.sin(d * 0.27) + 0.021 * Math.sin(d * 0.42 + Math.sin(d * 0.04)));
+        return lanes.map((r) => {
+          const rut = Math.abs(Math.abs(r) - 3.5);
+          const groove = Math.abs(rut - 0.8) < 0.2 ? -0.046 : 0;
+          return (
+            p.y +
+            strength *
+              (groove * (0.75 + 0.25 * Math.cos(d * 0.13)) +
+                0.015 * Math.sin(d * 0.53 + 2 * r) +
+                0.018 * Math.cos(0.24 * d + r)) *
+              (1 - THREE.MathUtils.smoothstep(Math.abs(r), 10, 16))
+          );
+        });
+      })
+    : undefined;
+  const bedHeight = (q: RoadPoint, r: number) => {
+    if (!bed || Math.abs(r) >= ROAD_HALF) return q.p.y;
+    const k = lanes.findIndex((lane) => lane >= r);
+    return THREE.MathUtils.lerp(
+      bed[q.index][k - 1],
+      bed[q.index][k],
+      (r - lanes[k - 1]) / (lanes[k] - lanes[k - 1]),
+    );
+  };
   const wrap = (i: number) => ((i % count) + count) % count;
   function interpolate(index: number, alpha: number): RoadPoint {
     const a = samples[wrap(index)],
@@ -225,6 +274,14 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
   }
   function heightAt(x: number, z: number, hint?: number) {
     const q = nearest(x, z, hint);
+    const rightIndex = offroad
+      ? Math.max(
+          1,
+          lanes.findIndex((r) => r >= Math.min(ROAD_HALF, q.offset)),
+        )
+      : 1;
+    const left = lanes[rightIndex - 1],
+      right = lanes[rightIndex];
     let fallback = q.p.y,
       bestPenalty = Infinity;
     // Curved cross sections are not perpendicular to every chord. Test adjacent
@@ -232,17 +289,21 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
     for (const offset of [0, -1, 1, -2, 2]) {
       const a = samples[wrap(q.index + offset)],
         b = samples[wrap(q.index + offset + 1)];
-      const ax = a.p.x - a.right.x * ROAD_HALF,
-        az = a.p.z - a.right.z * ROAD_HALF;
-      const bx = a.p.x + a.right.x * ROAD_HALF,
-        bz = a.p.z + a.right.z * ROAD_HALF;
-      const cx = b.p.x - b.right.x * ROAD_HALF,
-        cz = b.p.z - b.right.z * ROAD_HALF;
-      const dx = b.p.x + b.right.x * ROAD_HALF,
-        dz = b.p.z + b.right.z * ROAD_HALF;
+      const ax = a.p.x + a.right.x * left,
+        az = a.p.z + a.right.z * left;
+      const bx = a.p.x + a.right.x * right,
+        bz = a.p.z + a.right.z * right;
+      const cx = b.p.x + b.right.x * left,
+        cz = b.p.z + b.right.z * left;
+      const dx = b.p.x + b.right.x * right,
+        dz = b.p.z + b.right.z * right;
+      const ay = bedHeight(a, left),
+        by = bedHeight(a, right),
+        cy = bedHeight(b, left),
+        dy = bedHeight(b, right);
       const triangles = [
-        [ax, az, a.p.y, bx, bz, a.p.y, cx, cz, b.p.y],
-        [bx, bz, a.p.y, dx, dz, b.p.y, cx, cz, b.p.y],
+        [ax, az, ay, bx, bz, by, cx, cz, cy],
+        [bx, bz, by, dx, dz, dy, cx, cz, cy],
       ];
       for (const v of triangles) {
         const det = (v[4] - v[7]) * (v[0] - v[6]) + (v[6] - v[3]) * (v[1] - v[7]);
@@ -260,6 +321,6 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS) {
     }
     return fallback;
   }
-  return { curve, length, samples, at, nearest, heightAt, tangentAngle };
+  return { curve, length, samples, at, nearest, heightAt, tangentAngle, offroad, lanes, bedHeight };
 }
 export type Track = ReturnType<typeof makeTrack>;

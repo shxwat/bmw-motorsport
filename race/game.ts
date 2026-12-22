@@ -78,6 +78,7 @@ import { propLayout, createPropVisuals, type PropKind } from './track/props.ts';
 import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
 import { CIRCUITS, activateCircuit, circuitById } from './track/circuits.ts';
 import { createCircuitRuntime } from './track/runtime.ts';
+import { rallyNotes } from './track/rally.ts';
 import { createSpray } from './track/zones.ts';
 import { setTextureUploader } from './track/pbr.ts';
 // The circuit is chosen before anything reads the shared ramp tables or builds geometry.
@@ -212,7 +213,7 @@ const parts: ProceduralModelRuntime['parts'] = {};
 let bodyVisual: THREE.Object3D;
 garageScene.add(car);
 export const audio = new DrivingAudio();
-const track = makeTrack(circuit.points);
+const track = makeTrack(circuit.points, circuit.theme === 'rally');
 const circuitRuntime = createCircuitRuntime(circuit, track);
 $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
 let spray: ReturnType<typeof createSpray> | undefined;
@@ -223,7 +224,7 @@ let effects: ReturnType<typeof createRaceEffects> | undefined;
 let tyreFeedback: ReturnType<typeof createTyreFeedback>;
 const playerRecovery = new CheckpointRecovery();
 playerRecovery.allowOutside = (x, z) => !!circuitRuntime.onShortcut(x, z);
-const playerDriver = new RacingDriver(0, 3.5, 1.04);
+const playerDriver = new RacingDriver(0, 3.5, 1.04, circuit.zones);
 let raceMode: RaceMode = RACE_MODES[0];
 let crashSlowMo = 0,
   scrapeCooldown = 0;
@@ -284,7 +285,23 @@ const booth = new Commentator((line) => {
   $('commentary').classList.add('visible');
   commentaryTimer = 3.4;
 });
+const paceNote = track.offroad ? rallyNotes(circuit.zones) : undefined;
+function updatePaceNote() {
+  if (!paceNote) return;
+  const note = mode === 'racing' ? paceNote(road.distance) : undefined;
+  $('commentary').classList.toggle('visible', !!note);
+  if (!note) return;
+  const tag = $('radio-tag'),
+    distance = note.metres ? note.metres + ' M' : 'NOW';
+  if (tag.textContent !== distance) {
+    tag.textContent = distance;
+    tag.style.background = note.metres <= 50 ? '#ff9a36' : '';
+  }
+  if ($('commentary-line').textContent !== note.label)
+    $('commentary-line').textContent = note.label;
+}
 function commentate(event: CommentaryEvent, priority = false) {
+  if (paceNote) return;
   if (mode === 'racing' || mode === 'finished')
     booth.say(event, performance.now() / 1000, priority);
 }
@@ -661,9 +678,13 @@ for (const option of CIRCUITS) {
   };
   $('circuits').append(button);
 }
-const CIRCUIT_SHORT = { alpine: 'Alpine', jungle: 'Jungle', city: 'Downtown', pass: 'Frost Pass' }[
-  circuit.theme
-];
+const CIRCUIT_SHORT = {
+  alpine: 'Alpine',
+  jungle: 'Jungle',
+  city: 'Downtown',
+  pass: 'Frost Pass',
+  rally: 'Ridge Rally',
+}[circuit.theme];
 for (const mode of RACE_MODES) mode.title = mode.title.replace('Alpine', CIRCUIT_SHORT);
 $('circuit-tagline').textContent = circuit.tagline;
 document
@@ -870,7 +891,7 @@ void (async () => {
       finishTime: 0,
       color,
       tune: spec.tune,
-      driver: new RacingDriver(i + 1, RACE_GRID[i].lane, spec.pace),
+      driver: new RacingDriver(i + 1, RACE_GRID[i].lane, spec.pace, circuit.zones),
       recovery: new CheckpointRecovery(),
       shadowMeshes,
       castingShadow: true,
@@ -923,7 +944,7 @@ void (async () => {
       r.lap = new LapProgress(track.length, 0);
     });
     dynamics.onImpact = handleImpact;
-    const layout = circuit.theme === 'pass' ? [] : propLayout(track);
+    const layout = circuit.theme === 'pass' || track.offroad ? [] : propLayout(track);
     dynamics.addProps(layout);
     props = createPropVisuals(world!.scene, layout);
     props.update(dynamics.props, dynamics.props.keys());
@@ -1000,7 +1021,8 @@ function clearInput() {
 function ensureWorld() {
   if (world) return;
   world = createWorld(track, circuitRuntime);
-  spray = createSpray(world.scene, circuit.theme === 'pass' ? 1100 : 600, circuit.theme === 'pass');
+  const wakes = circuit.theme === 'pass' || track.offroad;
+  spray = createSpray(world.scene, wakes ? 1200 : 600, wakes);
   applyQuality(activeTier);
   world.scene.add(tailSpill.mesh);
   contactShadows.forEach((s) => world!.scene.add(s));
@@ -1764,17 +1786,24 @@ function updateRace(dt: number) {
     // Mud, water and dirt spray from every nearby car; broken tarmac rattles the camera.
     dynamics.cars.forEach((c, i) => {
       if (
-        circuit.theme === 'pass' &&
-        !c.surface &&
-        c.grounded >= 2 &&
-        c.state.speed > 8 &&
-        c.current.position.distanceToSquared(player.current.position) < 85 ** 2
-      ) {
-        spray!.wake(c.current.position, c.velocity, c.forward, c.right, dt);
-      }
+        c.grounded < 2 ||
+        Math.abs(c.state.speed) < 6 ||
+        (i > 0 && c.current.position.distanceToSquared(player.current.position) > 90 ** 2)
+      )
+        return;
       const kind = c.surface;
-      if (!kind || kind === 'broken' || Math.abs(c.state.speed) < 6) return;
-      if (i > 0 && c.current.position.distanceTo(player.current.position) > 90) return;
+      if (track.offroad || (circuit.theme === 'pass' && !kind)) {
+        spray!.wake(
+          c.current.position,
+          c.velocity,
+          c.forward,
+          c.right,
+          dt,
+          kind === 'broken' ? undefined : kind,
+        );
+        return;
+      }
+      if (!kind || kind === 'broken') return;
       spray!.emit(kind, c.current.position, c.velocity, kind === 'water' ? 3 : 2);
     });
     if (player.surface === 'broken' && Math.abs(state.speed) > 14)
@@ -1840,6 +1869,7 @@ function updateRace(dt: number) {
   impactFlash *= Math.exp(-6 * dt);
   $('impact-flash').style.opacity = String(impactFlash);
   document.body.classList.toggle('boosting', mode === 'racing' && state.boost > 0.25);
+  updatePaceNote();
   if (commentaryTimer > 0) {
     commentaryTimer -= dt;
     if (commentaryTimer <= 0) $('commentary').classList.remove('visible');
