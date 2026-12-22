@@ -89,6 +89,11 @@ With `ffmpeg` installed, `GAME_URL=http://127.0.0.1:5183 node scripts/record-dem
 
 The local GLB, Draco decoder and HDRI need no external asset service. Optional Google Fonts fall back to system fonts. Best laps stay in the current browser/device. The physics is tuned for an arcade game, not validated vehicle simulation.
 
+## Contributors
+
+- [shxwat](https://github.com/shxwat) — Project creator and maintainer.
+- OpenAI Codex — AI coding assistant for Frost Pass, the garage and race interface, rendering optimizations, race timing and automated tests.
+
 ## Original studio and asset credits
 
 # BMW F90 M5 Competition — Interactive 3D Studio
