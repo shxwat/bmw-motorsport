@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SectorClock, crossingTime, finishStamp } from '../race/modes/sectors.ts';
+import { SectorClock, crossingTime, finishStamp, finishLabel } from '../race/modes/sectors.ts';
 test('sector times use elapsed splits, ignore recrossings and compare matching sectors', () => {
   const s = new SectorClock(900);
   assert.equal(s.cross(-30, 0), undefined);
@@ -21,4 +21,8 @@ test('cars finishing in the same tick are ranked by their crossing fractions', (
   assert.equal(finishStamp(lead), '01:29.987');
   assert.equal(finishStamp(second), '01:29.997');
   assert.equal(finishStamp(59.9999), '01:00.000');
+});
+test('a sub-millisecond gap is readable even when the clock stamps match', () => {
+  assert.equal(finishLabel(136.8623, 136.8621), '02:16.862 (under 1 ms behind)');
+  assert.equal(finishLabel(136.8621, 136.8621), '02:16.862');
 });

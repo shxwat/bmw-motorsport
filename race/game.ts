@@ -1,4 +1,4 @@
-import { SectorClock, crossingTime, finishStamp } from './modes/sectors.ts';
+import { SectorClock, crossingTime, finishStamp, finishLabel } from './modes/sectors.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -1373,6 +1373,7 @@ function finishRace() {
     ? `${player.stunt.score.toLocaleString()} PTS · ${player.stunt.landings} landings · ${raceMode.seconds} seconds`
     : `${finishStamp(time)} race time · ${Math.round(topSpeed * 3.6)} km/h top speed · ${BMW_MODELS.find((m) => m.id === selectedModel)!.name}`;
   $('resume').hidden = true;
+  const leaderTime = Math.min(time, ...rivals.filter((r) => r.finished).map((r) => r.finishTime));
   const rows = isStunt
     ? [
         ...rivals.map((r) => ({
@@ -1393,11 +1394,11 @@ function finishRace() {
           .filter((r) => r.finished)
           .map((r) => ({
             name: r.name,
-            value: finishStamp(r.finishTime),
+            value: finishLabel(r.finishTime, leaderTime),
             you: false,
             stamp: r.finishTime,
           })),
-        { name: 'YOU', value: finishStamp(time), you: true, stamp: time },
+        { name: 'YOU', value: finishLabel(time, leaderTime), you: true, stamp: time },
         ...rivals
           .filter((r) => !r.finished)
           .sort((a, b) => b.distance - a.distance)

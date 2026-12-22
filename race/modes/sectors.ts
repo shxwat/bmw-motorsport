@@ -34,3 +34,10 @@ export function finishStamp(seconds: number) {
     String(Math.floor(ms / 1000) % 60).padStart(2, '0') + '.' + String(ms % 1000).padStart(3, '0'),
   ].join(':');
 }
+
+/** Keep a sub-millisecond photo finish legible when two clock stamps round alike. */
+export function finishLabel(seconds: number, leader: number) {
+  const stamp = finishStamp(seconds);
+  if (seconds > leader && stamp === finishStamp(leader)) return stamp + ' (under 1 ms behind)';
+  return stamp;
+}
