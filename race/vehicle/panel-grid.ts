@@ -46,10 +46,12 @@ export function panelGrid(position: THREE.BufferAttribute | THREE.InterleavedBuf
   };
 }
 export function updateDentedNormals(
-  panel: { mesh: THREE.Mesh; original: Float32Array; normals: Float32Array },
+  panel: { full: THREE.BufferGeometry; original: Float32Array; normals: Float32Array },
   faces: Set<number>,
 ) {
-  const geometry = panel.mesh.geometry,
+  // Near and distant meshes share normal buffers. The reduced triangle list
+  // skips vertices, so rebuilding from it would zero out nearby paint shading.
+  const geometry = panel.full,
     position = geometry.getAttribute('position'),
     normal = geometry.getAttribute('normal');
   if (geometry.index) {
@@ -76,6 +78,7 @@ export function updateDentedNormals(
     b.fromBufferAttribute(position, start + 1);
     c.fromBufferAttribute(position, start + 2);
     n.crossVectors(b.sub(a), c.sub(a)).normalize();
+    if (n.lengthSq() < 0.5) continue;
     for (let i = start; i < start + 3; i++) {
       const k = i * 3,
         changed =

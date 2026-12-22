@@ -1,7 +1,6 @@
 /**
  * Web Audio API Sound Synthesizer for BMW F90 M5 Competition Studio.
- * Generates V8 engine revs, exhaust backfire pops, and tire screeching sounds
- * without needing external audio file assets.
+ * Recorded V8 revs, with generated backfire and tyre screech.
  */
 /** Length of the synthesised rev blip, in seconds. */
 const SYNTH_REV_DURATION = 1.6;
@@ -38,19 +37,8 @@ class SoundEngine {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Optional recorded engine sample.
-  //
-  // If a real engine recording is present it's used for the rev instead of the
-  // synth. Nothing is bundled: recordings of a specific car are somebody's
-  // copyrighted work, so this only picks up a file that has been deliberately
-  // added, and the project's own asset licensing note in the README applies to
-  // it the same way it does to the car model.
-  //
-  // Drop a permissively-licensed clip (CC0 or similar — Freesound has them) at
-  // public/audio/engine-rev.mp3 and it will be preferred automatically. If the
-  // file isn't there, the fetch fails quietly and the synth is used.
-  // ---------------------------------------------------------------------------
+  // Prefer a local studio override. The bundled M5 excerpt and credits
+  // live alongside the race engine loops. Synth is the offline fallback.
   private revSample: AudioBuffer | null = null;
   private revSampleTried = false;
 
@@ -59,21 +47,23 @@ class SoundEngine {
     this.revSampleTried = true;
     this.init();
     if (!this.ctx) return false;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return false;
-      // A dev server with SPA fallback answers a missing file with index.html
-      // and a 200, so status alone doesn't tell us the file exists. Checking
-      // the type avoids downloading and trying to decode a whole HTML page
-      // just to have it throw.
-      const type = res.headers.get('content-type') ?? '';
-      if (!type.startsWith('audio/') && !type.includes('octet-stream')) return false;
-      this.revSample = await this.ctx.decodeAudioData(await res.arrayBuffer());
-      return true;
-    } catch {
-      // Absent or undecodable file is the normal case, not an error.
-      return false;
+    for (const path of [url, '/engines/rev.wav']) {
+      try {
+        const res = await fetch(path);
+        if (!res.ok) continue;
+        // A dev server with SPA fallback answers a missing file with index.html
+        // and a 200, so status alone doesn't tell us the file exists. Checking
+        // the type avoids downloading and trying to decode a whole HTML page
+        // just to have it throw.
+        const type = res.headers.get('content-type') ?? '';
+        if (!type.startsWith('audio/') && !type.includes('octet-stream')) continue;
+        this.revSample = await this.ctx.decodeAudioData(await res.arrayBuffer());
+        return true;
+      } catch {
+        continue;
+      }
     }
+    return false;
   }
 
   private revVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null;

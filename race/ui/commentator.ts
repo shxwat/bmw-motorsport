@@ -101,7 +101,7 @@ export const LINES: Record<CommentaryEvent, string[]> = {
     'Checkpoint! Like it never happened. It did happen.',
   ],
   horn: [
-    'Is that… La Cucaracha?',
+    'That horn carries all the way to the pits!',
     'Honking won’t make them move, mate.',
     'Beep beep, coming through!',
   ],

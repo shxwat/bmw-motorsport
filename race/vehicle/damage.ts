@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { panelGrid, updateDentedNormals } from './panel-grid.ts';
 interface Panel {
   mesh: THREE.Mesh;
+  full: THREE.BufferGeometry;
   original: Float32Array;
   normals: Float32Array;
   colors: THREE.BufferAttribute;
@@ -74,6 +75,7 @@ export function createDamageRig(root: THREE.Object3D) {
       obj.material.needsUpdate = true;
       panels.push({
         mesh: obj,
+        full: obj.geometry,
         original: new Float32Array(position.array),
         normals: new Float32Array(normal.array),
         colors,

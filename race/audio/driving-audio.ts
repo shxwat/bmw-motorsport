@@ -1,16 +1,15 @@
-/** Phase-continuous exhaust harmonics, intake, wind and tyre scrub. Starts on interaction. */
+import { EngineMix } from './engines.ts';
+import type { BmwModelId } from '../vehicle/roster.ts';
+import type { PhysicsCar } from '../physics/engine.ts';
+
 export class DrivingAudio {
   ctx?: AudioContext;
   master?: GainNode;
-  banks: OscillatorNode[] = [];
-  tone?: BiquadFilterNode;
-  gain?: GainNode;
+  private engines?: EngineMix;
   road?: GainNode;
   wind?: GainNode;
   scrub?: GainNode;
   muted = false;
-  private previousGear = 1;
-  private shiftUntil = 0;
   start() {
     if (!this.ctx) {
       const ctx = (this.ctx = new AudioContext()),
@@ -21,38 +20,11 @@ export class DrivingAudio {
       compressor.ratio.value = 4;
       master.connect(compressor);
       compressor.connect(ctx.destination);
-      const tone = (this.tone = ctx.createBiquadFilter());
-      tone.type = 'lowpass';
-      tone.frequency.value = 1000;
-      tone.Q.value = 0.5;
-      const gain = (this.gain = ctx.createGain());
-      gain.gain.value = 0.08;
-      const drive = ctx.createWaveShaper();
-      const curve = new Float32Array(2048);
-      for (let i = 0; i < curve.length; i++)
-        curve[i] = Math.tanh(((i / (curve.length - 1)) * 2 - 1) * 2.2);
-      drive.curve = curve;
-      drive.oversample = '2x';
-      gain.connect(drive);
-      drive.connect(tone);
-      tone.connect(master);
-      const real = new Float32Array(20),
-        imag = new Float32Array(20);
-      for (let i = 1; i < 20; i++) imag[i] = (i % 2 ? 0.85 : 0.48) / Math.pow(i, 0.85);
-      const firing = ctx.createPeriodicWave(real, imag);
-      for (let i = 0; i < 3; i++) {
-        const o = ctx.createOscillator();
-        if (i < 2) o.setPeriodicWave(firing);
-        else o.type = 'sine';
-        o.frequency.value = 50;
-        o.detune.value = i === 1 ? -4 : 0;
-        const level = ctx.createGain();
-        level.gain.value = i === 2 ? 0.5 : 0.32;
-        o.connect(level);
-        level.connect(gain);
-        o.start();
-        this.banks.push(o);
-      }
+      this.engines = new EngineMix(master);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void ctx.suspend();
+        else void ctx.resume();
+      });
       const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate),
         data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -76,38 +48,31 @@ export class DrivingAudio {
       this.scrub = layer('bandpass', 2200, 2.8);
       noise.start();
     }
-    void this.ctx.resume();
+    if (!document.hidden) void this.ctx.resume();
+  }
+  rev(model: BmwModelId) {
+    if (this.muted) return;
+    this.start();
+    this.engines!.rev(model);
+  }
+  stopRev() {
+    this.engines?.stopRev();
   }
   toggle() {
     this.muted = !this.muted;
+    if (this.muted) this.stopRev();
     this.start();
     this.master!.gain.setTargetAtTime(this.muted ? 0 : 0.38, this.ctx!.currentTime, 0.08);
     return this.muted;
   }
-  update(
-    rpm: number,
-    throttle: number,
-    speed: number,
-    slip: number,
-    active: boolean,
-    gear = 1,
-    boost = 0,
-  ) {
+  update(cars: readonly PhysicsCar[], throttle = 0, wet = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    if (gear !== this.previousGear && active && speed > 5) {
-      this.shiftUntil = t + 0.085;
-      this.previousGear = gear;
-    }
-    const shift = t < this.shiftUntil ? 0.24 : 1,
-      rev = (rpm / 60) * (1 + boost * 0.18);
-    this.banks.forEach((o, i) =>
-      o.frequency.setTargetAtTime(Math.max(18, rev * (i === 2 ? 1 : i === 1 ? 2 : 4)), t, 0.035),
-    );
-    this.tone!.frequency.setTargetAtTime(540 + rpm * 0.12 + throttle * 500, t, 0.055);
-    this.gain!.gain.setTargetAtTime((active ? 0.15 + throttle * 0.21 : 0.015) * shift, t, 0.025);
+    this.engines!.update(cars, throttle);
+    const active = !!cars.length;
+    const { speed, slip, boost } = cars[0]?.state ?? { speed: 0, slip: 0, boost: 0 };
     this.road!.gain.setTargetAtTime(
-      active ? Math.min(0.105, Math.abs(speed) * 0.0017) : 0,
+      active ? Math.min(0.15, Math.abs(speed) * (wet ? 0.0027 : 0.0015)) : 0,
       t,
       0.14,
     );
@@ -208,45 +173,22 @@ export class DrivingAudio {
     o.start(t);
     o.stop(t + 0.15);
   }
-  /** Two-tone musical air horn playing the first phrase of La Cucaracha (traditional). */
   horn() {
     this.start();
     const ctx = this.ctx!,
       t = ctx.currentTime;
-    const notes: [number, number][] = [
-      [392, 0.12],
-      [392, 0.12],
-      [392, 0.12],
-      [523.25, 0.3],
-      [659.25, 0.4],
-      [392, 0.12],
-      [392, 0.12],
-      [392, 0.12],
-      [523.25, 0.3],
-      [659.25, 0.5],
-    ];
-    const tone = ctx.createBiquadFilter();
-    tone.type = 'lowpass';
-    tone.frequency.value = 2400;
-    tone.connect(this.master!);
-    let at = t;
-    for (const [frequency, length] of notes) {
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.001, at);
-      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.015);
-      gain.gain.setValueAtTime(0.16, at + length - 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-      gain.connect(tone);
-      for (const detune of [-8, 8]) {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.value = frequency;
-        o.detune.value = detune;
-        o.connect(gain);
-        o.start(at);
-        o.stop(at + length + 0.02);
-      }
-      at += length + 0.03;
+    for (const frequency of [405, 510]) {
+      const o = ctx.createOscillator(),
+        g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(frequency * 0.96, t);
+      o.frequency.linearRampToValueAtTime(frequency, t + 0.022);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.26, t + 0.018);
+      g.gain.setTargetAtTime(0, t + 0.31, 0.025);
+      o.connect(g).connect(this.master!);
+      o.start(t);
+      o.stop(t + 0.5);
     }
   }
   /** Plastic thock, cardboard crunch, oil-drum clang or a portable toilet going over. */

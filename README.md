@@ -4,7 +4,7 @@ A Three.js arcade racer with a Rapier 3D vehicle foundation. The original intera
 
 ## Garage and race setup
 
-Choose a BMW from the collection or use the left and right arrow keys. Drag the car to orbit, scroll to zoom and use **Reset view** to restore the camera. **Race setup** shows the route and length of each circuit. Changing tracks reloads the world and restores the selected car, tune, paint, livery and supported mode.
+Choose a BMW from the collection or use the left and right arrow keys. Select **Rev engine** to hear the current car. Drag the car to orbit, scroll to zoom and use **Reset view** to restore the camera. **Race setup** shows the route and length of each circuit. Changing tracks reloads the world and restores the selected car, tune, paint, livery and supported mode.
 
 The race display follows the five positions around your car. Each lap has three equal-distance sectors. After the first lap, the split compares your time with your fastest previous time in that sector during the race. The results show the last lap’s splits and finish times to the millisecond. Finish order uses the estimated crossing time within the physics step.
 
@@ -33,7 +33,7 @@ Selected cars are prepared once and switch without another asset download or sha
 | Shift / N     | Nitro                             |
 | C             | Chase, bonnet or cinematic camera |
 | R             | Checkpoint recovery               |
-| H             | Horn (it plays La Cucaracha)      |
+| H             | Dual-tone horn      |
 | Escape        | Pause                             |
 | L             | Optional racing line              |
 
@@ -43,11 +43,15 @@ Touch controls provide steering, brake, accelerator, handbrake and nitro. **Watc
 
 The race uses pinned **Rapier 0.21.0**: dynamic 1450 kg compound chassis, four native raycast suspension wheels, actual road/terrain trimeshes, fixed barrier colliders, CCD and physical car contacts. Physics runs at 60 Hz; position, orientation and wheel motion interpolate for rendering. No planar bicycle solver, road-height pose clamp or hand-written car separation drives gameplay.
 
+Each car has a calibrated automatic drivetrain with gear and final drive ratios, throttle-dependent shifts, coasting resistance and a launch clutch. Front brake bias, Ackermann steering and rear or split axle drive affect wheel forces. The gearing and torque curves are game approximations.
+
+Frost Pass has a 21 m wet racing surface, gravel runoff, snow cover and tyre spray. A short screen-space reflection pass uses scene depth on medium and high settings. Low quality retains environment reflections.
+
 Arcade forces add grip, drift assistance, speed-dependent downforce, air control and torque-based flip recovery. Body pitch/roll comes from the rigid body and suspension. Wheel axes and mounting points are measured from the model.
 
 Six physical ramps use anti-slip steel deck panels, bolted seams, hazard edges and batched structural braces, with side kickers and a leap across a real gap above a lower underpass. Takeoff triggers 0.25× simulation for 1.2 real seconds, six ramp-specific film shots with alternate takes, a stable horizon and eased entry/exit, letterbox bars and a bass sweep. Touchdown adds a short bass thump, camera kick and contact-only tyre dust. Airtime stops on real tyre/chassis contact. Four wheels landing within 15° of level earn PERFECT LANDING and extra nitro.
 
-Follow a moving rival closely on a straight to earn up to 14% extra nitro per second. The slipstream fades as you pull alongside, brake or boost. Nitro also earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine pitch and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
+Follow a moving rival closely on a straight to earn up to 14% extra nitro per second. The slipstream fades as you pull alongside, brake or boost. Nitro also earns charge from drifting, clean near misses, stunts and landings. Exhaust jets, speed streaks, radial motion, engine load and camera FOV respond to boost. Tyre smoke, connected skid ribbons, scrape sparks, impact-local dents and glass cracks follow physical contacts. Damage is a bounded arcade deformation effect. A reset preserves damage, charge and earned score; a new race repairs the cars. Out-of-bounds or prolonged stuck recovery applies a time penalty and cannot advance lap progress.
 
 Rivals plan a racing line, select passing lanes, brake for traffic and use nitro on clear straights. Bounded rubber-banding changes target pace through normal controls; rivals are dynamic bodies throughout the race.
 
@@ -61,7 +65,7 @@ The pinned **postprocessing 6.39.5** pipeline uses AgX, HDR highlight bloom, SMA
 
 Race-body batching, shared model geometry, independent impact panels, spatial damage queries, instanced scenery, distance-based meshoptimizer triangle reduction, distant-car culling and shadow distance limits bound rendering work. Measured sustained frame time controls high/medium/low quality; slow tiers have increasing retry backoff. Car/effect shaders are prepared while the circuit loads.
 
-The local pine cutout at `public/textures/stone-pine.png` was generated with imagegen. Engine/road audio is synthesised, with shift cuts, scrub, wind, crash and boost responses; it is not a BMW engine recording. Audio unlocks after a start/sound gesture and can be muted in the top bar.
+The local pine cutout at `public/textures/stone-pine.png` was generated with imagegen. Race engines use edited BMW recordings with RPM crossfades, filtered throttle response, shift cuts and stereo positioning for the nearest three opponents. Wind, tyre, horn and impact effects are generated. See [recording credits and substitutions](public/engines/credits.html) for authors, sources and licences. Each audio file retains its separate Creative Commons licence. Audio unlocks after a start/sound gesture and can be muted in the top bar.
 
 ## Run and verify
 

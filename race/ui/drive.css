@@ -233,6 +233,26 @@ body:not(.racing) .topbar {
   color: #fff;
   margin-bottom: 1.4vh;
 }
+#rev {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #fff;
+  background: transparent;
+  padding: 7px 3px;
+  margin: -7px 0;
+}
+#rev svg,
+#rev:hover,
+#rev:focus-visible {
+  color: var(--lime);
+}
+#rev:disabled {
+  opacity: 0.45;
+}
 .collection-title b {
   color: var(--lime);
 }

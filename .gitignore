@@ -3,10 +3,7 @@ dist
 .DS_Store
 *.local
 
-# Engine recordings are deliberately not committed — see public/audio/README.md.
-# A recording is its author's copyrighted work whatever car was recorded, so
-# committing one would redistribute it. Drop yours in locally; it's picked up
-# automatically and ignored here.
+# Local studio overrides. Licensed race audio lives under public/engines/.
 public/audio/*.mp3
 public/audio/*.ogg
 public/audio/*.wav

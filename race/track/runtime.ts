@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRAVEL_EDGE, ROAD_HALF, type Track } from './path.ts';
+import { GRAVEL_EDGE, PASS_HALF, ROAD_HALF, type Track } from './path.ts';
 import type { CircuitDef, ShortcutSpec, SurfaceZone } from './circuits.ts';
 export type SurfaceKind = 'mud' | 'water' | 'dirt' | 'broken';
 export interface ShortcutPath {
@@ -156,6 +156,7 @@ export function createCircuitRuntime(def: CircuitDef, track: Track) {
     const shortcut = onShortcut(x, z, 0);
     if (shortcut) return shortcut.spec.surface === 'dirt' ? 'dirt' : undefined;
     const q = track.nearest(x, z, hint);
+    if (def.theme === 'pass' && Math.abs(q.offset) > PASS_HALF) return 'dirt';
     const zone = zoneAt(q.distance, q.offset);
     return zone?.kind;
   }

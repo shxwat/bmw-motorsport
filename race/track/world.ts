@@ -23,6 +23,7 @@ import { buildJungle, type ThemeContext } from './themes/jungle.ts';
 import { buildPass } from './themes/pass.ts';
 import { buildCity } from './themes/city.ts';
 import {
+  PASS_HALF,
   ROAD_HALF,
   SHOULDER_EDGE,
   BARRIER_OFFSET,
@@ -74,6 +75,7 @@ export function createWorld(
     pass = theme === 'pass';
   const sunOffset = new THREE.Vector3(...circuit.sky.sun).setLength(SUN_OFFSET.length());
   const scene = new THREE.Scene();
+  const edge = pass ? PASS_HALF : ROAD_HALF;
   scene.fog = new THREE.FogExp2(circuit.sky.fog, circuit.sky.fogDensity);
   const skyDome = sky(scene, sunOffset);
   scene.add(
@@ -144,10 +146,34 @@ export function createWorld(
  float patchy=sin(vRoadWorld.x*.043+sin(vRoadWorld.z*.031)*2.)*sin(vRoadWorld.z*.037+vRoadWorld.x*.011);
  diffuseColor.rgb*=.86+patchy*.12;`,
       );
+    if (pass) {
+      // Store a wetness mask in the opaque HDR target for the reflection pass.
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          float pool=texture2D(roughnessMap,vRoughnessMapUv*.096).g;
+          float grit=texture2D(map,vMapUv*vec2(.9,.34)).r;
+          float streak=texture2D(map,vMapUv*vec2(.31,.043)).g;
+          float wet=smoothstep(-.09,.34, .18*patchy+1.85*(pool-.77)+3.8*(grit-.018)+4.*(streak-.018));
+          roughnessFactor=mix(.56,.22,wet);
+          diffuseColor.rgb*=1.-.26*wet;`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `#include <opaque_fragment>
+          gl_FragColor.a=.76-.43*wet;`,
+        );
+    }
   };
-  asphalt.roughness = theme === 'city' ? 0.54 : theme === 'jungle' ? 0.72 : 0.81;
+  if (pass) {
+    asphalt.normalScale.setScalar(0.87);
+    asphalt.color.setRGB(2.2, 2.42, 2.64);
+    asphalt.envMapIntensity = 0.34;
+  }
+  asphalt.roughness = pass ? 0.34 : theme === 'city' ? 0.54 : theme === 'jungle' ? 0.72 : 0.81;
   asphalt.customProgramCacheKey = () => `track-asphalt-v2-${theme}`;
-  ribbon(-ROAD_HALF, ROAD_HALF, asphalt);
+  ribbon(-edge, edge, asphalt);
   // The procedural maps remain the fallback grain under the photographed set.
   void asphaltMaps;
   const deposits = new THREE.MeshStandardMaterial({
@@ -158,9 +184,10 @@ export function createWorld(
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
-  ribbon(-ROAD_HALF, ROAD_HALF, deposits, 0.005);
+  if (pass) deposits.opacity = 0.48;
+  ribbon(-edge, edge, deposits, 0.005);
   const shoulder = pass
-    ? surfaceMaterial('gravel_floor_02', { repeat: [6, 12], metalness: 0, color: 0xafa89c })
+    ? surfaceMaterial('gravel_floor_02', { repeat: [6, 12], metalness: 0, color: 0x645e58 })
     : theme === 'jungle'
       ? surfaceMaterial('forrest_ground_01', { repeat: [4, 10], metalness: 0, color: 0xb8c79a })
       : theme === 'city'
@@ -171,8 +198,8 @@ export function createWorld(
             metalness: 0,
           });
   shoulder.aoMapIntensity = 0.35;
-  ribbon(-SHOULDER_EDGE, -ROAD_HALF, shoulder, -0.012);
-  ribbon(ROAD_HALF, SHOULDER_EDGE, shoulder, -0.012);
+  ribbon(-SHOULDER_EDGE, -edge, shoulder, -0.012);
+  ribbon(edge, SHOULDER_EDGE, shoulder, -0.012);
   const escape =
     theme === 'jungle'
       ? surfaceMaterial('red_dirt_mud_01', { repeat: [8, 10], metalness: 0, color: 0xc8b09a })
@@ -199,8 +226,8 @@ export function createWorld(
   ribbon(-GRAVEL_EDGE, -ESCAPE_EDGE, gravel, -0.07);
   ribbon(ESCAPE_EDGE, GRAVEL_EDGE, gravel, -0.07);
   const white = new THREE.MeshStandardMaterial({ color: 0xd3d4c9, roughness: 0.9 });
-  ribbon(-ROAD_HALF + 0.5, -ROAD_HALF + 0.65, white, 0.018);
-  ribbon(ROAD_HALF - 0.65, ROAD_HALF - 0.5, white, 0.018);
+  ribbon(-edge + 0.5, -edge + 0.65, white, 0.018);
+  ribbon(edge - 0.65, edge - 0.5, white, 0.018);
   // Curbs, dashed centre-line, rails and their supports each use one draw call.
   function instances(
     geometry: THREE.BufferGeometry,
@@ -238,7 +265,7 @@ export function createWorld(
       curbs.push({
         p: q.p
           .clone()
-          .addScaledVector(q.right, side * (ROAD_HALF - 0.2))
+          .addScaledVector(q.right, side * (edge - 0.04))
           .add(new THREE.Vector3(0, 0.004, 0)),
         yaw: yaw + (side < 0 ? Math.PI : 0),
         pitch: -side * Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
@@ -274,8 +301,8 @@ export function createWorld(
   }
   instances(
     kerbGeometry(),
-    new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02 }),
-    pass ? [] : curbs,
+    new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide }),
+    curbs,
   );
   const galvanised = new THREE.MeshStandardMaterial({
     color: 0xc3c9cc,
@@ -376,6 +403,14 @@ export function createWorld(
         `#ifdef USE_MAP
  vec4 grassNear=texture2D(map,vMapUv),grassFar=texture2D(map,vMapUv*.173+vec2(.31,.67));
  diffuseColor*=mix(grassNear,grassFar,.45);
+ ${
+   pass
+     ? `
+ float stain=texture2D(map,vMapUv*.035).r;
+ float shelf=smoothstep(12.,75.,vGapWorld.y+122.*grassFar.g+155.*stain+13.*sin(vGapWorld.z*.08));
+ diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.72,.48,.57),vec3(.53,.6,.67)*(.65+1.4*grassNear.g),shelf);`
+     : ''
+ }
  #endif`,
       );
   };
@@ -586,15 +621,11 @@ export function createWorld(
     mesh.receiveShadow = true;
     scene.add(mesh);
   }
-  if (pass) {
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffb13c, roughness: 0.72 });
-    for (const side of [-1, 1]) ribbon(side * 0.23 - 0.075, side * 0.23 + 0.075, gold, 0.022);
-  }
-  if (theme === 'city' || pass) {
+  if (theme === 'city') {
     // Dashed lane lines: two lanes each way on a 32 m boulevard.
     const dashes: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [];
     for (let d = 0; d < track.length; d += 9)
-      for (const lane of pass ? [-8, 8] : [-8, 0, 8]) {
+      for (const lane of [-8, 0, 8]) {
         const q = track.at(d);
         dashes.push({
           p: q.p

@@ -17,6 +17,7 @@ interface HudFrame {
   rivals: HudRival[];
   raceMode: RaceMode;
   score: number;
+  redline: number;
 }
 /** Cached road map and rate-limited DOM updates, isolated from physics and rendering. */
 export function createLegacyHud(track: Track) {
@@ -84,7 +85,7 @@ export function createLegacyHud(track: Track) {
         hudTimer = 0;
         $('speed').textContent = String(Math.round(Math.abs(state.speed) * 3.6)).padStart(3, '0');
         $('gear').textContent = state.gear < 0 ? 'R' : String(state.gear);
-        $('rpm').style.width = `${Math.min(100, (state.rpm / 7200) * 100)}%`;
+        $('rpm').style.width = `${Math.min(100, (state.rpm / frame.redline) * 100)}%`;
         $('rpm-text').textContent = `${Math.round(state.rpm)} RPM`;
         $('timer').textContent = formatTime(stunt ? Math.max(0, raceMode.seconds - time) : time);
         $('lap-label').textContent = stunt ? 'SCORE' : 'LAP';
@@ -170,8 +171,8 @@ export function createLegacyHud(track: Track) {
         $('damage-value').textContent = `${Math.round((1 - state.damage) * 100)}%`;
         $('damage-fill').style.width = `${(1 - state.damage) * 100}%`;
         $('damage-meter').classList.toggle('critical', state.damage > 0.65);
-        $('rpm-text').classList.toggle('shift', state.rpm > 6500);
-        $('rpm').classList.toggle('shift', state.rpm > 6500);
+        $('rpm-text').classList.toggle('shift', state.rpm > frame.redline * 0.91);
+        $('rpm').classList.toggle('shift', state.rpm > frame.redline * 0.91);
         drawMap(state, rivals);
       }
       return lastPlace;

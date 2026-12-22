@@ -1,3 +1,4 @@
+import { Powertrain, engines, wheelSteer } from './powertrain.ts';
 import { terrainGeometry } from '../track/terrain.ts';
 import { resetDriver } from '../modes/driver-recovery.ts';
 import { StuntTracker } from '../modes/stunts.ts';
@@ -68,6 +69,8 @@ export class PhysicsCar {
   readonly body: RAPIER.RigidBody;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
   readonly state = makeVehicle();
+  readonly powertrain = new Powertrain();
+  private wheelbase = 2.98;
   readonly stunt: StuntTracker;
   readonly previous = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   readonly current = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
@@ -180,6 +183,7 @@ export class PhysicsCar {
   configureWheels(mounts: WheelMount[]) {
     if (mounts.length !== 4)
       throw new Error('A racing chassis requires four measured wheel mounts');
+    this.wheelbase = Math.max(...mounts.map((m) => m.z)) - Math.min(...mounts.map((m) => m.z));
     mounts.forEach((m, i) => {
       this.mounts[i] = { ...m };
       this.controller.setWheelChassisConnectionPointCs(i, { x: m.x, y: m.y - 0.18, z: m.z });
@@ -195,6 +199,7 @@ export class PhysicsCar {
     this.engine = engine;
     this.id = id;
     this.mounts = mounts.map((mount) => ({ ...mount }));
+    this.wheelbase = Math.max(...mounts.map((m) => m.z)) - Math.min(...mounts.map((m) => m.z));
     this.body = engine.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(0, 4, 0)
@@ -270,6 +275,8 @@ export class PhysicsCar {
     this.flippedTime = this.airborneTime = 0;
     this.airTrick = false;
     this.rollDuration = 0;
+    this.powertrain.reset();
+    this.surfaceHint = undefined;
     this.stunt.reset();
     resetDriver(this.state);
     this.recovering = false;
@@ -295,22 +302,45 @@ export class PhysicsCar {
     const boosting = updateNitro(s, input, dt, this.grounded);
     const limit = 0.58 / (1 + speed * 0.019);
     s.steer = THREE.MathUtils.damp(s.steer, input.steer * limit, 10, dt);
+    const wet = this.engine.runtime?.def.theme === 'pass';
+    const profile = engines[this.powertrain.model];
+    const drive = this.powertrain.step(
+      s,
+      Math.max(input.throttle, Number(boosting)),
+      input.brake,
+      this.mounts[0].radius,
+      this.grounded >= 2,
+      dt,
+    );
     const thrust =
-      (Math.max(input.throttle, Number(boosting)) * tune.acceleration * (1 - s.damage * 0.22) +
-        s.boost * 18) *
+      (drive * tune.acceleration * (1 - s.damage * 0.22) + s.boost * 18) *
       MASS *
-      Math.max(0, 1 - (Math.max(0, s.speed) / (tune.topSpeed * (1 + s.boost * 0.28))) ** 1.8);
-    const reverse = input.brake && s.speed < 0.5 && !input.throttle ? -MASS * 4 : 0;
+      (drive > 0
+        ? Math.max(0, 1 - (Math.max(0, s.speed) / (tune.topSpeed * (1 + s.boost * 0.28))) ** 2.3)
+        : 1);
+    const frontShare = tune.id === 'drift' ? 0 : profile.drive;
+    const braking =
+      s.gear < 0 ? 0 : s.speed < -0.3 && input.throttle ? input.throttle : input.brake;
+    const adhesion = wet ? 0.74 : 1;
     for (let i = 0; i < 4; i++) {
-      const rear = this.mounts[i].z < 0;
-      this.controller.setWheelEngineForce(i, s.wrecked ? 0 : (thrust + reverse) / 4);
+      const m = this.mounts[i],
+        rear = m.z < 0;
+      const share = rear ? 1 - frontShare : frontShare;
+      this.controller.setWheelEngineForce(
+        i,
+        s.wrecked || braking > 0 || (rear && input.handbrake) ? 0 : thrust * share * 0.5,
+      );
       this.controller.setWheelBrake(
         i,
-        (input.brake && s.speed > 0.3 ? (MASS * 19 * dt) / 4 : 0) +
-          (input.handbrake && rear ? (MASS * 14 * dt) / 2 : 0),
+        MASS *
+          dt *
+          (braking * 6.05 * adhesion * (rear ? 0.38 : 0.62) + (input.handbrake && rear ? 7 : 0)),
       );
-      this.controller.setWheelSteering(i, rear ? 0 : s.steer);
-      this.controller.setWheelFrictionSlip(i, rear && (input.handbrake || s.slip > 7) ? 1.25 : 4.5);
+      this.controller.setWheelSteering(i, rear ? 0 : wheelSteer(s.steer, m.x, this.wheelbase));
+      this.controller.setWheelFrictionSlip(
+        i,
+        adhesion * (rear && (input.handbrake || (s.slip > 7 && tune.id === 'drift')) ? 1.25 : 4.5),
+      );
     }
     this.surface = undefined;
     if (this.grounded >= 2 && this.engine.runtime) {
@@ -320,7 +350,7 @@ export class PhysicsCar {
     }
     // Mud and water drag the car down and let it slide; dirt is just loose.
     const drag = this.surface ? SURFACE_DRAG[this.surface] : 0,
-      looseness = this.surface ? SURFACE_GRIP[this.surface] : 1;
+      looseness = adhesion * (this.surface ? SURFACE_GRIP[this.surface] : 1);
     if (drag) {
       this.body.addForce(
         this.velocity
@@ -347,7 +377,7 @@ export class PhysicsCar {
         this.body.addTorque(
           {
             x: 0,
-            y: THREE.MathUtils.clamp((targetYaw - this.body.angvel().y) * 28000, -65000, 65000),
+            y: THREE.MathUtils.clamp((targetYaw - this.body.angvel().y) * 37500, -82000, 82000),
             z: 0,
           },
           true,
@@ -404,8 +434,7 @@ export class PhysicsCar {
     s.speed = this.velocity.dot(this.forward);
     s.slip = Math.abs(this.velocity.dot(this.right));
     s.acceleration = THREE.MathUtils.lerp(s.acceleration, (s.speed - old) / PHYSICS_STEP, 0.12);
-    s.gear = s.speed < -0.4 ? -1 : Math.min(7, 1 + Math.floor(Math.abs(s.speed) / 14));
-    s.rpm = 850 + Math.min(1, (Math.abs(s.speed) % 14) / 14) * 6000;
+
     this.grounded = 0;
     for (let i = 0; i < 4; i++) {
       this.wheelLength[i] = this.controller.wheelSuspensionLength(i) ?? 0.32;
@@ -437,7 +466,13 @@ export class PhysicsCar {
       setWheelMotion(
         wheel,
         THREE.MathUtils.lerp(this.previousAngles[i], this.angles[i], alpha),
-        mount.z > 0 ? THREE.MathUtils.lerp(this.previousSteer, this.state.steer, alpha) : 0,
+        mount.z > 0
+          ? wheelSteer(
+              THREE.MathUtils.lerp(this.previousSteer, this.state.steer, alpha),
+              mount.x,
+              this.wheelbase,
+            )
+          : 0,
       );
     });
   }

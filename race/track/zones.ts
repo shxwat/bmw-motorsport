@@ -145,7 +145,7 @@ export function createZoneVisuals(scene: THREE.Scene, track: Track, zones: Surfa
   return water;
 }
 /** Pooled spray particles for mud and water: thrown up behind the wheels, then fall. */
-export function createSpray(scene: THREE.Scene, capacity = 600) {
+export function createSpray(scene: THREE.Scene, capacity = 600, wet = false) {
   const positions = new Float32Array(capacity * 3),
     colors = new Float32Array(capacity * 3),
     velocity = new Float32Array(capacity * 3),
@@ -164,14 +164,40 @@ export function createSpray(scene: THREE.Scene, capacity = 600) {
   const points = new THREE.Points(
     geometry,
     new THREE.PointsMaterial({
-      size: 0.32,
+      size: wet ? 0.95 : 0.32,
       map: new THREE.CanvasTexture(sprite),
       vertexColors: true,
       transparent: true,
       depthWrite: false,
-      opacity: 0.5,
+      opacity: wet ? 0.16 : 0.5,
     }),
   );
+  if (wet) {
+    geometry.setAttribute('remaining', new THREE.BufferAttribute(life, 1));
+    points.material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'attribute float remaining; varying float fade;\n' +
+        shader.vertexShader
+          .replace(
+            '#include <project_vertex>',
+            `#include <project_vertex>
+        fade=smoothstep(0.,.19,remaining)*smoothstep(1.2,4.5,-mvPosition.z);`,
+          )
+          .replace(
+            '#include <worldpos_vertex>',
+            `gl_PointSize=clamp(gl_PointSize,1.,104.);
+        #include <worldpos_vertex>`,
+          );
+      shader.fragmentShader =
+        'varying float fade;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_particle_fragment>',
+          `#include <map_particle_fragment>
+        diffuseColor.a*=fade;
+        if(diffuseColor.a<.002)discard;`,
+        );
+    };
+  }
   points.frustumCulled = false;
   scene.add(points);
   let next = 0;
@@ -179,6 +205,33 @@ export function createSpray(scene: THREE.Scene, capacity = 600) {
     waterColor = new THREE.Color(0x9fc4d0),
     dirtColor = new THREE.Color(0x9a6b45);
   return {
+    wake(
+      at: THREE.Vector3,
+      velocityCar: THREE.Vector3,
+      forward: THREE.Vector3,
+      right: THREE.Vector3,
+      dt: number,
+    ) {
+      const speed = velocityCar.length();
+      const pairs = Math.floor(Math.min(164, (speed - 7) * 4.2) * dt + Math.random());
+      for (let j = 0; j < pairs; j++)
+        for (const side of [-1, 1]) {
+          const i = next++ % capacity,
+            k = i * 3;
+          const back = 1.72 + speed * dt * Math.random(),
+            lateral = side * (0.79 + Math.random() * 0.21);
+          positions[k] = at.x - forward.x * back + right.x * lateral;
+          positions[k + 1] = at.y - 0.23 - forward.y * back;
+          positions[k + 2] = at.z - forward.z * back + right.z * lateral;
+          velocity[k] = velocityCar.x * 0.26 + right.x * side * (1 + Math.random() * 2);
+          velocity[k + 1] = velocityCar.y * 0.26 + 1 + Math.random() * 2.8;
+          velocity[k + 2] = velocityCar.z * 0.26 + right.z * side * (1 + Math.random() * 2);
+          colors[k] = 0.58;
+          colors[k + 1] = 0.67;
+          colors[k + 2] = 0.74;
+          life[i] = 0.26 + Math.random() * 0.28;
+        }
+    },
     emit(kind: 'mud' | 'water' | 'dirt', at: THREE.Vector3, carVelocity: THREE.Vector3, count = 4) {
       const color = kind === 'mud' ? mudColor : kind === 'water' ? waterColor : dirtColor;
       for (let n = 0; n < count; n++) {
@@ -211,6 +264,7 @@ export function createSpray(scene: THREE.Scene, capacity = 600) {
       }
       geometry.attributes.position.needsUpdate = true;
       geometry.attributes.color.needsUpdate = true;
+      if (wet) geometry.attributes.remaining.needsUpdate = true;
     },
     reset() {
       life.fill(0);

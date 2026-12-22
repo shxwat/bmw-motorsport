@@ -316,7 +316,7 @@ export const CIRCUITS: CircuitDef[] = [
     id: 'pass',
     name: 'Frost Pass',
     theme: 'pass',
-    tagline: 'Glacier lake, rock galleries and summit switchbacks',
+    tagline: 'Wet tarmac, rock galleries and snowbound switchbacks',
     points: [
       [0, 12, 0],
       [0, 12, -175],
@@ -358,11 +358,11 @@ export const CIRCUITS: CircuitDef[] = [
     sky: {
       hdr: 'kloppenheim_06_puresky_1k.hdr',
       sun: [-158, 94, -92],
-      sunColor: 0xffdbad,
-      sunIntensity: 3.85,
-      fog: 0xb1c6d6,
-      fogDensity: 0.00039,
-      exposure: 1.04,
+      sunColor: 0xe6f2ff,
+      sunIntensity: 2.3,
+      fog: 0xb3c4ce,
+      fogDensity: 0.00055,
+      exposure: 0.98,
     },
   },
 ];

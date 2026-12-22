@@ -77,7 +77,7 @@ interface Placement {
   rz?: number;
   color?: number;
 }
-export function createVenue(track: Track, scene: THREE.Scene) {
+export function createVenue(track: Track, scene: THREE.Scene, standOnly = false) {
   const root = new THREE.Group();
   root.name = 'MotorsportVenue';
   const start = track.at(0);
@@ -243,6 +243,15 @@ export function createVenue(track: Track, scene: THREE.Scene) {
   batch(new THREE.IcosahedronGeometry(0.12, 0), crowdMat(), heads);
   batch(new THREE.BoxGeometry(1, 1, 1), crowdMat(), arms);
   batch(new THREE.BoxGeometry(1, 1, 1), crowdMat(), legs);
+  if (standOnly)
+    return {
+      spectators: people.length,
+      root,
+      update: (elapsed: number) => {
+        crowdTime.value = elapsed;
+      },
+      setLights: () => {},
+    };
   // Opposite the grandstand: the pit apron, separated lane, garage doors and race control.
   box(
     21,

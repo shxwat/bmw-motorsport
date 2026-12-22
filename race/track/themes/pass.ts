@@ -1,8 +1,10 @@
+import { PASS_HALF } from '../path.ts';
 import * as THREE from 'three';
 import type { ThemeContext } from './jungle.ts';
 import { createFoliage, type FoliageInstance } from '../foliage.ts';
 import { surfaceMaterial } from '../pbr.ts';
-import { venueLabel } from '../venue.ts';
+import { cameraShip, cloudBanks } from './alpine-air.ts';
+import { createVenue, venueLabel } from '../venue.ts';
 
 // Ridged noise in world space. Warp the drainage lines so the skyline doesn't repeat.
 function noise(x: number, z: number) {
@@ -79,7 +81,7 @@ function range(scene: THREE.Scene) {
  float slope=normalize(peakNormal).y;
  float ridgeGrain=texture2D(grain,(peakPos.xy+peakPos.zy*vec2(.66,.13))*.006).g;
  float line=peakPos.y+veins*190.+slope*320.+(ridgeGrain-.5)*285.;
- float snow=smoothstep(582.,671.,line)*smoothstep(.28,.8,slope+.34*veins);
+ float snow=smoothstep(452.,573.,line)*smoothstep(.24,.73,slope+.34*veins);
  diffuseColor.rgb*=.27+veins*.67+ridgeGrain*.76;
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.88,.98)*(.64+veins*.30+ridgeGrain*.37),snow);`,
       );
@@ -98,8 +100,8 @@ function spruce(random: () => number) {
       side = random() < 0.5 ? -1 : 1,
       y = 8 + t * 431;
     const width = side * (4 + 108 * t ** 0.85) * (0.35 + random() * 0.65);
-    const l = 18 + random() * 16 + (side < 0 ? 6 : 0);
-    g.strokeStyle = 'hsl(133,17%,' + l + '%)';
+    const l = 18 + random() * 19 + (side < 0 ? 6 : 0);
+    g.strokeStyle = j % 4 === 0 ? 'hsl(208,21%,' + (l + 36) + '%)' : 'hsl(179,14%,' + l + '%)';
     g.lineWidth = 2.4;
     g.beginPath();
     for (let k = 0; k < 38; k++) {
@@ -118,6 +120,10 @@ function spruce(random: () => number) {
 export function buildPass(ctx: ThemeContext) {
   const { scene, track, ground, random } = ctx;
   range(scene);
+  const grandstand = createVenue(track, scene, true);
+  grandstand.root.rotation.y += Math.PI;
+  grandstand.root.position.add(new THREE.Vector3(3.6, 0, -66));
+  const inStand = (x: number, z: number) => x > 18 && x < 46 && z > -169 && z < 39;
   const lake = new THREE.Mesh(
     new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x156375, roughness: 0.19, metalness: 0.23 }),
@@ -141,7 +147,8 @@ export function buildPass(ctx: ThemeContext) {
   for (let i = 0; i < 13200; i++) {
     const x = random() * 1930 - 965,
       z = random() * 1930 - 965;
-    if (track.nearest(x, z).error < 30 || noise(x * 0.011, z * 0.011) < -0.57) continue;
+    if (inStand(x, z) || track.nearest(x, z).error < 30 || noise(x * 0.011, z * 0.011) < -0.57)
+      continue;
     const y = ground(x, z);
     if (y < -10) continue;
     const h = 8 + random() * 15;
@@ -155,7 +162,7 @@ export function buildPass(ctx: ThemeContext) {
   for (let i = 0; i < 2600; i++) {
     const q = track.at(random() * track.length),
       p = q.p.clone().addScaledVector(q.right, (random() > 0.5 ? 1 : -1) * (28 + random() * 32));
-    if (track.nearest(p.x, p.z).error < 27) continue;
+    if (inStand(p.x, p.z) || track.nearest(p.x, p.z).error < 27) continue;
     p.y = ground(p.x, p.z) - 0.45;
     if (p.y < -11) continue;
     const large = random() < 0.23;
@@ -163,7 +170,7 @@ export function buildPass(ctx: ThemeContext) {
       position: p,
       sprite: large ? 'tree2' : random() > 0.5 ? 'bushB' : 'bushC',
       height: large ? 6 + random() * 7 : 2 + random() * 4,
-      tint: new THREE.Color(1.45, 1.58, 1.4),
+      tint: new THREE.Color(0.88, 0.99, 1.26),
     });
   }
   const plants = createFoliage(scene, undergrowth, true);
@@ -182,7 +189,7 @@ export function buildPass(ctx: ThemeContext) {
   };
   const forest = batch(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), fir, trees);
   trees.forEach((_, i) =>
-    forest.setColorAt(i, new THREE.Color(0xc5d3bb).multiplyScalar(0.52 + random() * 0.74)),
+    forest.setColorAt(i, new THREE.Color(0xd4ecfa).multiplyScalar(0.73 + random() * 0.84)),
   );
   function place(
     list: THREE.Matrix4[],
@@ -217,7 +224,7 @@ export function buildPass(ctx: ThemeContext) {
         dummy.position.copy(point);
         dummy.position.y -= 5 + drop * 0.5;
         dummy.rotation.set(random() * 0.27, random() * 3, random() * 0.26);
-        dummy.scale.set(11 + j * 3, h + drop * 0.5, 10 + random() * 5);
+        dummy.scale.set(12 + j * 3, h + drop * 0.5, 13 + random() * 6);
         dummy.updateMatrix();
         crags.push(dummy.matrix.clone());
       }
@@ -254,17 +261,22 @@ export function buildPass(ctx: ThemeContext) {
     vec3 granite=texture2D(faceMap,p.zy).rgb*n.x+texture2D(faceMap,p.xz).rgb*n.y+texture2D(faceMap,p.xy).rgb*n.z;
     float fissures=texture2D(faceMap,(p.xy+vec2(p.z,0.))*3.).g;
     diffuseColor.rgb=mix(granite,vec3(dot(granite,vec3(.33))),.72)*vec3(.86,.9,.96)*(.53+fissures*2.);
+    float frost=smoothstep(.56,1.25,n.y*.43+1.35*fissures+.002*cliff.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.72,.79)*(.65+fissures),frost);
    `,
       );
   };
-  const chunks = new THREE.DodecahedronGeometry(1, 1);
+  const chunks = new THREE.IcosahedronGeometry(1, 2);
   const points = chunks.attributes.position;
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i),
       y = points.getY(i),
       z = points.getZ(i);
-    const f = 1 + noise(x * 6 + y * 3, z * 5) * 0.19;
-    points.setXYZ(i, x * f, y * f, z * f);
+    const f = 1 + noise(x * 6 + y * 3, z * 5) * 0.155 + noise(x * 18, y * 8 + z * 10) * 0.065;
+    // Broad weathered shelves instead of a repeated spike on each cliff.
+    const cap = y > 0.48 ? 0.48 + (y - 0.48) * 0.48 : y;
+    const ledge = 1.09 + 0.09 * Math.sin(y * 13 + x * 2);
+    points.setXYZ(i, x * f * ledge, cap * (1 + (f - 1) * 0.56), z * f * ledge);
   }
   chunks.computeVertexNormals();
   // Sector bounds cull the hidden half of the valley in both the camera and shadow passes.
@@ -307,8 +319,8 @@ export function buildPass(ctx: ThemeContext) {
   label.rotation.y = Math.atan2(-start.t.x, -start.t.z);
   scene.add(label);
   const stripe: THREE.Matrix4[] = [];
-  for (let i = 0; i < 64; i++)
-    place(stripe, (i % 2) * 0.5, i * 0.5 - 15.75, 0.032, 0.495, 0.015, 0.495);
+  for (let i = 0; i < PASS_HALF * 4; i++)
+    place(stripe, (i % 2) * 0.5, i * 0.5 - PASS_HALF + 0.25, 0.032, 0.495, 0.015, 0.495);
   batch(cube, new THREE.MeshBasicMaterial({ color: 0xe2e5db }), stripe);
   const signals = Array.from({ length: 5 }, (_, i) => {
     const bulb = new THREE.Mesh(
@@ -338,9 +350,15 @@ export function buildPass(ctx: ThemeContext) {
     const chevron = venueLabel(i ? '❯' : '❮', '#ffbf18', '#141922', 128, 128);
     batch(cube, new THREE.MeshBasicMaterial({ map: chevron }), list);
   });
+  cloudBanks(scene, random);
+  const fly = cameraShip(scene);
   return {
-    spectators: 0,
-    update: plants.update,
+    spectators: grandstand.spectators,
+    update(elapsed: number) {
+      plants.update(elapsed);
+      grandstand.update(elapsed);
+      fly(elapsed);
+    },
     setLights(count: number, green = false) {
       signals.forEach((b, i) =>
         b.material.color.setRGB(green ? 0.03 : i < count ? 5 : 0.045, green ? 4 : 0.01, 0.012),

@@ -491,14 +491,7 @@ function triggerRevEngine() {
   // the whole clip and reads as broken. The sound's own retrigger handling
   // fades the previous take out, so restarting is clean.
   isRevving = true; revTimer = 0;
-  // Picks up public/audio/engine-rev.mp3 if it exists, otherwise synthesises.
-  // Kicked off here rather than at load because decoding needs an AudioContext,
-  // and browsers won't give one until a user gesture.
-  //
-  // The animation runs for however long the sound actually lasts. A recording
-  // can be far longer than the synth blip it replaces — the supplied one is
-  // ~15 s against 1.6 s — so with a fixed visual length the smoke and shake
-  // stopped while the engine was still audibly running.
+  // Decode on the user gesture and match smoke and shake to playback time.
   soundEngine.loadEngineSample().then(() => {
     revDuration = soundEngine.playV8Rev();
   });

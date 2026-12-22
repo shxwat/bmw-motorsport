@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 export const ROAD_HALF = 16;
+export const PASS_HALF = 10.5;
 export const SHOULDER_EDGE = ROAD_HALF + 2.3;
 export const BARRIER_OFFSET = ROAD_HALF + 4.6;
 export const ESCAPE_EDGE = BARRIER_OFFSET - 0.3;

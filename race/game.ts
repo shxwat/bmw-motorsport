@@ -65,6 +65,7 @@ import { prepareDetail } from './vehicle/detail.ts';
 import { rewardNitro, wakeStrength } from './vehicle/nitro.ts';
 import { createExhaust } from './fx/exhaust.ts';
 import { createRaceEffects } from './fx/effects.ts';
+import { engines } from './physics/powertrain.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
 import { createPostPipeline } from './fx/post-pipeline.ts';
 import { AutoQuality, QUALITY_SETTINGS, type QualityTier } from './fx/quality.ts';
@@ -106,7 +107,7 @@ renderer.toneMappingExposure = circuit.sky.exposure;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('stage').appendChild(renderer.domElement);
-const finishPass = createPostPipeline(renderer);
+const finishPass = createPostPipeline(renderer, circuit.theme === 'pass');
 setTextureUploader(renderer);
 renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 6000);
@@ -387,6 +388,7 @@ function activateModel(id: BmwModelId) {
   modelVisual.clear();
   modelVisual.add(model.root);
   if (bootTiming.firstCarMs) modelFinishes[selectedModel] = finish;
+  audio.stopRev();
   selectedModel = id;
   finish = modelFinishes[id] || 'marinabayblue';
   car.userData.modelName = spec.name;
@@ -429,6 +431,7 @@ function activateModel(id: BmwModelId) {
   bootTiming.switches.push(performance.now() - started);
 }
 function configureChassis(physical: PhysicsCar, id: BmwModelId, mounts: RaceModel['mounts']) {
+  physical.powertrain.model = id;
   const shape = bmwChassis(id, mounts);
   physical.configureBody(shape.length, shape.halfWidth, shape.roof);
 }
@@ -997,7 +1000,7 @@ function clearInput() {
 function ensureWorld() {
   if (world) return;
   world = createWorld(track, circuitRuntime);
-  spray = createSpray(world.scene);
+  spray = createSpray(world.scene, circuit.theme === 'pass' ? 1100 : 600, circuit.theme === 'pass');
   applyQuality(activeTier);
   world.scene.add(tailSpill.mesh);
   contactShadows.forEach((s) => world!.scene.add(s));
@@ -1163,8 +1166,11 @@ $('showcase').onclick = () => {
   phoneFullscreen();
   startRace(true);
 };
+$('rev').onclick = () => audio.rev(selectedModel);
 $('sound').onclick = () => {
   const muted = audio.toggle();
+  $<HTMLButtonElement>('rev').disabled = muted;
+  $('rev').title = muted ? 'Turn sound on to preview the engine' : 'Hear the selected engine';
   $('sound').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   $('sound').setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
 };
@@ -1730,7 +1736,7 @@ function updateRace(dt: number) {
   tailSpill.update(
     contactShadows[0],
     BMW_MODELS.find((m) => m.id === selectedModel)!.length,
-    braking ? 1 : 0,
+    braking ? 1 : circuit.theme === 'pass' ? 0.19 : 0,
     mode === 'racing' ? state.boost : 0,
     dt,
   );
@@ -1757,6 +1763,15 @@ function updateRace(dt: number) {
   if (mode === 'racing' && spray) {
     // Mud, water and dirt spray from every nearby car; broken tarmac rattles the camera.
     dynamics.cars.forEach((c, i) => {
+      if (
+        circuit.theme === 'pass' &&
+        !c.surface &&
+        c.grounded >= 2 &&
+        c.state.speed > 8 &&
+        c.current.position.distanceToSquared(player.current.position) < 85 ** 2
+      ) {
+        spray!.wake(c.current.position, c.velocity, c.forward, c.right, dt);
+      }
       const kind = c.surface;
       if (!kind || kind === 'broken' || Math.abs(c.state.speed) < 6) return;
       if (i > 0 && c.current.position.distanceTo(player.current.position) > 90) return;
@@ -1836,7 +1851,16 @@ function updateRace(dt: number) {
   frameProfiler.mark('camera-and-effects');
   const place =
     hud.update(
-      { state, progress, time, mode, rivals, raceMode, score: player.stunt.score },
+      {
+        state,
+        progress,
+        time,
+        mode,
+        rivals,
+        raceMode,
+        score: player.stunt.score,
+        redline: engines[selectedModel].limit,
+      },
       mode === 'finished' ? 1 : dt,
     ) ?? lastPlace;
   if (place !== lastPlace && mode === 'racing' && raceMode.id !== 'stunt' && time > 4) {
@@ -1846,13 +1870,9 @@ function updateRace(dt: number) {
   }
   lastPlace = place;
   audio.update(
-    state.rpm,
-    activeDrive.throttle,
-    state.speed,
-    state.slip,
-    mode === 'racing' || mode === 'countdown' || mode === 'intro',
-    state.gear,
-    state.boost,
+    mode === 'racing' || mode === 'countdown' || mode === 'intro' ? dynamics.cars : [],
+    state.gear < 0 ? activeDrive.brake : activeDrive.throttle,
+    circuit.theme === 'pass',
   );
 }
 function resize() {
@@ -1946,11 +1966,11 @@ function animate(now: number) {
     renderer.toneMapping = THREE.AgXToneMapping;
     controls.update(dt);
     renderer.render(garageScene, camera);
-    audio.update(850, 0, 0, 0, false);
+    audio.update([]);
   } else {
     if (camera.view?.enabled) camera.clearViewOffset();
     if (mode !== 'paused' && mode !== 'finished') updateRace(dt);
-    else audio.update(850, 0, 0, 0, false);
+    else audio.update([]);
     frameProfiler.mark('hud-and-audio');
     finishPass.render(
       world!.scene,

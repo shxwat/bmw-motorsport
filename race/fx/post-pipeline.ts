@@ -1,3 +1,4 @@
+import { wetRoadPass } from './wet-road.ts';
 import * as THREE from 'three';
 import {
   EffectComposer,
@@ -15,7 +16,7 @@ import {
   BrightnessContrastEffect,
 } from 'postprocessing';
 import type { QualityTier } from './quality.ts';
-export function createPostPipeline(renderer: THREE.WebGLRenderer) {
+export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
   const initialScene = new THREE.Scene(),
     initialCamera = new THREE.PerspectiveCamera();
   const composer = new EffectComposer(renderer, {
@@ -63,6 +64,8 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer) {
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.27 });
   composer.addPass(render);
+  const road = wet ? wetRoadPass(initialCamera) : undefined;
+  if (road) composer.addPass(road.pass);
   composer.addPass(bloomPass);
   composer.addPass(new EffectPass(initialCamera, motion));
   composer.addPass(
@@ -82,6 +85,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer) {
   const size = new THREE.Vector2();
   return {
     setQuality(tier: QualityTier) {
+      if (road) road.pass.enabled = tier !== 'low';
       bloomPass.enabled = tier !== 'low';
       bloom.resolution.scale = tier === 'high' ? 0.65 : 0.45;
       // Keep a single compiled SMAA variant; live quality switches must not compile shaders.
@@ -108,6 +112,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer) {
       uniforms.get('speed')!.value = Math.abs(speed);
       uniforms.get('boost')!.value = boost;
       uniforms.get('impact')!.value = impact;
+      road?.update(view);
       composer.render();
     },
   };
