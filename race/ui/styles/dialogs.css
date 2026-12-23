@@ -1,0 +1,91 @@
+.sheet {
+  width: min(780px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(20px, 3vw, 50px);
+  background: linear-gradient(130deg, #24282f, #0d1015 80%);
+  border: 1px solid #ffffff26;
+  border-top: 3px solid var(--lime);
+  color: white;
+}
+.sheet::backdrop {
+  background: #040509ba;
+  backdrop-filter: blur(10px);
+}
+.sheet .close {
+  float: right;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+}
+.sheet small,
+.sheet a,
+.sheet dd {
+  color: var(--lime);
+}
+.sheet h2,
+.modal-card h2 {
+  font: var(--display);
+  font-size: clamp(35px, 5vw, 72px);
+  text-transform: uppercase;
+  margin: 12px 0 24px;
+}
+.sheet p {
+  color: #bfc7d0;
+  font-size: 14px;
+  margin: 12px 0 24px;
+}
+.sheet dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  line-height: 2;
+}
+.sheet dd {
+  text-align: right;
+}
+.sheet .apply,
+.modal .primary {
+  width: 100%;
+  height: 54px;
+  clip-path: none;
+  justify-content: center;
+  font-size: 21px;
+}
+#circuits,
+#race-modes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+#race-modes {
+  grid-template-columns: repeat(3, 1fr);
+}
+.sheet #circuits button,
+.sheet #race-modes button {
+  border: 1px solid var(--line);
+  padding: 12px 5px;
+  background: #ffffff04;
+}
+.sheet button.active {
+  border-color: var(--lime) !important;
+  color: var(--lime);
+  background: #ddff4012 !important;
+}
+.sheet button b {
+  display: block;
+  font: var(--display);
+  font-size: 19px;
+  text-transform: uppercase;
+}
+.sheet button span {
+  display: block;
+  margin-top: 7px;
+  font-size: 11px;
+  color: #adb4bc;
+  text-transform: uppercase;
+}
+.sheet svg {
+  width: 90%;
+  max-height: 94px;
+  margin: 8px auto 14px;
+}

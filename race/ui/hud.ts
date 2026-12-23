@@ -1,3 +1,4 @@
+import { element as $ } from './dom.ts';
 import type { RaceMode } from '../modes/config.ts';
 import type { Track } from '../track/path.ts';
 import { formatTime, type VehicleState, type LapProgress } from '../vehicle/state.ts';
@@ -20,8 +21,7 @@ interface HudFrame {
   redline: number;
 }
 /** Cached road map and rate-limited DOM updates, isolated from physics and rendering. */
-export function createLegacyHud(track: Track) {
-  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export function createHud(track: Track) {
   const map = $<HTMLCanvasElement>('map'),
     mapCtx = map.getContext('2d')!;
   const minX = Math.min(...track.samples.map((q) => q.p.x)),

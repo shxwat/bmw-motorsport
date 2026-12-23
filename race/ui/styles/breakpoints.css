@@ -1,0 +1,235 @@
+@media (max-width: 1000px) {
+  .topbar {
+    padding: 22px;
+  }
+  .brand b {
+    font-size: 16px;
+  }
+  .brand > span {
+    display: none;
+  }
+  .topright {
+    gap: 10px;
+  }
+  .tune {
+    padding: 9px 7px;
+    min-height: 47px;
+  }
+  .tune strong {
+    font-size: 10px;
+  }
+  .tune span {
+    font-size: 8px;
+  }
+  .paint {
+    width: 17px;
+    height: 17px;
+  }
+  .primary {
+    padding: 13px 15px;
+    min-height: 42px;
+  }
+  .vignette {
+    background:
+      linear-gradient(0deg, #07101af5 3%, transparent 50%),
+      linear-gradient(90deg, #07101abb, transparent 90%);
+  }
+  body.racing .topbar {
+    padding: 16px 20px;
+  }
+  .race-top {
+    top: 80px;
+    left: 20px;
+    right: 20px;
+  }
+  .position > b {
+    font-size: 53px;
+  }
+  .race-timing {
+    gap: 16px;
+  }
+  .race-timing b {
+    font-size: 21px;
+  }
+  .race-timing span {
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+  .race-timing > div:last-child {
+    display: none;
+  }
+  .speed-cluster {
+    right: 20px;
+    bottom: 170px;
+    width: 185px;
+    gap: 0 10px;
+    grid-template-columns: 36px 1fr;
+  }
+  .speed > b {
+    font-size: 68px;
+  }
+  .gear b {
+    font-size: 40px;
+  }
+  .map-wrap {
+    bottom: 158px;
+    left: 5px;
+    width: 145px;
+  }
+  .map-wrap canvas {
+    width: 145px;
+    height: 120px;
+  }
+  .map-wrap > span {
+    font-size: 7px;
+  }
+  .keyboard-help {
+    display: none;
+  }
+  .race-actions {
+    bottom: 130px;
+    right: 20px;
+    gap: 7px;
+  }
+  .race-actions button {
+    font-size: 7px;
+    padding: 7px;
+  }
+  .race-actions button span {
+    display: none;
+  }
+  .touch-controls {
+    display: flex;
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 26px;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: auto;
+    gap: 8px;
+  }
+  .touch-controls > div {
+    display: flex;
+    gap: 9px;
+  }
+  .touch-controls button {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    background: #24313dc9;
+    border: 1px solid #a6bbc25c;
+    border-radius: 12px;
+    height: 66px;
+    min-width: 55px;
+    padding: 0 15px;
+    color: #e1eaf0;
+    font-size: 12px;
+    backdrop-filter: blur(8px);
+  }
+  .touch-controls button[data-drive='throttle'] {
+    background: #d5ff63c9;
+    color: #1b2715;
+  }
+  .touch-controls button.pressed {
+    background: #d5ff63;
+    color: #17200d;
+  }
+  .touch-controls button[data-drive='left'],
+  .touch-controls button[data-drive='right'] {
+    font-size: 25px;
+  }
+  .touch-controls button[data-drive='handbrake'] {
+    min-width: 40px;
+    padding: 0 9px;
+    height: 48px;
+    font-size: 10px;
+  }
+  #countdown {
+    font-size: 100px;
+    top: 32%;
+  }
+  #notice {
+    top: 23%;
+    font-size: 8px;
+    letter-spacing: 1px;
+    max-width: 90vw;
+  }
+}
+@media (max-height: 580px) {
+  .race-top {
+    top: 70px;
+  }
+  .speed-cluster {
+    bottom: 100px;
+  }
+  .map-wrap {
+    bottom: 90px;
+  }
+  .race-actions {
+    bottom: 18px;
+    right: 220px;
+  }
+  .touch-controls {
+    bottom: 12px;
+  }
+  .touch-controls button {
+    height: 55px;
+  }
+  .touch-controls > button {
+    display: none;
+  }
+}
+@media (max-width: 500px) {
+  .speed-cluster {
+    width: 172px;
+  }
+  .touch-controls {
+    left: 12px;
+    right: 12px;
+  }
+  .touch-controls > div {
+    gap: 6px;
+  }
+  .touch-controls button {
+    min-width: 49px;
+    padding: 0 10px;
+  }
+}
+.fps {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: #98afaf;
+  min-width: 38px;
+}
+.topright {
+  gap: 15px;
+}
+body.racing .vignette {
+  background:
+    linear-gradient(0deg, #041119aa, transparent 24%, transparent 76%, #04111988),
+    radial-gradient(ellipse at center, transparent 30%, #07141a44 100%);
+}
+@media (max-width: 1000px) {
+  .fps {
+    display: none;
+  }
+  .topright {
+    gap: 7px;
+  }
+  .icon-button {
+    font-size: 7px;
+    padding: 8px;
+  }
+  .brand b {
+    font-size: 13px;
+    letter-spacing: 2px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand i {
+    width: 22px;
+    height: 18px;
+  }
+}

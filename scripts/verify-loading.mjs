@@ -109,6 +109,22 @@ try {
   assert.equal(await page.locator('.paint.active').getAttribute('title'), 'Alpine White');
   await page.locator('[data-car-model="m5"]').click();
   assert.equal(await page.locator('.paint.active').getAttribute('title'), 'São Paulo Yellow');
+  // Changing tracks rebuilds the world. The new document must restore the entire selection.
+  await page.locator('.tune').nth(1).click();
+  await page.locator('[data-livery="side"]').click();
+  await page.locator('#route').click();
+  await page.locator('[data-race-mode="gp"]').click();
+  await page.locator('[data-circuit="city"]').click();
+  await page.waitForURL((url) => url.searchParams.get('track') === 'city');
+  await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('#events').isVisible(), true);
+  assert.equal(await page.locator('[data-race-mode="gp"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-race-mode="stunt"]').count(), 0);
+  await page.locator('#events .apply').click();
+  assert.equal(await page.locator('[data-car-model="m5"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.tune.active strong').textContent(), 'Circuit');
+  assert.equal(await page.locator('[data-livery="side"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.paint.active').getAttribute('title'), 'São Paulo Yellow');
   assert.deepEqual(errors, []);
   await page.close();
   const delayed = await browser.newPage({ viewport: { width: 1440, height: 900 } });

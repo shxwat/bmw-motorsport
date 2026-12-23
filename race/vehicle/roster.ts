@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { WheelMount } from '../physics/engine.ts';
+import type { PhysicsCar, WheelMount } from '../physics/engine.ts';
 import { wheelFrame } from '../../src/wheel-motion.ts';
 import { wheelIslands } from './wheel-islands.ts';
 import { addRaceDriver } from './driver.ts';
@@ -432,4 +432,14 @@ export function cloneRaceModel(source: RaceModel, color?: string): RaceModel {
     mounts: measureMounts(wheels),
     brake: source.brake ? (cache.get(source.brake) as THREE.MeshStandardMaterial) : undefined,
   };
+}
+
+export function configureChassis(
+  physical: PhysicsCar,
+  id: BmwModelId,
+  mounts: RaceModel['mounts'],
+) {
+  physical.powertrain.model = id;
+  const shape = bmwChassis(id, mounts);
+  physical.configureBody(shape.length, shape.halfWidth, shape.roof);
 }

@@ -1,0 +1,304 @@
+@media (max-width: 1100px) {
+  .pit-nav {
+    gap: 15px;
+  }
+  .pit-nav > * {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  .topright {
+    gap: 4px;
+  }
+  .topright .icon-button {
+    font-size: 9px;
+    padding: 8px;
+  }
+  .route-meta {
+    display: none;
+  }
+  .build {
+    width: 31vw;
+  }
+  .numbers div > span {
+    letter-spacing: 0;
+    font-size: 8px;
+  }
+}
+@media (max-height: 740px) {
+  :root {
+    --rail: 14vh;
+    --dock: 10vh;
+    --bar: 8.5vh;
+  }
+  #tunes {
+    margin: 1.8vh 0;
+  }
+  .finish-picker {
+    margin: 1.5vh 0 0.85vh;
+  }
+  #car-name {
+    font-size: min(5vw, 7vh);
+    margin: 1.2vh 0 2vh;
+  }
+  #car-models button {
+    padding-bottom: 1vh;
+  }
+  .classification {
+    top: 112px;
+  }
+  #classification > div {
+    height: 22px;
+  }
+}
+@media (max-width: 759px) and (orientation: portrait) {
+  :root {
+    --edge: 5vw;
+    --bar: 60px;
+    --dock: 80px;
+    --rail: 100px;
+  }
+  body:not(.racing) .topbar {
+    gap: 10px;
+  }
+  .pit-nav {
+    gap: 12px;
+  }
+  .pit-nav #home,
+  .pit-nav a,
+  .topright #performance,
+  .collection-title span {
+    display: none;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand b {
+    font-size: 18px;
+  }
+  .brand i {
+    width: 19px;
+    height: 14px;
+  }
+  .topright {
+    flex-direction: column;
+  }
+  .topright .icon-button {
+    padding: 3px 5px;
+    font-size: 8px;
+  }
+  .pit-nav > * {
+    font-size: 10px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+  body:not(.racing) .vignette {
+    background: linear-gradient(
+      180deg,
+      #090a0c66,
+      transparent 20%,
+      transparent 29%,
+      #0a0b0efc 43%,
+      #08090c 100%
+    );
+  }
+  #garage .angles {
+    position: static;
+    width: fit-content;
+    margin: 0 auto 13px;
+  }
+  #garage .angles button {
+    padding: 9px 12px;
+  }
+  #garage {
+    top: 39dvh;
+    bottom: var(--dock);
+    overflow-y: auto;
+    pointer-events: auto;
+    background: linear-gradient(transparent, #090a0d 7%);
+    padding: 14px var(--edge) 24px;
+  }
+  .build,
+  .lineup {
+    position: static;
+    transform: none;
+    width: 100%;
+  }
+  #car-name {
+    font-size: clamp(32px, 9vw, 52px);
+    margin: 5px 0 12px;
+  }
+  .numbers {
+    gap: 8vw;
+  }
+  .numbers b {
+    font-size: 23px;
+  }
+  .finish-picker {
+    margin: 14px 0 10px;
+  }
+  #tunes {
+    margin: 14px 0;
+  }
+  #tunes .tune {
+    padding: 10px 0;
+  }
+  #liveries .livery {
+    height: 22px;
+  }
+  .lineup {
+    margin-top: 24px;
+  }
+  #car-models {
+    grid-template-columns: repeat(6, 135px);
+    gap: 9px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 4px 0;
+  }
+  #car-models button {
+    scroll-snap-align: start;
+  }
+  .launch {
+    position: fixed;
+    gap: 8px;
+    padding: 0 12px;
+  }
+  #mini-route,
+  #route > b {
+    display: none;
+  }
+  #route strong {
+    font-size: 17px;
+  }
+  .launch small {
+    font-size: 8px;
+    letter-spacing: 0.8px;
+  }
+  #garage #showcase {
+    font-size: 10px;
+    max-width: 67px;
+  }
+  #garage #start {
+    width: 36vw;
+    justify-content: center;
+    height: 48px;
+    font-size: 19px;
+  }
+  #start b {
+    display: none;
+  }
+  #circuits {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sheet svg {
+    max-height: 55px;
+    margin: 0 0 6px;
+  }
+  .sheet button b {
+    font-size: 15px;
+  }
+  .sheet dl {
+    font-size: 13px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  :root {
+    --bar: 42px;
+    --dock: 56px;
+    --rail: 78px;
+    --edge: 3vw;
+  }
+  .brand b {
+    font-size: 18px;
+  }
+  .brand i {
+    height: 14px;
+    width: 20px;
+  }
+  .pit-nav a,
+  .pit-nav #home,
+  #performance,
+  .collection-title span,
+  .route-meta,
+  #mini-route {
+    display: none;
+  }
+  .topright .icon-button {
+    font-size: 8px;
+    padding: 5px;
+  }
+  #garage .angles {
+    top: calc(var(--bar) + 3px);
+  }
+  #garage .angles button {
+    padding: 4px 8px;
+    font-size: 8px;
+  }
+  .build {
+    width: 38vw;
+    top: var(--bar);
+    bottom: var(--dock);
+    transform: none;
+    overflow-y: auto;
+    padding: 14px 10px 26px 0;
+  }
+  #car-name {
+    font-size: 5vw;
+  }
+  .numbers {
+    gap: 3vw;
+  }
+  #tunes .tune {
+    padding: 8px 0;
+  }
+  .finish-picker {
+    margin: 15px 0 9px;
+  }
+  .lineup {
+    left: 43vw;
+    bottom: calc(var(--dock) + 6px);
+  }
+  #car-models {
+    grid-template-columns: repeat(6, 120px);
+    overflow: auto;
+    padding-top: 3px;
+  }
+  #car-models button {
+    scroll-snap-align: start;
+  }
+  .collection-title {
+    margin: 0;
+    font-size: 9px;
+  }
+  #garage #start {
+    font-size: 16px;
+    width: 28vw;
+  }
+  #garage #showcase {
+    font-size: 10px;
+  }
+  .sheet {
+    padding: 16px;
+  }
+  .sheet h2 {
+    font-size: 30px;
+    margin: 5px 0 12px;
+  }
+  .sheet svg {
+    max-height: 48px;
+  }
+  .sheet p {
+    margin: 6px 0 12px;
+  }
+}
+@media (max-height: 640px) {
+  .classification,
+  .damage-meter {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #garage * {
+    transition: none !important;
+  }
+}

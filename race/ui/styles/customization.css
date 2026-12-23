@@ -1,0 +1,161 @@
+#garage #customize {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 14px;
+  width: 100%;
+  height: clamp(32px, 4.3vh, 48px);
+  margin-top: 1.85vh;
+  border: 1px solid #ffffff42;
+  background: linear-gradient(105deg, #d9e6ff13, #d9e6ff05);
+  color: #fff;
+  font:
+    700 11px Barlow,
+    sans-serif;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+#customize svg,
+#customize b {
+  color: var(--lime);
+}
+#customize b {
+  margin-left: auto;
+  font-size: 17px;
+}
+#garage #customize:hover,
+#customize[aria-expanded='true'] {
+  border-color: var(--lime);
+}
+#garage .editing #customize {
+  background: var(--lime);
+  color: #11151a;
+}
+.editing #customize :is(svg, b) {
+  color: inherit;
+}
+.editing #car-name {
+  font-size: clamp(25px, 3vw, 51px);
+  margin: 1vh 0 1.6vh;
+}
+#individual .finish-picker {
+  margin: 1.7vh 0 0.75vh;
+}
+#individual .segments,
+.custom-colours,
+#plate-row:not([hidden]),
+#rim-choice {
+  display: flex;
+  gap: 6px;
+}
+#individual :is(.segments button, label) {
+  border: 1px solid #ffffff30;
+  background: #141920c9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: clamp(31px, 4.1vh, 44px);
+  font:
+    700 10px Barlow,
+    sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  gap: 9px;
+  cursor: pointer;
+}
+#individual label[hidden] {
+  display: none;
+}
+#individual .segments button.active {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #dfff4212;
+}
+#individual input[type='color'] {
+  width: 28px;
+  height: 24px;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+}
+#individual input::-webkit-color-swatch {
+  border: 1px solid #ffffff44;
+}
+#plate-row .segments {
+  flex: 3;
+}
+#digits {
+  color: var(--lime);
+}
+#digits input {
+  width: 2.1em;
+  background: transparent;
+  color: white;
+  border: 0;
+  border-bottom: 1px solid #ffffff66;
+  text-align: center;
+  font: var(--display);
+  font-size: 19px;
+}
+#rim-choice {
+  justify-content: space-between;
+  padding: 3px;
+}
+#rim-choice button {
+  width: 9%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  font-size: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #10161b 11%, transparent 14% 48%, #090d16 51% 58%, transparent 61%),
+    conic-gradient(
+      var(--metal),
+      #fff8,
+      var(--metal),
+      #0007,
+      var(--metal),
+      #fff9,
+      var(--metal),
+      #0005,
+      var(--metal)
+    ),
+    var(--metal);
+  box-shadow: inset 0 0 0 1px #ffffff5c;
+}
+#rim-choice button.active {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+#garage #reset-individual {
+  color: #c0c9d4;
+  font:
+    500 12px Barlow,
+    sans-serif;
+  margin-top: 1.6vh;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#garage #reset-individual:hover {
+  color: var(--lime);
+}
+@media (min-width: 760px) and (min-height: 561px) {
+  .build {
+    max-height: calc(100dvh - var(--bar) - var(--dock) - var(--rail) - 7vh);
+    overflow: auto;
+    scrollbar-width: thin;
+    padding: 6px;
+  }
+  #car-name {
+    font-size: min(5vw, 7vh);
+    margin: 1.25vh 0 1.65vh;
+  }
+  #tunes {
+    margin: 1.5vh 0 1.7vh;
+  }
+  .build .finish-picker {
+    margin: 1.5vh 0 0.85vh;
+  }
+}

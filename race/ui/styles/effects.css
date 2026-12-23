@@ -1,0 +1,325 @@
+.nitro-cluster {
+  position: absolute;
+  bottom: 67px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, 27vw);
+  filter: drop-shadow(0 3px 9px #00111dcc);
+}
+.nitro-cluster > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+.nitro-cluster b {
+  font:
+    700 14px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 3px;
+  color: #93eaff;
+}
+.nitro-cluster span {
+  font-size: 7px;
+  letter-spacing: 1.5px;
+  color: #bbd4db;
+}
+.nitro-track {
+  height: 9px;
+  background: #132935b8;
+  transform: skew(-18deg);
+  border: 1px solid #89d9f440;
+  padding: 2px;
+}
+.nitro-track i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #2399e4, #94efff);
+  box-shadow: 0 0 12px #39cfff50;
+  transition: width 0.08s linear;
+}
+.boosting .nitro-cluster {
+  filter: drop-shadow(0 0 15px #35c7ff88);
+}
+.boosting #nitro-label {
+  color: #eefcff;
+}
+.nitro-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, #109edc38 100%);
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 2;
+}
+.boosting .nitro-vignette {
+  opacity: 1;
+}
+#impact-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 24%, #e5542e99);
+  opacity: 0;
+  z-index: 4;
+}
+.damage-meter {
+  position: absolute;
+  left: 34px;
+  bottom: 62px;
+  width: 142px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  transform: translateY(-175px);
+  font-size: 7px;
+  letter-spacing: 1.1px;
+  color: #cbd5d8;
+}
+.damage-meter b {
+  font:
+    500 13px 'Barlow Condensed',
+    sans-serif;
+  color: #e3e6df;
+}
+.damage-meter > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 23px;
+  height: 2px;
+  background: #e2e8dd33;
+}
+.damage-meter i {
+  display: block;
+  height: 100%;
+  background: #b0cbd1;
+  width: 100%;
+  transition: width 0.15s;
+}
+.damage-meter.critical b {
+  color: #f78b69;
+}
+.damage-meter.critical i {
+  background: #ef845f;
+}
+.cinematic-intro .nitro-cluster,
+.cinematic-intro .damage-meter {
+  opacity: 0;
+}
+.touch-controls .touch-special {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.touch-controls button[data-drive='nitro'] {
+  height: 43px;
+  background: #2586b8bb;
+  border-color: #70d6ff88;
+  color: #def7ff;
+  font-size: 9px;
+}
+.touch-controls button[data-drive='nitro'].pressed {
+  background: #8be5ff;
+  color: #123344;
+}
+@media (max-width: 1000px) {
+  .nitro-cluster {
+    bottom: 128px;
+    left: 20px;
+    transform: none;
+    width: 145px;
+  }
+  .nitro-cluster b {
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  .nitro-cluster span {
+    display: none;
+  }
+  .nitro-track {
+    height: 7px;
+  }
+  .damage-meter {
+    left: 20px;
+    bottom: 320px;
+    width: 114px;
+    transform: none;
+    font-size: 6px;
+  }
+  .touch-controls .touch-special button[data-drive='handbrake'] {
+    height: 33px;
+  }
+  .touch-controls .touch-special {
+    gap: 5px;
+  }
+  .boosting .nitro-vignette {
+    opacity: 0.6;
+  }
+}
+@media (max-height: 580px) {
+  .nitro-cluster {
+    left: 50%;
+    bottom: 92px;
+    transform: translateX(-50%);
+    width: 180px;
+  }
+  .damage-meter {
+    left: 20px;
+    bottom: 235px;
+    width: 115px;
+  }
+  .touch-controls .touch-special {
+    display: flex;
+  }
+  .touch-controls .touch-special button[data-drive='nitro'] {
+    height: 34px;
+  }
+  .touch-controls .touch-special button[data-drive='handbrake'] {
+    height: 26px;
+  }
+}
+
+/* Peripheral streaks animate independently from the world simulation. */
+.nitro-vignette::after {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  opacity: 0.45;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 6deg,
+    #b5f4ff99 6.1deg 6.25deg,
+    transparent 6.4deg 13deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 30%, #000 78%);
+  animation: nitro-streak 0.22s linear infinite;
+}
+@keyframes nitro-streak {
+  from {
+    transform: scale(0.92);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}
+.stunt-bars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+.stunt-bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #03080d;
+  transition: height 0.24s ease;
+}
+.stunt-bars i:first-child {
+  top: 0;
+}
+.stunt-bars i:last-child {
+  bottom: 0;
+}
+.stunt-cinematic .stunt-bars i {
+  height: 3.2vh;
+}
+.stunt-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 15%;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  text-align: center;
+  z-index: 45;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+  text-shadow: 0 4px 22px #001a;
+}
+.stunt-hud:not(.visible) {
+  visibility: hidden;
+}
+.stunt-hud.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.stunt-hud small {
+  display: block;
+  color: #7ceeff;
+  font-size: 11px;
+  letter-spacing: 5px;
+  font-weight: 700;
+}
+.stunt-hud strong {
+  display: block;
+  font:
+    700 clamp(25px, 4vw, 54px)/1.3 'Barlow Condensed',
+    sans-serif;
+  font-style: italic;
+  color: #fff;
+  white-space: nowrap;
+}
+.stunt-hud strong b {
+  color: #84f4ff;
+}
+.stunt-hud span {
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #d5e5ea;
+}
+.stunt-cinematic .speed-cluster,
+.stunt-cinematic .classification,
+.stunt-cinematic .map-wrap {
+  opacity: 0.2;
+}
+body:not(.racing) .stunt-hud,
+body:not(.racing) .stunt-bars {
+  display: none;
+}
+.classification {
+  max-height: 45vh;
+  overflow: hidden;
+}
+.classification > div > div {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.classification {
+  max-height: 48vh;
+  overflow: hidden;
+}
+.classification #classification > div {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.tune.active {
+  border-color: #48b9ff;
+}
+#countdown.pop {
+  animation: countdown-pop 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes countdown-pop {
+  0% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}

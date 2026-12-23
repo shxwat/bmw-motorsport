@@ -1,3 +1,4 @@
+import { readSetting, saveSetting } from '../storage.ts';
 import * as THREE from 'three';
 import type { BmwModelId, RaceModel } from './roster.ts';
 import { LIVERIES, type LiveryId } from './livery.ts';
@@ -42,15 +43,13 @@ function key(id: BmwModelId) {
 }
 export function loadBuild(id: BmwModelId) {
   try {
-    return readBuild(JSON.parse(localStorage.getItem(key(id)) || 'null'));
+    return readBuild(JSON.parse(readSetting(key(id)) || 'null'));
   } catch {
     return readBuild(null);
   }
 }
 export function saveBuild(id: BmwModelId, build: Build) {
-  try {
-    localStorage.setItem(key(id), JSON.stringify(build));
-  } catch {}
+  saveSetting(key(id), JSON.stringify(build));
 }
 
 // Each source exporter labels its wheel inserts differently. Resolve them once

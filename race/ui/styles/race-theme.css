@@ -1,0 +1,181 @@
+body.racing .pit-nav,
+body.racing .brand,
+body.racing .keyboard-help {
+  display: none;
+}
+body.racing .topbar {
+  inset: auto auto 14px 26px;
+  padding: 0;
+}
+body.racing .topright .icon-button {
+  font-size: 9px;
+  background: #080a0fa3;
+  padding: 8px 10px;
+}
+body.racing .vignette {
+  background: linear-gradient(
+    180deg,
+    #0306119c 0%,
+    transparent 24%,
+    transparent 66%,
+    #04070fab 100%
+  );
+}
+body.racing .race-top {
+  top: 4vh;
+  left: 3vw;
+  right: 3vw;
+}
+body.racing .position > b,
+body.racing .race-timing b,
+.speed > b,
+.gear b,
+#countdown {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-style: italic;
+}
+body.racing .position > b {
+  font-size: 72px;
+  color: var(--lime);
+}
+.position small {
+  color: #fff;
+  font-size: 25px;
+}
+body.racing .race-timing {
+  border: 0;
+}
+body.racing .race-timing b {
+  font-size: 32px;
+}
+.race-timing span,
+.position > span,
+.speed > span,
+.speed-cluster p,
+.map-wrap > span,
+.classification > span,
+.nitro-cluster span {
+  font-size: 10px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: 1.4px;
+}
+.classification {
+  top: calc(4vh + 110px);
+  left: 3vw;
+  width: 184px;
+}
+#classification > div {
+  background: #090c12ad;
+  font-size: 11px;
+  height: 28px;
+  transform: skew(-5deg);
+}
+#classification .is-player {
+  background: var(--lime);
+  color: #11151a;
+}
+#classification em {
+  font-size: 13px;
+}
+#commentary {
+  top: 4vh;
+}
+#commentary span {
+  background: var(--lime);
+  color: #0b1014;
+}
+#commentary p {
+  font-size: 16px;
+}
+#notice {
+  top: calc(4vh + 54px);
+  font-weight: 700;
+  color: white;
+}
+body.racing .race-actions button {
+  font-weight: 700;
+  font-size: 10px;
+  padding: 9px 11px;
+  background: #080a0fa3;
+}
+.speed > b {
+  font-size: clamp(80px, 11vh, 126px);
+  line-height: 0.92;
+}
+.gear b,
+.nitro-cluster b,
+.intro-kicker {
+  color: var(--lime);
+}
+.lap-progress i,
+.nitro-track i {
+  background: var(--lime);
+  box-shadow: 0 0 10px #e2ff4450;
+}
+.rpm-track,
+.nitro-track {
+  height: 11px;
+  transform: skew(-16deg);
+  padding: 0;
+  border: none;
+  background: #fff3;
+  mask: repeating-linear-gradient(90deg, #000 0 4%, transparent 4% 5%);
+}
+.rpm-track > div {
+  background: linear-gradient(90deg, white 50%, var(--lime) 80%, #ff512e);
+}
+.map-wrap {
+  opacity: 1;
+}
+.cinematic-intro #race-hud {
+  visibility: hidden;
+}
+.intro-titles h2 {
+  font: var(--display);
+  font-size: clamp(40px, 6vw, 102px);
+  text-transform: uppercase;
+}
+.modal {
+  background: #05070999;
+  backdrop-filter: blur(12px);
+}
+.modal .modal-card {
+  width: 480px;
+  max-height: 92dvh;
+  overflow: auto;
+  background: linear-gradient(135deg, #23272dfc, #0c0e13);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--lime);
+  padding: clamp(18px, 3vh, 38px);
+}
+.modal-card .eyebrow {
+  text-transform: uppercase;
+}
+.modal-card h2 {
+  font-size: clamp(42px, 6vh, 72px);
+  margin-bottom: 8px;
+}
+.modal-card > p {
+  font-size: 14px;
+  color: #d1d6df;
+  margin: 0 0 18px;
+}
+#results {
+  max-height: 37vh;
+  overflow: auto;
+  line-height: 2.2;
+  font-size: 13px;
+}
+#results > div {
+  padding: 0 10px;
+}
+#results .you {
+  background: var(--lime);
+  font-weight: bold;
+  color: #0d0e12;
+}
+.modal-card button:hover {
+  filter: brightness(1.25);
+}

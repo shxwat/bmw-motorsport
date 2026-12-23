@@ -10,6 +10,7 @@ const output = path.resolve('qa/verification', phase);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: process.env.HEADED !== '1',
+  channel: process.env.GAME_BROWSER_CHANNEL,
   args: [
     '--enable-gpu',
     '--use-gl=angle',
