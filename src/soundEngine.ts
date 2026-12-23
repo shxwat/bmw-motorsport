@@ -23,7 +23,9 @@ class SoundEngine {
 
   private init() {
     if (this.isInitialized && this.ctx) return;
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (AudioContextClass) {
       this.ctx = new AudioContextClass();
       this.isInitialized = true;
@@ -114,7 +116,9 @@ class SoundEngine {
     this.revVoice = voice;
     // Clear the handle when it ends on its own, so a later press isn't trying
     // to fade out a node that has already stopped.
-    src.onended = () => { if (this.revVoice === voice) this.revVoice = null; };
+    src.onended = () => {
+      if (this.revVoice === voice) this.revVoice = null;
+    };
     return wallDuration;
   }
 
@@ -178,8 +182,10 @@ class SoundEngine {
     // tail of upper harmonics is what gives it grain instead of purity.
     const real = new Float32Array(17);
     const imag = new Float32Array(17);
-    const weights = [0, 1.0, 0.82, 0.66, 0.72, 0.44, 0.5, 0.3, 0.34,
-                     0.22, 0.24, 0.16, 0.17, 0.11, 0.12, 0.08, 0.09];
+    const weights = [
+      0, 1.0, 0.82, 0.66, 0.72, 0.44, 0.5, 0.3, 0.34, 0.22, 0.24, 0.16, 0.17, 0.11, 0.12, 0.08,
+      0.09,
+    ];
     for (let i = 0; i < weights.length; i++) imag[i] = weights[i];
     const wave = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
 
@@ -273,7 +279,9 @@ class SoundEngine {
       // Crackles thin out as the revs fall away.
       g.gain.setValueAtTime(0.34 * (1 - i / 10), t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
       src.start(t);
       src.stop(t + len);
     }

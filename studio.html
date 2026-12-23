@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
     <title>BMW F90 M5 Competition — 3D Interactive Studio</title>
     <style>
       :root {
@@ -16,10 +19,15 @@
         --text-primary: #f8fafc;
         --text-secondary: #94a3b8;
       }
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0; padding: 0;
-        width: 100vw; height: 100vh;
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
         background: var(--bg-color);
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         color: var(--text-primary);
@@ -27,25 +35,64 @@
         user-select: none;
         touch-action: none;
       }
-      #stage { width: 100vw; height: 100vh; touch-action: none; }
-      canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-      canvas:active { cursor: grabbing; }
+      #stage {
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
 
       #hud {
-        position: fixed; left: 18px; top: 18px;
-        font: 11px/1.4 monospace; color: var(--text-secondary);
-        z-index: 10; pointer-events: none; opacity: 0.95;
+        position: fixed;
+        left: 18px;
+        top: 18px;
+        font: 11px/1.4 monospace;
+        color: var(--text-secondary);
+        z-index: 10;
+        pointer-events: none;
+        opacity: 0.95;
         background: rgba(10, 12, 16, 0.65);
         padding: 10px 14px;
         border-radius: 8px;
         border: 1px solid rgba(255, 255, 255, 0.1);
         backdrop-filter: blur(10px);
       }
-      .hud-title { font-weight: 800; color: var(--accent-silver); font-size: 14px; margin-bottom: 4px; letter-spacing: 1px; }
-      .hud-badge { display: inline-block; background: linear-gradient(90deg, var(--accent-blue), var(--accent-violet), var(--accent-red)); color: #ffffff; font-size: 9px; padding: 1px 5px; border-radius: 3px; font-weight: 800; margin-left: 6px; }
+      .hud-title {
+        font-weight: 800;
+        color: var(--accent-silver);
+        font-size: 14px;
+        margin-bottom: 4px;
+        letter-spacing: 1px;
+      }
+      .hud-badge {
+        display: inline-block;
+        background: linear-gradient(
+          90deg,
+          var(--accent-blue),
+          var(--accent-violet),
+          var(--accent-red)
+        );
+        color: #ffffff;
+        font-size: 9px;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-weight: 800;
+        margin-left: 6px;
+      }
 
       #control-panel {
-        position: fixed; right: 18px; top: 18px;
+        position: fixed;
+        right: 18px;
+        top: 18px;
         width: 240px;
         background: var(--panel-bg);
         backdrop-filter: blur(16px);
@@ -54,38 +101,90 @@
         border-radius: 12px;
         padding: 14px;
         z-index: 20;
-        display: flex; flex-direction: column; gap: 10px;
-        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.8), 0 0 20px rgba(28, 63, 148, 0.18);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow:
+          0 12px 35px rgba(0, 0, 0, 0.8),
+          0 0 20px rgba(28, 63, 148, 0.18);
       }
 
-      .panel-header { border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; }
-      .panel-title { font-size: 14px; font-weight: 800; color: var(--text-primary); line-height: 1.2; letter-spacing: 0.5px; }
-      .panel-subtitle { font-size: 10px; color: #6d93e8; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; margin-top: 2px; }
+      .panel-header {
+        border-bottom: 1px solid var(--panel-border);
+        padding-bottom: 8px;
+      }
+      .panel-title {
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--text-primary);
+        line-height: 1.2;
+        letter-spacing: 0.5px;
+      }
+      .panel-subtitle {
+        font-size: 10px;
+        color: #6d93e8;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        margin-top: 2px;
+      }
 
-      .section-group { display: flex; flex-direction: column; gap: 5px; }
-      .section-label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); letter-spacing: 0.6px; }
+      .section-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .section-label {
+        font-size: 9.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        letter-spacing: 0.6px;
+      }
 
       .svg-icon {
-        width: 13px; height: 13px; fill: none; stroke: currentColor;
-        stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-        display: inline-block; vertical-align: middle;
+        width: 13px;
+        height: 13px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        display: inline-block;
+        vertical-align: middle;
       }
 
-      .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-      .btn-full { width: 100%; }
+      .btn-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      .btn-full {
+        width: 100%;
+      }
       .btn {
         padding: 7px 9px;
         background: rgba(255, 255, 255, 0.05);
         border: 1px solid var(--panel-border);
         border-radius: 6px;
         color: var(--text-primary);
-        font-size: 10.5px; font-weight: 600;
-        cursor: pointer; transition: all 0.15s ease;
-        display: flex; align-items: center; justify-content: center; gap: 5px;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
         text-align: center;
       }
-      .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.3); }
-      .btn:active { transform: scale(0.97); }
+      .btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.3);
+      }
+      .btn:active {
+        transform: scale(0.97);
+      }
 
       .btn-explode {
         background: rgba(28, 63, 148, 0.22);
@@ -105,9 +204,16 @@
         color: #fca5a5;
         font-weight: 700;
       }
-      .btn-flame:hover { background: rgba(200, 16, 46, 0.35); color: #ffffff; }
+      .btn-flame:hover {
+        background: rgba(200, 16, 46, 0.35);
+        color: #ffffff;
+      }
 
-      .btn-action { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); color: #f8fafc; }
+      .btn-action {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.2);
+        color: #f8fafc;
+      }
 
       .btn-preset.active {
         background: rgba(28, 63, 148, 0.3);
@@ -116,29 +222,76 @@
         font-weight: 700;
       }
 
-      .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--text-primary); }
-      .toggle-row input[type=checkbox] { cursor: pointer; width: 13px; height: 13px; accent-color: var(--accent-blue); margin: 0; }
-      .toggle-row input[type=color] {
-        cursor: pointer; width: 46px; height: 20px; padding: 0; margin: 0;
-        background: transparent; border: 1px solid var(--panel-border); border-radius: 5px;
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10.5px;
+        color: var(--text-primary);
       }
-      .toggle-row input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; }
-      .toggle-row input[type=color]::-webkit-color-swatch { border: none; border-radius: 3px; }
-      .swatch-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+      .toggle-row input[type='checkbox'] {
+        cursor: pointer;
+        width: 13px;
+        height: 13px;
+        accent-color: var(--accent-blue);
+        margin: 0;
+      }
+      .toggle-row input[type='color'] {
+        cursor: pointer;
+        width: 46px;
+        height: 20px;
+        padding: 0;
+        margin: 0;
+        background: transparent;
+        border: 1px solid var(--panel-border);
+        border-radius: 5px;
+      }
+      .toggle-row input[type='color']::-webkit-color-swatch-wrapper {
+        padding: 2px;
+      }
+      .toggle-row input[type='color']::-webkit-color-swatch {
+        border: none;
+        border-radius: 3px;
+      }
+      .swatch-row {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 5px;
+      }
       .swatch {
-        height: 20px; border-radius: 5px; cursor: pointer;
-        border: 1px solid var(--panel-border); padding: 0;
-        transition: transform 0.12s ease, border-color 0.12s ease;
+        height: 20px;
+        border-radius: 5px;
+        cursor: pointer;
+        border: 1px solid var(--panel-border);
+        padding: 0;
+        transition:
+          transform 0.12s ease,
+          border-color 0.12s ease;
       }
-      .swatch:hover { transform: translateY(-1px); }
-      .swatch.active { border-color: #ffffff; box-shadow: 0 0 0 1px rgba(255,255,255,0.5); }
+      .swatch:hover {
+        transform: translateY(-1px);
+      }
+      .swatch.active {
+        border-color: #ffffff;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+      }
 
       .key-info {
-        font-size: 9px; color: var(--text-secondary);
-        border-top: 1px solid var(--panel-border); padding-top: 8px;
-        display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+        font-size: 9px;
+        color: var(--text-secondary);
+        border-top: 1px solid var(--panel-border);
+        padding-top: 8px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
       }
-      .key-tag { background: rgba(255,255,255,0.12); padding: 1px 4px; border-radius: 3px; font-family: monospace; color: var(--text-primary); }
+      .key-tag {
+        background: rgba(255, 255, 255, 0.12);
+        padding: 1px 4px;
+        border-radius: 3px;
+        font-family: monospace;
+        color: var(--text-primary);
+      }
     </style>
   </head>
   <body>
@@ -147,7 +300,9 @@
       <div class="hud-title">BMW F90 M5 COMPETITION <span class="hud-badge">S63 xDrive</span></div>
       <div>Engine: 4.4L Twin-Turbo V8 S63 • 617 HP</div>
       <div>FPS: <span id="fps-val">60</span> • Status: <span id="status-val">Idle</span></div>
-      <div style="font-size: 9px; color: #6d93e8; margin-top: 4px;">Drag to Rotate • Scroll to Zoom</div>
+      <div style="font-size: 9px; color: #6d93e8; margin-top: 4px">
+        Drag to Rotate • Scroll to Zoom
+      </div>
     </div>
 
     <div id="control-panel">
@@ -158,7 +313,9 @@
 
       <div class="section-group">
         <button id="btn-explode-toggle" class="btn btn-explode btn-full">
-          <svg class="svg-icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          <svg class="svg-icon" viewBox="0 0 24 24">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
           Disassemble Car
         </button>
       </div>
@@ -167,21 +324,43 @@
         <div class="section-label">Interactive Actions</div>
         <div class="btn-grid">
           <button id="btn-rev" class="btn btn-action">
-            <svg class="svg-icon" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+            <svg class="svg-icon" viewBox="0 0 24 24">
+              <path
+                d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+              ></path>
+            </svg>
             Rev V8
           </button>
           <button id="btn-drift" class="btn btn-action">
-            <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg>
+            <svg class="svg-icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="m4.93 4.93 4.24 4.24"></path>
+              <path d="m14.83 9.17 4.24-4.24"></path>
+              <path d="m14.83 14.83 4.24 4.24"></path>
+              <path d="m9.17 14.83-4.24 4.24"></path>
+            </svg>
             Donut
           </button>
         </div>
         <div class="btn-grid">
           <button id="btn-flame" class="btn btn-flame btn-full">
-            <svg class="svg-icon" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+            <svg class="svg-icon" viewBox="0 0 24 24">
+              <path
+                d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+              ></path>
+            </svg>
             Exhaust Flame
           </button>
           <button id="btn-headlights" class="btn btn-full">
-            <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
+            <svg class="svg-icon" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+            </svg>
             Headlights
           </button>
         </div>

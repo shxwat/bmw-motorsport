@@ -1,11 +1,13 @@
-import {advanceWheel,setWheelMotion} from '../src/wheel-motion.ts';
+import {
+  createM5StudioLights,
+  createM5StudioEnvironment,
+  frameM5Camera,
+} from './studio-lighting.ts';
+import { advanceWheel, setWheelMotion } from '../src/wheel-motion.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   createM5BossModel,
-  createM5StudioLights,
-  createM5StudioEnvironment,
-  frameM5Camera,
   type ProceduralModelRuntime,
   type PaintPreset,
 } from '../src/createM5Model.ts';
@@ -15,10 +17,11 @@ const stage = document.getElementById('stage')!;
 const fpsVal = document.getElementById('fps-val')!;
 const statusVal = document.getElementById('status-val')!;
 
-// -----------------------------------------------------------------------------
-// WebGL Renderer Setup
-// -----------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  preserveDrawingBuffer: true,
+});
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
@@ -34,13 +37,10 @@ scene.fog = new THREE.Fog(0x07080c, 14, 30);
 const envTex = createM5StudioEnvironment(renderer);
 scene.environment = envTex;
 
-// -----------------------------------------------------------------------------
-// Model & Runtime Setup
-// -----------------------------------------------------------------------------
 const model = createM5BossModel({ castShadow: false, receiveShadow: false, preset: 'alpinewhite' });
 scene.add(model);
 
-const runtime = (model.userData as any).sculptRuntime as ProceduralModelRuntime;
+const runtime = model.userData.sculptRuntime as ProceduralModelRuntime;
 const parts = runtime.parts;
 const subAssemblies = runtime.subAssemblies;
 
@@ -54,9 +54,6 @@ scene.add(flameLight);
 const center = new THREE.Vector3(0, 0.5, 0);
 const groundY = 0;
 
-// -----------------------------------------------------------------------------
-// Studio Floor
-// -----------------------------------------------------------------------------
 // Floor ring, swept through the M tri-colour rather than a single flat blue.
 // Built as three arcs so the colours are actual geometry — a gradient would
 // need a texture, and this reads cleaner at a glancing viewing angle.
@@ -66,8 +63,12 @@ M_TRI.forEach((color, i) => {
   const arc = new THREE.Mesh(
     new THREE.RingGeometry(3.58, 3.68, 64, 1, (i * Math.PI * 2) / 3, (Math.PI * 2) / 3),
     new THREE.MeshBasicMaterial({
-      color, side: THREE.DoubleSide, transparent: true, opacity: 0.42, toneMapped: false,
-    })
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.42,
+      toneMapped: false,
+    }),
   );
   floorRing.add(arc);
 });
@@ -81,21 +82,25 @@ scene.add(floorRing);
   const guide = new THREE.Mesh(
     new THREE.RingGeometry(r, r + 0.02, 96),
     new THREE.MeshBasicMaterial({
-      color: 0x8fa4c4, side: THREE.DoubleSide, transparent: true, opacity: 0.12,
-    })
+      color: 0x8fa4c4,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.12,
+    }),
   );
   guide.rotation.x = -Math.PI / 2;
   guide.position.set(0, groundY + 0.008, 0);
   scene.add(guide);
 });
 
-// -----------------------------------------------------------------------------
-// DRIFT SKID MARKS SYSTEM
-// -----------------------------------------------------------------------------
 const skidGroup = new THREE.Group();
 scene.add(skidGroup);
 const matSkidMark = new THREE.MeshBasicMaterial({
-  color: 0x0a0a0c, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide,
+  color: 0x0a0a0c,
+  transparent: true,
+  opacity: 0.75,
+  depthWrite: false,
+  side: THREE.DoubleSide,
 });
 
 // Marks are aligned to the direction of travel and the cap is high enough to
@@ -118,15 +123,16 @@ function spawnSkidMarks(rearWheelPoints: THREE.Vector3[], heading: number) {
   });
 }
 
-// -----------------------------------------------------------------------------
-// 1. BLUEPRINT GUIDELINES FOR DISASSEMBLY
-// -----------------------------------------------------------------------------
 const assemblyLinesGroup = new THREE.Group();
 assemblyLinesGroup.visible = false;
 scene.add(assemblyLinesGroup);
 
 const matBlueprintLine = new THREE.LineDashedMaterial({
-  color: 0x0653d9, dashSize: 0.06, gapSize: 0.04, transparent: true, opacity: 0.75,
+  color: 0x0653d9,
+  dashSize: 0.06,
+  gapSize: 0.04,
+  transparent: true,
+  opacity: 0.75,
 });
 
 const lineGeometries: THREE.BufferGeometry[] = [];
@@ -154,9 +160,6 @@ function updateAssemblyBlueprintLines(progress: number) {
   matBlueprintLine.opacity = Math.min(1.0, progress * 1.5);
 }
 
-// -----------------------------------------------------------------------------
-// 2. EXHAUST SMOKE, TIRE BURNOUT & BACKFIRE FLAME PARTICLE SYSTEM
-// -----------------------------------------------------------------------------
 const particleGroup = new THREE.Group();
 scene.add(particleGroup);
 
@@ -171,7 +174,7 @@ function createSmokeTexture(): THREE.CanvasTexture {
     const r = Math.random() * size * 0.22;
     const cx = size / 2 + Math.cos(a) * r;
     const cy = size / 2 + Math.sin(a) * r;
-    const rad = size * (0.10 + Math.random() * 0.16);
+    const rad = size * (0.1 + Math.random() * 0.16);
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
     g.addColorStop(0, 'rgba(255,255,255,0.30)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -208,8 +211,11 @@ const smokeTex = createSmokeTexture();
 const flameTex = createFlameTexture();
 
 const FLAME_RAMP = [
-  new THREE.Color(0xfff8dc), new THREE.Color(0xffd166), new THREE.Color(0xff8c1a),
-  new THREE.Color(0xe0350a), new THREE.Color(0x3d0703),
+  new THREE.Color(0xfff8dc),
+  new THREE.Color(0xffd166),
+  new THREE.Color(0xff8c1a),
+  new THREE.Color(0xe0350a),
+  new THREE.Color(0x3d0703),
 ];
 
 function sampleFlameColor(t: number, out: THREE.Color) {
@@ -220,21 +226,45 @@ function sampleFlameColor(t: number, out: THREE.Color) {
 
 type ParticleKind = 'flame' | 'exhaust' | 'tire';
 type Particle = {
-  sprite: THREE.Sprite; mat: THREE.SpriteMaterial; vel: THREE.Vector3;
-  life: number; maxLife: number; kind: ParticleKind;
-  scale: number; growth: number; drag: number; buoyancy: number; peakOpacity: number; spin: number;
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  kind: ParticleKind;
+  scale: number;
+  growth: number;
+  drag: number;
+  buoyancy: number;
+  peakOpacity: number;
+  spin: number;
 };
 
 const PARTICLE_COUNT = 260;
 const particlePool: Particle[] = [];
 for (let i = 0; i < PARTICLE_COUNT; i++) {
-  const mat = new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false });
+  const mat = new THREE.SpriteMaterial({
+    map: smokeTex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
   const sprite = new THREE.Sprite(mat);
   sprite.visible = false;
   particleGroup.add(sprite);
   particlePool.push({
-    sprite, mat, vel: new THREE.Vector3(), life: 0, maxLife: 1, kind: 'exhaust',
-    scale: 0.1, growth: 1, drag: 1, buoyancy: 0, peakOpacity: 0.4, spin: 0,
+    sprite,
+    mat,
+    vel: new THREE.Vector3(),
+    life: 0,
+    maxLife: 1,
+    kind: 'exhaust',
+    scale: 0.1,
+    growth: 1,
+    drag: 1,
+    buoyancy: 0,
+    peakOpacity: 0.4,
+    spin: 0,
   });
 }
 
@@ -262,18 +292,31 @@ function spawnFlame(origin: THREE.Vector3, dir: THREE.Vector3, core = false) {
   p.sprite.position.y += rand(-0.005, 0.005);
   if (core) {
     p.vel.copy(dir).multiplyScalar(rand(0.6, 1.4));
-    p.maxLife = rand(0.06, 0.12); p.scale = rand(0.06, 0.10); p.growth = rand(0.2, 0.5);
-    p.drag = 4.0; p.buoyancy = 0.1; p.spin = 0;
+    p.maxLife = rand(0.06, 0.12);
+    p.scale = rand(0.06, 0.1);
+    p.growth = rand(0.2, 0.5);
+    p.drag = 4.0;
+    p.buoyancy = 0.1;
+    p.spin = 0;
   } else {
     // Shoot straight out along exhaust direction (+Z) with zero sideways deflection
     p.vel.copy(dir).multiplyScalar(rand(3.5, 6.0));
-    p.vel.x += rand(-0.08, 0.08); p.vel.y += rand(-0.05, 0.12);
-    p.maxLife = rand(0.10, 0.20); p.scale = rand(0.04, 0.07); p.growth = rand(0.6, 1.2);
-    p.drag = 6.0; p.buoyancy = 0.5; p.spin = rand(-3, 3);
+    p.vel.x += rand(-0.08, 0.08);
+    p.vel.y += rand(-0.05, 0.12);
+    p.maxLife = rand(0.1, 0.2);
+    p.scale = rand(0.04, 0.07);
+    p.growth = rand(0.6, 1.2);
+    p.drag = 6.0;
+    p.buoyancy = 0.5;
+    p.spin = rand(-3, 3);
   }
-  p.life = 0; p.peakOpacity = 1.0;
-  p.mat.map = flameTex; p.mat.blending = THREE.AdditiveBlending;
-  p.sprite.renderOrder = 6; p.mat.needsUpdate = true; p.sprite.visible = true;
+  p.life = 0;
+  p.peakOpacity = 1.0;
+  p.mat.map = flameTex;
+  p.mat.blending = THREE.AdditiveBlending;
+  p.sprite.renderOrder = 6;
+  p.mat.needsUpdate = true;
+  p.sprite.visible = true;
 }
 
 function spawnExhaustSmoke(origin: THREE.Vector3, dir: THREE.Vector3) {
@@ -284,11 +327,22 @@ function spawnExhaustSmoke(origin: THREE.Vector3, dir: THREE.Vector3) {
   p.sprite.position.x += rand(-0.02, 0.02);
   p.sprite.position.y += rand(-0.02, 0.02);
   p.vel.copy(dir).multiplyScalar(rand(1.8, 3.6));
-  p.vel.x += rand(-0.28, 0.28); p.vel.y += rand(-0.05, 0.3);
-  p.maxLife = rand(1.1, 2.0); p.life = 0; p.scale = rand(0.08, 0.14); p.growth = rand(0.7, 1.2);
-  p.drag = 2.0; p.buoyancy = 0.45; p.peakOpacity = rand(0.14, 0.26); p.spin = rand(-1.1, 1.1);
-  p.mat.map = smokeTex; p.mat.blending = THREE.NormalBlending; p.mat.color.setHex(0x8d959f);
-  p.sprite.renderOrder = 5; p.mat.needsUpdate = true; p.sprite.visible = true;
+  p.vel.x += rand(-0.28, 0.28);
+  p.vel.y += rand(-0.05, 0.3);
+  p.maxLife = rand(1.1, 2.0);
+  p.life = 0;
+  p.scale = rand(0.08, 0.14);
+  p.growth = rand(0.7, 1.2);
+  p.drag = 2.0;
+  p.buoyancy = 0.45;
+  p.peakOpacity = rand(0.14, 0.26);
+  p.spin = rand(-1.1, 1.1);
+  p.mat.map = smokeTex;
+  p.mat.blending = THREE.NormalBlending;
+  p.mat.color.setHex(0x8d959f);
+  p.sprite.renderOrder = 5;
+  p.mat.needsUpdate = true;
+  p.sprite.visible = true;
 }
 
 function spawnTireSmoke(origin: THREE.Vector3, outward: number) {
@@ -299,10 +353,20 @@ function spawnTireSmoke(origin: THREE.Vector3, outward: number) {
   p.sprite.position.x += rand(-0.08, 0.08);
   p.sprite.position.z += rand(-0.12, 0.12);
   p.vel.set(outward * rand(0.4, 1.5), rand(0.25, 0.8), rand(1.2, 3.0));
-  p.maxLife = rand(1.4, 2.6); p.life = 0; p.scale = rand(0.12, 0.2); p.growth = rand(1.3, 2.1);
-  p.drag = 1.5; p.buoyancy = 0.7; p.peakOpacity = rand(0.2, 0.36); p.spin = rand(-0.9, 0.9);
-  p.mat.map = smokeTex; p.mat.blending = THREE.NormalBlending; p.mat.color.setHex(0xd8dee6);
-  p.sprite.renderOrder = 5; p.mat.needsUpdate = true; p.sprite.visible = true;
+  p.maxLife = rand(1.4, 2.6);
+  p.life = 0;
+  p.scale = rand(0.12, 0.2);
+  p.growth = rand(1.3, 2.1);
+  p.drag = 1.5;
+  p.buoyancy = 0.7;
+  p.peakOpacity = rand(0.2, 0.36);
+  p.spin = rand(-0.9, 0.9);
+  p.mat.map = smokeTex;
+  p.mat.blending = THREE.NormalBlending;
+  p.mat.color.setHex(0xd8dee6);
+  p.sprite.renderOrder = 5;
+  p.mat.needsUpdate = true;
+  p.sprite.visible = true;
 }
 
 const emitAccumulators = { flame: 0, exhaust: 0, tire: 0 };
@@ -357,7 +421,11 @@ function updateParticles(delta: number) {
     const p = particlePool[i];
     if (!p.sprite.visible) continue;
     p.life += delta;
-    if (p.life >= p.maxLife) { p.sprite.visible = false; p.mat.opacity = 0; continue; }
+    if (p.life >= p.maxLife) {
+      p.sprite.visible = false;
+      p.mat.opacity = 0;
+      continue;
+    }
     const t = p.life / p.maxLife;
     p.vel.multiplyScalar(Math.max(0, 1 - p.drag * delta));
     p.vel.y += p.buoyancy * delta;
@@ -380,9 +448,6 @@ function updateParticles(delta: number) {
   }
 }
 
-// -----------------------------------------------------------------------------
-// Camera & Orbit Controls
-// -----------------------------------------------------------------------------
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
 frameM5Camera(camera);
 
@@ -403,9 +468,6 @@ controls.minPolarAngle = 0.45;
 controls.minDistance = 2.5;
 controls.maxDistance = 14;
 
-// -----------------------------------------------------------------------------
-// State & Animations
-// -----------------------------------------------------------------------------
 let isExploded = false;
 let explodeProgress = 0;
 let isRevving = false;
@@ -460,10 +522,7 @@ function startDriftCamera() {
   // of the circle keeps both the car and the ring of skid marks in view.
   const donutCentre = new THREE.Vector3(0, 0.4, -DONUT_RADIUS);
   const wide = DONUT_RADIUS + 6.4;
-  transitionCameraTo(
-    new THREE.Vector3(wide * 0.62, 4.2, donutCentre.z + wide * 0.78),
-    donutCentre
-  );
+  transitionCameraTo(new THREE.Vector3(wide * 0.62, 4.2, donutCentre.z + wide * 0.78), donutCentre);
 }
 
 function endDriftCamera() {
@@ -482,15 +541,13 @@ runtime.onReady(() => {
   applyHeadlightState();
 });
 
-// -----------------------------------------------------------------------------
-// Action Triggers
-// -----------------------------------------------------------------------------
 function triggerRevEngine() {
   // Pressing again restarts rather than being ignored. Ignoring it was fine
   // for a 1.6 s blip, but with a ~15 s recording it locks the button out for
   // the whole clip and reads as broken. The sound's own retrigger handling
   // fades the previous take out, so restarting is clean.
-  isRevving = true; revTimer = 0;
+  isRevving = true;
+  revTimer = 0;
   // Decode on the user gesture and match smoke and shake to playback time.
   soundEngine.loadEngineSample().then(() => {
     revDuration = soundEngine.playV8Rev();
@@ -500,7 +557,9 @@ function triggerRevEngine() {
 
 function triggerDrift() {
   if (isDrift) return;
-  isDrift = true; driftTimer = 0; donutAngle = 0;
+  isDrift = true;
+  driftTimer = 0;
+  donutAngle = 0;
   soundEngine.playTireScreech(DONUT_DURATION);
   startDriftCamera();
   if (statusVal) statusVal.innerText = 'M xDrive 2WD — Donut';
@@ -508,7 +567,8 @@ function triggerDrift() {
 
 function triggerExhaustFlame() {
   if (isFlames) return;
-  isFlames = true; flameTimer = 0;
+  isFlames = true;
+  flameTimer = 0;
   soundEngine.playExhaustBackfire();
   if (statusVal) statusVal.innerText = 'Exhaust Flame Flare';
 }
@@ -523,9 +583,6 @@ function toggleHeadlights() {
   applyHeadlightState();
 }
 
-// -----------------------------------------------------------------------------
-// Event Listeners
-// -----------------------------------------------------------------------------
 const btnExplode = document.getElementById('btn-explode-toggle');
 if (btnExplode) {
   btnExplode.addEventListener('click', () => {
@@ -551,7 +608,7 @@ const presetBtns = [
   'preset-torontored',
   'preset-doningtongrey',
   'preset-motegired',
-  'preset-snapperrocks'
+  'preset-snapperrocks',
 ];
 presetBtns.forEach((id) => {
   const btn = document.getElementById(id);
@@ -580,17 +637,30 @@ document.getElementById('cam-engine')?.addEventListener('click', () => {
 });
 
 const toggleSlowMo = document.getElementById('toggle-slowmo') as HTMLInputElement;
-toggleSlowMo?.addEventListener('change', () => { isSlowMo = toggleSlowMo.checked; });
+toggleSlowMo?.addEventListener('change', () => {
+  isSlowMo = toggleSlowMo.checked;
+});
 
 const toggleOrbit = document.getElementById('toggle-orbit') as HTMLInputElement;
-toggleOrbit?.addEventListener('change', () => { controls.autoRotate = toggleOrbit.checked; });
+toggleOrbit?.addEventListener('change', () => {
+  controls.autoRotate = toggleOrbit.checked;
+});
 
-controls.addEventListener('start', () => { isCamTransitioning = false; isUserDragging = true; driftCameraActive = false; });
-controls.addEventListener('end', () => { isUserDragging = false; });
+controls.addEventListener('start', () => {
+  isCamTransitioning = false;
+  isUserDragging = true;
+  driftCameraActive = false;
+});
+controls.addEventListener('end', () => {
+  isUserDragging = false;
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'e' || e.key === 'E') btnExplode?.click();
-  if (e.code === 'Space') { e.preventDefault(); triggerRevEngine(); }
+  if (e.code === 'Space') {
+    e.preventDefault();
+    triggerRevEngine();
+  }
   if (e.key === 'f' || e.key === 'F') triggerExhaustFlame();
   if (e.key === 'h' || e.key === 'H') toggleHeadlights();
   if (e.key === '1') document.getElementById('preset-alpinewhite')?.click();
@@ -606,9 +676,6 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 });
 
-// -----------------------------------------------------------------------------
-// Render Loop
-// -----------------------------------------------------------------------------
 let clock = new THREE.Clock();
 let frameCount = 0;
 let lastTime = performance.now();
@@ -686,7 +753,7 @@ function animate() {
     model.position.set(
       Math.sin(donutAngle) * DONUT_RADIUS,
       0,
-      Math.cos(donutAngle) * DONUT_RADIUS - DONUT_RADIUS
+      Math.cos(donutAngle) * DONUT_RADIUS - DONUT_RADIUS,
     );
 
     // Heading is tangent to the circle (+90° from the radius) plus a big slip
@@ -697,11 +764,13 @@ function animate() {
 
     // Rears spinning hard; fronts on opposite lock and rolling as they're
     // dragged around the circle.
-    parts.rearWheels?.forEach((w) => { advanceWheel(w,delta * 60.0 * intensity*(w.userData.rollingRadius||.35)); });
+    parts.rearWheels?.forEach((w) => {
+      advanceWheel(w, delta * 60.0 * intensity * (w.userData.rollingRadius || 0.35));
+    });
     const steerAngle = THREE.MathUtils.degToRad(-32) * intensity;
     parts.wheels?.forEach((w) => {
       if (!w.name.includes('front')) return;
-      advanceWheel(w,delta * 9.0 * intensity*(w.userData.rollingRadius||.35),steerAngle);
+      advanceWheel(w, delta * 9.0 * intensity * (w.userData.rollingRadius || 0.35), steerAngle);
     });
 
     // Body leans out of the turn and squats on the rear axle.
@@ -725,11 +794,16 @@ function animate() {
     if (driftTimer > DONUT_DURATION) {
       isDrift = false;
       const s = subAssemblies['BodyShellAssembly'];
-      if (s?.obj) { s.obj.rotation.x = s.homeRot.x; s.obj.rotation.z = s.homeRot.z; }
+      if (s?.obj) {
+        s.obj.rotation.x = s.homeRot.x;
+        s.obj.rotation.z = s.homeRot.z;
+      }
       model.position.set(0, 0, 0);
       model.rotation.y = 0;
       donutAngle = 0;
-      parts.wheels?.forEach((w) => { if (w.name.includes('front')) setWheelMotion(w,w.userData.rollAngle||0); });
+      parts.wheels?.forEach((w) => {
+        if (w.name.includes('front')) setWheelMotion(w, w.userData.rollAngle || 0);
+      });
       if (statusVal) statusVal.innerText = 'Idle';
       endDriftCamera();
     }
@@ -738,7 +812,8 @@ function animate() {
   // Backfire Exhaust Flame FX — quad tips.
   if (isFlames) {
     flameTimer += delta;
-    const envelope = Math.max(0, 1 - flameTimer / 0.75) * (0.55 + 0.45 * Math.abs(Math.sin(flameTimer * 34)));
+    const envelope =
+      Math.max(0, 1 - flameTimer / 0.75) * (0.55 + 0.45 * Math.abs(Math.sin(flameTimer * 34)));
     emitFlames(delta, 240 * envelope);
     emitExhaustSmoke(delta, 30 * envelope);
     flameLight.intensity = 22 * envelope * (0.7 + Math.random() * 0.3);
@@ -753,7 +828,9 @@ function animate() {
   // Headlights (LED)
   headlightMix = THREE.MathUtils.lerp(headlightMix, isHeadlightsOn ? 1 : 0, delta * 9);
   if (headlightMix > 0.001 || isHeadlightsOn) {
-    parts.headlights?.forEach((light) => { light.intensity = 90 * headlightMix; });
+    parts.headlights?.forEach((light) => {
+      light.intensity = 90 * headlightMix;
+    });
     parts.headlightGlows?.forEach((glow) => {
       (glow.material as THREE.SpriteMaterial).opacity = headlightMix;
       glow.visible = headlightMix > 0.01;
@@ -786,7 +863,7 @@ function animate() {
   // clean red, so it doesn't need to be driven hard to read as lit — and
   // driving it hard is what turned it orange before.
   if (parts.taillightMaterial) {
-    parts.taillightMaterial.emissiveIntensity = 1.6 + (0.5 * headlightMix) + (1.1 * brakeMix);
+    parts.taillightMaterial.emissiveIntensity = 1.6 + 0.5 * headlightMix + 1.1 * brakeMix;
   }
   if (parts.taillightRim) {
     parts.taillightRim.amount.value = 0.85 + 0.3 * headlightMix + 0.35 * brakeMix;
