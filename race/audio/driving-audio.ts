@@ -6,6 +6,8 @@ export class DrivingAudio {
   ctx?: AudioContext;
   master?: GainNode;
   private engines?: EngineMix;
+  private tread?: BiquadFilterNode;
+  private squeal?: BiquadFilterNode;
   road?: GainNode;
   rumble?: GainNode;
   wind?: GainNode;
@@ -42,12 +44,16 @@ export class DrivingAudio {
         noise.connect(filter);
         filter.connect(g);
         g.connect(master);
-        return g;
+        return { g, filter };
       };
-      this.road = layer('bandpass', 480, 0.6);
-      this.rumble = layer('lowpass', 290, 0.95);
-      this.wind = layer('highpass', 1800, 0.4);
-      this.scrub = layer('bandpass', 2200, 2.8);
+      const tyre = layer('bandpass', 480, 0.86),
+        skid = layer('bandpass', 1170, 8);
+      this.tread = tyre.filter;
+      this.road = tyre.g;
+      this.squeal = skid.filter;
+      this.scrub = skid.g;
+      this.rumble = layer('lowpass', 290, 0.95).g;
+      this.wind = layer('bandpass', 830, 0.48).g;
       noise.start();
     }
     if (!document.hidden) void this.ctx.resume();
@@ -81,6 +87,11 @@ export class DrivingAudio {
     const loose = surface === 'dirt' || surface === 'mud';
     const water = surface === 'water';
     const rolling = Math.min(1, Math.abs(speed) / 28);
+    this.tread!.frequency.setTargetAtTime(
+      (water ? 1550 : loose ? 310 : 420) + Math.abs(speed) * 13,
+      t,
+      0.08,
+    );
     this.rumble!.gain.setTargetAtTime(
       loose ? rolling * (0.17 + 0.04 * Math.sin(t * 33) + 0.026 * Math.sin(t * 77)) : 0,
       t,
@@ -103,11 +114,20 @@ export class DrivingAudio {
       0.25,
     );
     const scrub = contact
-      ? Math.max(slip, Math.abs(cars[0].wheelSpin[2]), Math.abs(cars[0].wheelSpin[3]))
+      ? Math.max(
+          slip,
+          // A tyre begins to scrub under sustained lateral load before the
+          // entire car breaks loose. Wet asphalt softens that warning.
+          Math.max(0, Math.abs(cars[0].lateralG) - 0.65) * (wet ? 2.6 : 3.2),
+          Math.abs(cars[0].wheelSpin[2]),
+          Math.abs(cars[0].wheelSpin[3]),
+          cars[0].handbrakeEngaged ? rolling * 6 : 0,
+        )
       : 0;
+    this.squeal!.frequency.setTargetAtTime(860 + rolling * 280 + Math.min(6, scrub) * 48, t, 0.035);
     this.scrub!.gain.setTargetAtTime(
       contact && !water && !loose && Math.abs(speed) > 7
-        ? Math.min(0.15, Math.max(0, scrub - 0.7) * 0.035)
+        ? Math.min(0.29, Math.max(0, scrub - 0.85) * 0.071)
         : 0,
       t,
       0.06,

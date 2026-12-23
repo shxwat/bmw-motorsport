@@ -21,7 +21,11 @@ interface CameraFrame {
   verticalSpeed?: number;
 }
 /** Velocity-fed spring camera; physical chassis pose remains the anchor. */
-export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) {
+export function createRaceCamera(
+  camera: THREE.PerspectiveCamera,
+  track: Track,
+  barrier = BARRIER_OFFSET,
+) {
   const $ = (id: string) => document.getElementById(id)!;
   const cameraLook = new THREE.Vector3(),
     cameraForward = new THREE.Vector3(0, 0, -1);
@@ -106,11 +110,11 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           look.y += 0.65;
         } else {
           airBlend = THREE.MathUtils.damp(airBlend, frame.air ?? 0, frame.air ? 2.2 : 4, dt);
-          const setback = 5.8 + state.boost * 0.8 + airBlend * 2.2 + surge * 0.24;
+          const setback = 5.95 + state.boost * 0.65 + airBlend * 2.2 + surge * 0.17;
           desired.addScaledVector(cameraForward, -setback);
           desired.y -= grade * setback * (1 - airBlend);
           desired.y -= surge * 0.1;
-          desired.y += 1.65 + Math.abs(state.speed) * 0.002 + airBlend * 1.1;
+          desired.y += 1.79 + Math.abs(state.speed) * 0.0015 + airBlend * 1.1;
           look.addScaledVector(forward, 3.5 + Math.min(2, Math.abs(state.speed) * 0.04));
           const preview = THREE.MathUtils.smoothstep(Math.abs(state.speed), 6, 25);
           look.x += forward.z * lean * 0.42 * preview;
@@ -130,9 +134,8 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
           }
         }
         const cameraRoad = track.nearest(desired.x, desired.z, road.index);
-        if (Math.abs(cameraRoad.offset) > BARRIER_OFFSET - 0.9) {
-          const correction =
-            cameraRoad.offset - Math.sign(cameraRoad.offset) * (BARRIER_OFFSET - 0.9);
+        if (Math.abs(cameraRoad.offset) > barrier - 0.9) {
+          const correction = cameraRoad.offset - Math.sign(cameraRoad.offset) * (barrier - 0.9);
           desired.x -= cameraRoad.right.x * correction;
           desired.z -= cameraRoad.right.z * correction;
         }
@@ -165,8 +168,7 @@ export function createRaceCamera(camera: THREE.PerspectiveCamera, track: Track) 
               camera.position.y = Math.max(camera.position.y, r.root.position.y + 1.72);
           }
         }
-        const highSpeed = THREE.MathUtils.smoothstep(Math.abs(state.speed), 35, 80);
-        const shake = highSpeed * 0.006 + state.boost * 0.013 + impact * 0.19;
+        const shake = state.boost * 0.008 + impact * 0.16;
         camera.position.x += Math.sin(elapsed * 83) * shake;
         camera.position.y += Math.sin(elapsed * 107) * shake * 0.65;
         camera.position.addScaledVector(forward, -impact * 0.5);

@@ -126,27 +126,3 @@ export function asphaltTexture() {
   t.anisotropy = 16;
   return t;
 }
-/** Continuous, irregular tyre deposits; alpha avoids a second opaque road surface. */
-export function rubberTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 1024;
-  const ctx = c.getContext('2d')!;
-  for (let i = 0; i < 100; i++) {
-    const x = 170 + noise(i, 10) * 170,
-      alpha = 0.012 + noise(i, 4) * 0.03;
-    ctx.strokeStyle = `rgba(4,8,10,${alpha})`;
-    ctx.lineWidth = 1 + noise(i, 7) * 3;
-    ctx.beginPath();
-    for (let y = 0; y <= 1024; y += 8) {
-      const px = x + Math.sin(y * 0.006 + i) * 8;
-      y === 0 ? ctx.moveTo(px, y) : ctx.lineTo(px, y);
-    }
-    ctx.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 16;
-  return t;
-}

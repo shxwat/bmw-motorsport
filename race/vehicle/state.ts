@@ -5,6 +5,9 @@ export interface DriveInput {
   steer: number;
   handbrake: boolean;
   nitro?: boolean;
+  /** Human pedals hold the brakes until released. AI can request reverse directly. */
+  brakeToStop?: boolean;
+  digitalSteer?: boolean;
 }
 export interface VehicleState {
   x: number;

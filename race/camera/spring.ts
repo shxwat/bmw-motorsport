@@ -8,22 +8,15 @@ export function springFollow(
   dt: number,
   frequency = 10,
 ) {
-  const steps = Math.max(1, Math.ceil(dt * 120)),
-    h = dt / steps;
-  for (let i = 0; i < steps; i++) {
-    velocity.x +=
-      ((target.x - position.x) * frequency * frequency -
-        2 * frequency * (velocity.x - targetVelocity.x)) *
-      h;
-    velocity.y +=
-      ((target.y - position.y) * frequency * frequency -
-        2 * frequency * (velocity.y - targetVelocity.y)) *
-      h;
-    velocity.z +=
-      ((target.z - position.z) * frequency * frequency -
-        2 * frequency * (velocity.z - targetVelocity.z)) *
-      h;
-    position.addScaledVector(velocity, h);
+  // Target is the current pose, not the start of the interval. Integrate
+  // in its moving frame so a dropped frame cannot push the camera forward.
+  const decay = Math.exp(-frequency * dt);
+  for (const axis of ['x', 'y', 'z'] as const) {
+    const error = position[axis] - target[axis] + targetVelocity[axis] * dt;
+    const drift = velocity[axis] - targetVelocity[axis] + frequency * error;
+    position[axis] = target[axis] + (error + drift * dt) * decay;
+    velocity[axis] =
+      targetVelocity[axis] + (drift * (1 - frequency * dt) - frequency * error) * decay;
   }
 }
 export function speedFov(speed: number, boost: number) {

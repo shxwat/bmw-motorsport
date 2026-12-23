@@ -213,7 +213,7 @@ let state = makeVehicle(),
   road = track.nearest(0, 0),
   progress = new LapProgress(track.length, 0);
 let showcase = false;
-const raceCamera = createRaceCamera(camera, track);
+const raceCamera = createRaceCamera(camera, track, circuitRuntime.barrier);
 const stuntDirector = createStuntDirector();
 let renderCamera: THREE.PerspectiveCamera = camera;
 let lastStuntText = '';
@@ -1777,7 +1777,7 @@ function updateRace(dt: number) {
   contactShadows[0].position.set(x, track.heightAt(x, z, road.index) + 0.018, z);
   alignShadow(contactShadows[0], yaw, road);
   contactShadows[0].visible = player.grounded > 0;
-  const braking = mode === 'racing' && activeDrive.brake > 0;
+  const braking = mode === 'racing' && activeDrive.brake > 0.05 && state.gear >= 0;
   tailSpill.update(
     contactShadows[0],
     BMW_MODELS.find((m) => m.id === selectedModel)!.length,

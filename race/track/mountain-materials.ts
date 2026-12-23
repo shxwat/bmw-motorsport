@@ -1,26 +1,29 @@
 import * as THREE from 'three';
+import type { CircuitDef } from './circuits.ts';
 import { surfaceMap, surfaceMaterial } from './pbr.ts';
 
 // Keep tyre wear in road space through bends. The two broad lines share the
 // same lateral positions as the wheel depressions on the gravel circuit.
 export function roadFinish(
   material: THREE.MeshStandardMaterial,
-  wet: boolean,
-  rally: boolean,
+  theme: CircuitDef['theme'] | 'sealed',
   halfWidth: number,
 ) {
+  const rally = theme === 'rally',
+    wet = theme === 'pass';
   const grain = surfaceMap('worn_asphalt', 'diff');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grain = { value: grain };
     shader.vertexShader =
-      'varying vec2 metres;\n' +
+      'attribute vec2 roadWear; varying vec2 wear; varying vec2 metres;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+   wear=roadWear;
    metres=vec2(uv.x-.5,uv.y)*32.;`,
       );
     shader.fragmentShader =
-      'varying vec2 metres;uniform sampler2D grain;\n' +
+      'varying vec2 wear; varying vec2 metres;uniform sampler2D grain;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -44,8 +47,55 @@ export function roadFinish(
     diffuseColor.rgb*=mottling*(1.-.38*rut-.19*worn-.36*edge);
    `
        : `
-    float rubberLine=1.-smoothstep(.2,2.,abs(p.x-3.9*sin(p.y*.025)+1.2*sin(p.y*.072))+.37*striation);
-    diffuseColor.rgb*=mottling*(1.-.045*rut-.08*worn+.06*edge-.18*rubberLine);
+    // Road-space detail fades below pixel size. All paint receives shadows,
+    // aggregate and surface normals without extra meshes crossing the asphalt.
+    float fine=texture2D(grain,p*.78).g-.045;
+    float width=clamp(fwidth(p.x),.012,.12);
+    float verge=${halfWidth.toFixed(2)}-abs(p.x);
+    float trackX=p.x-wear.x*${(halfWidth * 0.61).toFixed(2)}-.16*sin(.052*p.y)-.34*ripple;
+    float tyrePair=abs(abs(trackX)-.82);
+    float rubber=1.-smoothstep(.28,2.65,abs(trackX)+striation*2.);
+    float skid=(1.-smoothstep(.064,.16+width,tyrePair))*(.07+.56*wear.y);
+    float mixStone=clamp(1.+fine*6.+coarse*2.+striation*1.85,.58,1.65);
+    float joint=abs(abs(p.x+.14*ripple)-2.67);
+    float tar=1.-smoothstep(.008,.024+width,joint);
+    float repair=smoothstep(.018,.063,ripple+coarse*.24);
+    diffuseColor.rgb*=mixStone*mottling*(1.-.24*rubber-skid*.8-.15*tar+.16*repair);
+    diffuseColor.rgb*=1.-.17*worn-.08*rut+.19*edge;
+    float enamel=clamp(.74+fine*3.-coarse*2.,.23,.9);
+    float paint=1.-smoothstep(.064,.076+width,abs(verge-.56)+.07*striation);
+    vec3 ivory=vec3(.63,.62,.55);
+    ${
+      theme === 'alpine'
+        ? `
+      float stripe=1.-smoothstep(.35,.40+width,verge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.027,.21,.135),stripe*enamel);
+      // Timing line at distance zero, two rows of 45 cm squares.
+      float timing=1.-smoothstep(.89,.91+fwidth(p.y),p.y);
+      float checks=mod(floor(p.x/.45)+floor(p.y/.45),2.);
+      checks=mix(checks,.5,smoothstep(.14,.54,fwidth(p.y)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.014),ivory,checks),timing*enamel);
+    `
+        : theme === 'city'
+          ? `
+      float lane=min(abs(p.x),abs(abs(p.x)-4.2));
+      float dashes=1.-smoothstep(1.5,1.6+min(.66,fwidth(p.y)),abs(mod(p.y,9.)-4.5));
+      paint=max(paint,dashes*(1.-smoothstep(.055,.074+width,lane)));
+      float grate=(1.-smoothstep(.16,.2+width,abs(verge-.26)))*(1.-smoothstep(.38,.4+min(.3,fwidth(p.y)),abs(mod(p.y,32.)-16.)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.025+.04*step(.5,fract(p.y*14.))),grate);
+    `
+          : wet
+            ? `
+      float slush=1.-smoothstep(.03,1.19,verge+coarse*6.+striation*5.+ripple*3.);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.38,.41)*mixStone,slush*.83);
+      float center=1.-smoothstep(.042,.06+width,abs(abs(p.x)-.13));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.41,.047),center*enamel*.87);
+    `
+            : `
+      paint*=.58;
+    `
+    }
+    diffuseColor.rgb=mix(diffuseColor.rgb,ivory,paint*enamel);
    `
    }`,
       );
@@ -58,6 +108,13 @@ export function roadFinish(
           `#include <roughnessmap_fragment>
     roughnessFactor=clamp(.94-.10*rut-.055*worn+striation, .74,1.);`,
         );
+    }
+    if (!wet && !rally) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.1-.13*rubber-.19*skid-.13*tar+.11*edge,.38,.94);`,
+      );
     }
     if (wet) {
       shader.fragmentShader = shader.fragmentShader
@@ -82,8 +139,7 @@ export function roadFinish(
         );
     }
   };
-  material.customProgramCacheKey = () =>
-    'roadFinish-' + halfWidth + (rally ? 'loose' : wet ? 'wet' : 'dry');
+  material.customProgramCacheKey = () => 'roadFinish-' + halfWidth + theme;
 }
 
 export function alpineGround(rally: boolean) {

@@ -3,13 +3,12 @@ import { terrainGeometry } from './terrain.ts';
 import { alpineGround, roadFinish } from './mountain-materials.ts';
 import { STUNT_GAP } from './stunt-layout.ts';
 import { createStuntFeatures } from './ramps.ts';
-import { roadRibbon } from './ribbon.ts';
+import { addRoadWear, roadRibbon } from './ribbon.ts';
 import { createVenue } from './venue.ts';
 import { raceFacilities } from './themes/gp.ts';
 import { horizon } from './landscape.ts';
 import { crossings } from './bridges.ts';
 import { paved } from './sections.ts';
-import { rubberTexture } from './textures.ts';
 import { surfaceMaterial } from './pbr.ts';
 import { createTyreWalls, armcoGeometry, kerbGeometry, jerseyGeometry } from './trackside.ts';
 import { CIRCUITS } from './circuits.ts';
@@ -118,16 +117,16 @@ export function createWorld(
       : surfaceMaterial('asphalt_track', {
           repeat: [(ROAD_HALF * 2) / 2.5, 12.8],
           // The scan is fresh black tar (~0.015 albedo); weathered track asphalt sits near 0.09.
-          color: new THREE.Color(4.5, 4.9, 5.2),
+          color: new THREE.Color(5.8, 5.48, 5.08),
           normalScale: 1.3,
           metalness: 0,
         });
   if (pass && !rally) {
     asphalt.normalScale.setScalar(1.45);
-    asphalt.color.setRGB(2.35, 2.69, 3.08);
+    asphalt.color.setRGB(2.9, 3.05, 3.24);
     asphalt.envMapIntensity = 0.35;
   }
-  roadFinish(asphalt, pass && !rally, rally, edge);
+  roadFinish(asphalt, theme, edge);
   asphalt.roughness = rally ? 0.91 : pass ? 0.34 : theme === 'city' ? 0.54 : 0.81;
   if (rally) {
     const pavedMat = surfaceMaterial('asphalt_02', {
@@ -135,7 +134,7 @@ export function createWorld(
       color: 0x9d9e9d,
       metalness: 0,
     });
-    roadFinish(pavedMat, false, false, edge);
+    roadFinish(pavedMat, 'sealed', edge);
     const verge = surfaceMaterial('brown_mud_leaves_01', {
       repeat: [6, 6],
       metalness: 0,
@@ -147,6 +146,7 @@ export function createWorld(
       [edge, barrier + 0.24, verge],
     ] as const) {
       const geometry = roadRibbon(track, a, b);
+      addRoadWear(geometry, track);
       const stride = geometry.index!.count / track.samples.length;
       let first = 0;
       for (let i = 1; i <= track.samples.length; i++) {
@@ -161,18 +161,8 @@ export function createWorld(
       scene.add(deck);
     }
     crossings(scene, track, barrier);
-  } else ribbon(-edge, edge, asphalt);
+  } else addRoadWear(ribbon(-edge, edge, asphalt).geometry, track);
   if (!rally) {
-    const deposits = new THREE.MeshStandardMaterial({
-      map: rubberTexture(),
-      transparent: true,
-      depthWrite: false,
-      roughness: 0.96,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-    deposits.opacity = pass ? 0.48 : 0.71;
-    ribbon(-edge, edge, deposits, 0.005);
     const shoulder =
       theme === 'pass'
         ? surfaceMaterial('gravel_floor_02', { repeat: [6, 8], color: 0x666870, metalness: 0 })
@@ -202,10 +192,7 @@ export function createWorld(
       }
     }
   }
-  const white = new THREE.MeshStandardMaterial({ color: 0xd3d4c9, roughness: 0.9 });
-  if (!rally) ribbon(-edge + 0.5, -edge + 0.65, white, 0.018);
-  if (!rally) ribbon(edge - 0.65, edge - 0.5, white, 0.018);
-  // Curbs, dashed centre-line, rails and their supports each use one draw call.
+  // Curbs, rails and their supports each use one draw call.
   function instances(
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
@@ -509,27 +496,6 @@ export function createWorld(
       ? buildCity(themeContext)
       : createVenue(track, scene);
   const water = circuit.zones.length ? createZoneVisuals(scene, track, circuit.zones) : undefined;
-  if (theme === 'city') {
-    // Four street lanes with worn centre paint.
-    const dashes: { p: THREE.Vector3; yaw: number; pitch?: number }[] = [];
-    for (let d = 0; d < track.length; d += 9)
-      for (const lane of [-4.2, 0, 4.2]) {
-        const q = track.at(d);
-        dashes.push({
-          p: q.p
-            .clone()
-            .addScaledVector(q.right, lane)
-            .add(new THREE.Vector3(0, 0.017, 0)),
-          yaw: Math.atan2(q.t.x, q.t.z),
-          pitch: -Math.asin(q.t.y),
-        });
-      }
-    instances(
-      new THREE.BoxGeometry(0.16, 0.01, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0xe9e9e2, roughness: 0.7 }),
-      dashes,
-    );
-  }
   let elapsed = 0;
   // A small pool ahead of the driver, not thousands of permanent guide meshes.
   const guide = new THREE.InstancedMesh(

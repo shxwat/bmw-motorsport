@@ -28,3 +28,32 @@ export function roadRibbon(track: Track, inner: number, outer: number, height = 
   geometry.computeVertexNormals();
   return geometry;
 }
+
+/** Bake signed curvature and braking zones once, at the same stations as the
+ * collision surface. Positive values move the racing line towards the right. */
+export function addRoadWear(geometry: THREE.BufferGeometry, track: Track) {
+  const count = track.samples.length;
+  const stride = geometry.getAttribute('position').count / (count + 1);
+  const values = new Float32Array((count + 1) * stride * 2);
+  const steps = (distance: number) => Math.round((distance * count) / track.length);
+  const span = steps(26),
+    approach = steps(68);
+  const bend = track.samples.map(({ right }, i) => {
+    const a = track.samples[(i + count - span) % count].t;
+    const b = track.samples[(i + span) % count].t;
+    return Math.tanh((b.dot(right) - a.dot(right)) * 2);
+  });
+  for (let i = 0; i <= count; i++) {
+    const ahead = bend[(i + approach) % count],
+      behind = bend[(i + count - approach) % count];
+    const apex = bend[i % count];
+    const line = THREE.MathUtils.clamp(apex - 0.56 * ahead - 0.44 * behind, -1, 1);
+    const braking = Math.max(0, Math.abs(ahead) - 0.45 * Math.abs(apex));
+    for (let j = 0; j < stride; j++) {
+      const k = 2 * (i * stride + j);
+      values[k] = line;
+      values[k + 1] = braking;
+    }
+  }
+  geometry.setAttribute('roadWear', new THREE.BufferAttribute(values, 2));
+}

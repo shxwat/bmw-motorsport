@@ -80,13 +80,14 @@ export class Powertrain {
     radius: number,
     grounded: boolean,
     dt: number,
+    allowReverse = true,
   ) {
     const { ratios, final, limit, idle, torque, shift } = engines[this.model];
     const speed = Math.abs(s.speed);
     const wheelRpm = (speed * 60) / (2 * Math.PI * radius);
     const shaft = wheelRpm * final;
     if (throttle || s.speed > 0.6) this.reverse = false;
-    if (!throttle && brake && speed < 0.45) {
+    if (allowReverse && !throttle && brake && speed < 0.45) {
       this.reverseHold += dt;
       if (this.reverseHold >= 0.26) this.reverse = true;
     } else this.reverseHold = 0;

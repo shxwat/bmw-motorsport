@@ -82,3 +82,88 @@ test('chassis swaps change rigid-body mass and wet launches lose rear traction',
   assert.ok(wet.speed < dry.speed * 0.9);
   assert.ok(wet.spin > dry.spin + 1);
 });
+
+test('short steering corrections at 100 km/h stay small while a held key can corner', async () => {
+  const engine = await createRacePhysics(makeTrack());
+  try {
+    const car = engine.addCar(0);
+    const controls = new DriverControls();
+    car.reset(-67, 0);
+    function drive(frames: number, steer: number) {
+      for (let i = 0; i < frames; i++)
+        engine.step([controls.step({ ...full, steer }, car.state.speed, PHYSICS_STEP)], [TUNES[0]]);
+    }
+    for (let i = 0; i < 300 && car.state.speed < 28; i++) drive(1, 0);
+    assert.ok(car.state.speed > 26);
+    const heading = car.state.yaw;
+    drive(6, 1);
+    drive(24, 0);
+    const correction = (Math.abs(car.state.yaw - heading) * 180) / Math.PI;
+    assert.ok(correction > 0.4 && correction < 2.2, `tap turned ${correction} degrees`);
+    drive(32, 1);
+    assert.ok(car.lateralG > 1);
+  } finally {
+    engine.dispose();
+  }
+});
+
+test('a held stop never selects reverse until the driver releases and presses again', async () => {
+  const engine = await createRacePhysics(makeTrack());
+  try {
+    const car = engine.addCar(0);
+    car.reset(0, 0);
+    const controls = new DriverControls();
+    const brake = { ...idle, brake: 1 };
+    const step = (raw: typeof idle) =>
+      engine.step([controls.step(raw, car.state.speed, PHYSICS_STEP)], [TUNES[0]]);
+    for (let i = 0; i < 150; i++) step(full);
+    assert.ok(car.state.speed > 18);
+    for (let i = 0; i < 220; i++) {
+      step(brake);
+      assert.ok(car.state.gear > 0);
+    }
+    assert.ok(Math.abs(car.state.speed) < 0.1);
+    for (let i = 0; i < 10; i++) step(idle);
+    for (let i = 0; i < 52; i++) step(brake);
+    assert.equal(car.state.gear, -1);
+    assert.ok(car.state.speed < -1);
+  } finally {
+    engine.dispose();
+  }
+});
+
+test('two wheels beyond the Alpine asphalt edge lose braking grip independently', async () => {
+  const track = makeTrack();
+  const runtime = createCircuitRuntime(circuitById('alpine'), track);
+  const engine = await createRacePhysics(track, undefined, runtime);
+  try {
+    const car = engine.addCar(0);
+    car.reset(10, runtime.edge - 0.25);
+    for (let i = 0; i < 120; i++) engine.step([idle], [TUNES[0]]);
+    engine.step([{ ...idle, brake: 1 }], [TUNES[0]]);
+    assert.equal(car.surface, undefined);
+    assert.equal(car.grounded, 4);
+    const brake = (i: number) => car.controller.wheelBrake(i) ?? 0;
+    for (const axle of [0, 2]) {
+      assert.ok(brake(axle) > 0 && brake(axle + 1) > 0);
+      // Local +Z is forward, so negative local X is on the right shoulder.
+      assert.ok(brake(axle) < brake(axle + 1) * 0.75);
+    }
+  } finally {
+    engine.dispose();
+  }
+});
+
+test('rapid direction changes cross neutral consistently at different input rates', () => {
+  const response = (hz: number) => {
+    const controls = new DriverControls();
+    for (let i = 0; i < hz / 2; i++) controls.step({ ...idle, steer: 1 }, 32, 1 / hz);
+    let steer = 0;
+    for (let i = 0; i < hz / 10; i++)
+      steer = controls.step({ ...idle, steer: -1 }, 32, 1 / hz).steer;
+    return steer;
+  };
+  const ref = response(60);
+  assert.ok(ref < 0 && ref > -0.4);
+  for (const hz of [30, 120]) assert.ok(Math.abs(response(hz) - ref) < 1e-6);
+});

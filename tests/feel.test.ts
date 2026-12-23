@@ -100,3 +100,15 @@ test('full-lock handbrake drift has bounded yaw rate instead of an instant spin'
     e.dispose();
   }
 });
+test('camera keeps its gap behind a moving target through uneven frame intervals', () => {
+  const target = new THREE.Vector3(4, 3, -6);
+  const position = target.clone(),
+    speed = new THREE.Vector3(8, 2, -58),
+    velocity = speed.clone();
+  for (const dt of [1 / 60, 1 / 120, 1 / 25, 0.095, 1 / 60]) {
+    target.addScaledVector(speed, dt);
+    springFollow(position, velocity, target, speed, dt);
+    assert.ok(position.distanceTo(target) < 1e-6);
+    assert.ok(velocity.distanceTo(speed) < 1e-6);
+  }
+});

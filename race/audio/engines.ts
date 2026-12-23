@@ -54,13 +54,21 @@ class Voice {
   readonly filter: BiquadFilterNode;
   readonly pan: StereoPannerNode;
   readonly layers: { src: AudioBufferSourceNode; volume: GainNode; anchor: number }[] = [];
+  private shift?: AudioBuffer;
+  private exhaust?: { source: AudioBufferSourceNode; level: GainNode };
+  private blipUntil = 0;
   private stopped = false;
   private gear = 1;
   private cutUntil = 0;
   private last = 0;
   private load = 0;
   readonly model: BmwModelId;
-  constructor(model: BmwModelId, output: GainNode, samples: Map<string, Promise<AudioBuffer>>) {
+  constructor(
+    model: BmwModelId,
+    output: GainNode,
+    samples: Map<string, Promise<AudioBuffer>>,
+    close = false,
+  ) {
     this.model = model;
     const ctx = output.context;
     this.pan = ctx.createStereoPanner();
@@ -69,19 +77,47 @@ class Voice {
     const presence = ctx.createBiquadFilter();
     presence.type = 'highshelf';
     presence.frequency.value = 780;
-    presence.gain.value = 5.5;
+    presence.gain.value = 2.5;
     this.filter.connect(presence).connect(this.pan).connect(output);
-    for (const [key, anchor] of recordings[model]) {
-      let buffer = samples.get(key);
-      if (!buffer) {
-        buffer = fetch('/engines/' + key + '.wav').then(async (response) => {
-          if (!response.ok) throw new Error(response.statusText);
-          return ctx.decodeAudioData(await response.arrayBuffer());
-        });
-        samples.set(key, buffer);
+    const sample = (key: string) => {
+      let result = samples.get(key);
+      if (!result) {
+        result = fetch('/engines/' + key + '.wav')
+          .then(async (response) => {
+            if (!response.ok) throw new Error(response.statusText);
+            return ctx.decodeAudioData(await response.arrayBuffer());
+          })
+          .catch((error) => {
+            samples.delete(key);
+            throw error;
+          });
+        samples.set(key, result);
       }
-      // Start each layer silent. A late download must never restart a retired car.
-      buffer
+      return result;
+    };
+    if (close) {
+      sample('shift')
+        .then((buffer) => {
+          if (!this.stopped) this.shift = buffer;
+        })
+        .catch(() => console.warn('Shift recording unavailable'));
+      if (model === 'm4' || model === 'm3')
+        sample('exhaust')
+          .then((buffer) => {
+            if (this.stopped) return;
+            const source = ctx.createBufferSource(),
+              level = ctx.createGain();
+            source.buffer = buffer;
+            source.loop = true;
+            level.gain.value = 0;
+            source.connect(level).connect(this.filter);
+            source.start();
+            this.exhaust = { source, level };
+          })
+          .catch(() => console.warn('Exhaust recording unavailable'));
+    }
+    for (const [key, anchor] of recordings[model]) {
+      sample(key)
         .then((data) => {
           if (this.stopped) return;
           const src = ctx.createBufferSource(),
@@ -95,7 +131,6 @@ class Voice {
           this.layers.sort((a, b) => a.anchor - b.anchor);
         })
         .catch(() => {
-          samples.delete(key);
           console.warn('Unavailable engine sample', key);
         });
     }
@@ -110,14 +145,41 @@ class Voice {
     doppler: number,
   ) {
     if (this.gear !== gear) {
-      this.cutUntil = t + (gear > this.gear ? 0.087 : 0.041);
+      const up = gear > this.gear,
+        duration = engines[this.model].shift;
+      this.cutUntil = t + (up ? duration * 0.8 : 0.025);
+      if (this.gear > 0 && gear > 0 && this.last > 0) {
+        if (!up && rpm > 1650) this.blipUntil = t + duration + 0.01;
+        if (up && this.shift && this.load > 0.5 && rpm > 3200) {
+          const ctx = this.pan.context,
+            pop = ctx.createBufferSource(),
+            amp = ctx.createGain();
+          pop.buffer = this.shift;
+          pop.playbackRate.value = 1.12 - duration * 1.2;
+          amp.gain.value = gain * this.load * 0.62;
+          pop.connect(amp).connect(this.pan);
+          pop.start(t);
+        }
+      }
       this.gear = gear;
     }
-    this.load += (load - this.load) * (1 - Math.exp(-(t - this.last) / 0.095));
+    if (t < this.blipUntil) load = Math.max(Math.min(0.56, rpm / 8500), load);
+    this.load +=
+      (load - this.load) * (1 - Math.exp(-(t - this.last) / (load > this.load ? 0.045 : 0.082)));
     this.last = t;
     load = this.load;
     const cut = t < this.cutUntil;
-    this.filter.frequency.setTargetAtTime(cut ? 1100 : 1100 + rpm * 0.28 + load * 5800, t, 0.048);
+    const revs = Math.min(1, rpm / engines[this.model].limit);
+    this.filter.frequency.setTargetAtTime(cut ? 820 : 860 + rpm * 0.25 + load * 6500, t, 0.03);
+    // Isolate the close exhaust rasp from the low, cabin-recorded inline six.
+    if (this.exhaust) {
+      this.exhaust.source.playbackRate.setTargetAtTime(0.46 + 0.86 * revs, t, 0.026);
+      this.exhaust.level.gain.setTargetAtTime(
+        cut ? 0 : gain * revs * (0.025 + 0.25 * load),
+        t,
+        0.021,
+      );
+    }
     this.pan.pan.setTargetAtTime(pan, t, 0.05);
     for (let i = 0; i < this.layers.length; i++) {
       const { src, volume, anchor } = this.layers[i];
@@ -130,7 +192,7 @@ class Voice {
         0.028,
       );
       volume.gain.setTargetAtTime(
-        weight * gain * (cut ? 0.27 : 0.48 + 0.52 * load),
+        weight * gain * (cut ? 0.19 : 0.34 + 0.66 * load),
         t,
         cut ? 0.012 : 0.032,
       );
@@ -138,6 +200,8 @@ class Voice {
   }
   stop(t: number) {
     this.stopped = true;
+    this.exhaust?.level.gain.setTargetAtTime(0, t, 0.018);
+    this.exhaust?.source.stop(t + 0.12);
     for (const { src, volume } of this.layers) {
       volume.gain.setTargetAtTime(0, t, 0.022);
       src.stop(t + 0.14);
@@ -158,7 +222,7 @@ export class EngineMix {
   }
   rev(model: BmwModelId) {
     this.stopRev();
-    this.preview = new Voice(model, this.output, this.samples);
+    this.preview = new Voice(model, this.output, this.samples, true);
   }
   stopRev() {
     this.preview?.stop(this.output.context.currentTime);
@@ -215,12 +279,25 @@ export class EngineMix {
     for (const car of nearby) {
       let voice = this.voices.get(car);
       if (!voice) {
-        voice = new Voice(car.powertrain.model, this.output, this.samples);
+        voice = new Voice(car.powertrain.model, this.output, this.samples, car === listener);
         this.voices.set(car, voice);
       }
       const s = car.state;
       if (car === listener) {
-        voice.mix(t, s.rpm, s.gear, Math.max(throttle, s.boost), 1.24, 0, 1);
+        const load = Math.max(throttle, s.boost);
+        // Spin is excess tread speed (m/s). Keep audible flare out of the
+        // torque calculation to avoid positive feedback on slippery exits.
+        const profile = engines[voice.model],
+          spin = car.wheelSpin;
+        const extra = spin
+          ? Math.max(
+              0,
+              (spin[2] + spin[3]) * 0.5 * (1 - profile.drive) +
+                (spin[0] + spin[1]) * 0.5 * profile.drive,
+            )
+          : 0;
+        const flare = (s.rpm * extra) / Math.max(12, Math.abs(s.speed));
+        voice.mix(t, Math.min(profile.limit, s.rpm + flare * load), s.gear, load, 1.24, 0, 1);
         continue;
       }
       const dx = s.x - listener.state.x,

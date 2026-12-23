@@ -82,6 +82,9 @@ export class PhysicsCar {
   private inertia = [3100, 3400, 700];
   readonly wheelSpeed = new Float64Array(4);
   private handbrake = false;
+  get handbrakeEngaged() {
+    return this.handbrake;
+  }
   // Surface speed above rolling speed, in m/s at each tyre.
   readonly wheelSpin = new Float32Array(4);
   private readonly wheelGrip = new Float64Array(4);
@@ -349,13 +352,15 @@ export class PhysicsCar {
     this.handbrake = input.handbrake;
     const wet = this.engine.runtime?.def.theme === 'pass';
     const profile = engines[this.powertrain.model];
+    const frontShare = tune.id === 'drift' ? 0 : profile.drive;
     const drive = this.powertrain.step(
       s,
       Math.max(input.throttle, Number(boosting)),
       input.brake,
-      this.mounts[0].radius,
+      THREE.MathUtils.lerp(this.mounts[2].radius, this.mounts[0].radius, frontShare),
       this.grounded >= 2,
       dt,
+      !input.brakeToStop,
     );
     const thrust =
       (drive * tune.acceleration * (1 - s.damage * 0.22) + s.boost * 18) *
@@ -363,7 +368,6 @@ export class PhysicsCar {
       (drive > 0
         ? Math.max(0, 1 - (Math.max(0, s.speed) / (tune.topSpeed * (1 + s.boost * 0.28))) ** 2.3)
         : 1);
-    const frontShare = tune.id === 'drift' ? 0 : profile.drive;
     const braking =
       s.gear < 0 ? 0 : s.speed < -0.3 && input.throttle ? input.throttle : input.brake;
     const { track, runtime } = this.engine;
@@ -380,8 +384,9 @@ export class PhysicsCar {
       this.wheelbase,
       tune.grip * 0.79 * adhesion,
       sliding,
+      input.digitalSteer,
     );
-    s.steer = THREE.MathUtils.damp(s.steer, lock, 10, dt);
+    s.steer = THREE.MathUtils.damp(s.steer, lock, input.digitalSteer ? 18 : 10, dt);
     const tyreGrip = (1.65 * tune.grip) / 18.5;
     const nominalLoad = (this.mass * 9.81) / 4;
     // The rolling tyre cannot deliver peak braking and peak side force together.
@@ -422,8 +427,8 @@ export class PhysicsCar {
       let drag = 0;
       for (let i = 0; i < 4; i++) {
         let kind = this.surface;
-        if (track.offroad) {
-          if (!this.controller.wheelIsInContact(i)) continue;
+        if (!this.controller.wheelIsInContact(i)) continue;
+        if (!runtime.shortcuts.length) {
           const m = this.mounts[i];
           const x = m.x * this.right.x + m.z * this.forward.x;
           const z = m.x * this.right.z + m.z * this.forward.z;
@@ -433,6 +438,18 @@ export class PhysicsCar {
           );
         }
         if (!kind) continue;
+        // Each wheel brakes on its own patch, including two wheels on grass.
+        const brakeGrip =
+          kind === 'mud'
+            ? 0.44
+            : kind === 'water'
+              ? 0.62
+              : kind === 'broken'
+                ? 0.84
+                : track.offroad
+                  ? 0.88
+                  : 0.58;
+        this.controller.setWheelBrake(i, (this.controller.wheelBrake(i) ?? 0) * brakeGrip);
         looseness -= adhesion * (1 - SURFACE_GRIP[kind]) * 0.25;
         drag += (track.offroad && kind === 'dirt' ? 0.032 : SURFACE_DRAG[kind]) * 0.25;
         this.wheelGrip[i] *= track.offroad && kind === 'dirt' ? 0.86 : SURFACE_GRIP[kind];
