@@ -1,4 +1,4 @@
-import type { VehicleState } from '../vehicle/legacy-model.ts';
+import type { VehicleState } from './legacy-model.ts';
 // Includes the full 4.97 m body and mirrors, plus a small contact skin.
 export const CAR_HALF_LENGTH = 2.51,
   CAR_HALF_WIDTH = 1.07;

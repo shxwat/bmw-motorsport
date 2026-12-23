@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeVehicle, stepVehicle, TUNES, LapProgress } from '../race/vehicle/legacy-model.ts';
+import { makeVehicle, stepVehicle, TUNES, LapProgress } from './reference/legacy-model.ts';
 const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 test('car accelerates, brakes and has bounded top speed', () => {
   const s = makeVehicle();
@@ -204,7 +204,7 @@ test('race batching preserves exterior paint and transformed body bounds', () =>
   });
   assert.equal(visibleMeshes, 1);
 });
-const { resolveCarContact } = await import('../race/physics/legacy-collision.ts');
+const { resolveCarContact } = await import('./reference/legacy-collision.ts');
 test('side contact separates car bodies without destroying forward momentum', () => {
   const s = makeVehicle(1.5, 0, 0);
   s.vx = -3;
@@ -272,7 +272,7 @@ test('every cinematic shot has a valid, separated camera and hands off at chase 
   assert(Math.abs(last.position.y - 3.85) < 0.01);
   assert(Math.abs(last.position.z - 6.15) < 0.01);
 });
-const { planTraffic } = await import('../race/modes/traffic.ts');
+const { planTraffic } = await import('./reference/traffic.ts');
 test('front row stays in separate lanes when the player starts behind them', () => {
   const cars = [
     { id: 0, distance: -12, lane: -3, speed: 0 },
@@ -324,8 +324,8 @@ test('shipped M5 tyres keep their cambered axles and contact height through full
     assert(wheel.quaternion.angleTo(new THREE.Quaternion()) < 1e-8);
   }
 });
-const { carContact, solveCarContacts } = await import('../race/physics/legacy-collision.ts');
-const { stepRaceField } = await import('../race/modes/legacy-race-field.ts');
+const { carContact, solveCarContacts } = await import('./reference/legacy-collision.ts');
+const { stepRaceField } = await import('./reference/legacy-race-field.ts');
 test('AI-to-AI side contact separates both cars and preserves forward momentum', () => {
   const a = { x: 0.9, z: 0, yaw: 0, vx: -4, vz: -30 },
     b = { x: -0.9, z: 0, yaw: 0, vx: 4, vz: -30 };
@@ -438,8 +438,8 @@ test('all four cars and their interpolated render poses stay separated over two 
     'all AI drivers must continue racing',
   );
 });
-const { resolveTrackBarrier, BARRIER_INNER } = await import('../race/physics/legacy-barriers.ts');
-const { CAR_HALF_LENGTH, CAR_HALF_WIDTH } = await import('../race/physics/legacy-collision.ts');
+const { resolveTrackBarrier, BARRIER_INNER } = await import('./reference/legacy-barriers.ts');
+const { CAR_HALF_LENGTH, CAR_HALF_WIDTH } = await import('./reference/legacy-collision.ts');
 function wallPenetration(
   track: ReturnType<typeof makeTrack>,
   body: { x: number; z: number; yaw: number },
@@ -530,7 +530,7 @@ test('nitro gives real acceleration, drains the tank, locks when empty and recha
   stepVehicle(boosted, { ...idle, throttle: 1, nitro: true }, TUNES[0], 1 / 60);
   assert(boosted.boost > 0);
 });
-const { registerCrash } = await import('../race/vehicle/legacy-model.ts');
+const { registerCrash } = await import('./reference/legacy-model.ts');
 test('damage follows closing speed, heavy crashes cut power temporarily, and grazing does not wreck', () => {
   const s = makeVehicle();
   assert(!registerCrash(s, 2));

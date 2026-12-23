@@ -1,4 +1,4 @@
-import type { Track } from '../track/path.ts';
+import type { Track } from '../../race/track/path.ts';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, type ContactBody } from './legacy-collision.ts';
 export const BARRIER_INNER = 12.55;
 export interface WallImpact {

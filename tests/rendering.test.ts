@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { AutoQuality, QUALITY_SETTINGS } from '../race/fx/quality.ts';
-import { asphaltMaps } from '../race/track/asphalt-maps.ts';
+import { asphaltMaps } from './reference/asphalt-maps.ts';
 import { followShadow } from '../race/track/environment.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';

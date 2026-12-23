@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { Track } from '../track/path.ts';
-import type { VehicleState } from '../vehicle/legacy-model.ts';
-import { solveCarContacts, type ContactBody } from '../physics/legacy-collision.ts';
-import { resolveTrackBarrier } from '../physics/legacy-barriers.ts';
-import type { CollisionEvent } from '../physics/legacy-collision.ts';
+import type { Track } from '../../race/track/path.ts';
+import type { VehicleState } from './legacy-model.ts';
+import { solveCarContacts, type ContactBody } from './legacy-collision.ts';
+import { resolveTrackBarrier } from './legacy-barriers.ts';
+import type { CollisionEvent } from './legacy-collision.ts';
 import { planTraffic } from './traffic.ts';
 export interface RivalMotion {
   distance: number;
