@@ -13,3 +13,4 @@ public/audio/*.m4a
 qa/
 
 .vercel/
+.wrangler/

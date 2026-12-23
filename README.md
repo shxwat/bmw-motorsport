@@ -1,5 +1,7 @@
 # M / DRIVE — BMW Motorsport Unleashed
 
+[Play on Cloudflare](https://bmw-motorsport.shashwat11muz.workers.dev/) · [Sport mode](https://bmw-motorsport.shashwat11muz.workers.dev/?fps=120) · [Car studio](https://bmw-motorsport.shashwat11muz.workers.dev/studio)
+
 A Three.js arcade racer with a Rapier 3D vehicle foundation. The original interactive car studio remains at `/studio.html`.
 
 ## Garage and race setup
@@ -79,6 +81,12 @@ The pinned **postprocessing 6.39.5** pipeline uses AgX, HDR highlight bloom, SMA
 Race-body batching, shared model geometry, independent impact panels, spatial damage queries, instanced scenery, distance-based meshoptimizer triangle reduction, distant-car culling and shadow distance limits bound rendering work. Measured sustained frame time controls high/medium/low quality; slow tiers have increasing retry backoff. Car/effect shaders are prepared while the circuit loads.
 
 The local pine cutout at `public/textures/stone-pine.png` was generated with imagegen. Race engines use edited BMW recordings with RPM crossfades, filtered throttle response, shift cuts and stereo positioning for the nearest three opponents. Wind, tyre, horn and impact effects are generated. See [recording credits and substitutions](public/engines/credits.html) for authors, sources and licences. Each audio file retains its separate Creative Commons licence. Audio unlocks after a start/sound gesture and can be muted in the top bar.
+
+## Deploy to Cloudflare
+
+Production uses Cloudflare Workers Static Assets. From a clean checkout of `main`, run `npm ci` and sign in to the hosting account with `npx wrangler@4.177.0 login` if needed. Run `npm run deploy` to build and publish `dist/`. Deployments are manual. Pushing to GitHub alone won't update the Worker.
+
+Vite gives files under `/assets/` content hashes, so browsers can cache them for a year. Keep HTML, models, textures and audio outside that rule so edits at the same URL are revalidated.
 
 ## Run and verify
 
