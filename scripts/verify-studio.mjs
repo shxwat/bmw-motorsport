@@ -12,7 +12,7 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() === 'error') errors.push(message.location().url + ' ' + message.text());
   });
   const model = page.waitForResponse((response) => new URL(response.url()).pathname === '/car.glb');
   await page.goto(new URL('/studio.html', base).href, { waitUntil: 'networkidle' });
