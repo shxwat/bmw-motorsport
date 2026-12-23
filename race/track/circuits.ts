@@ -1,6 +1,6 @@
 import { ALPINE_POINTS, filletLoop, startLoopAt } from './path.ts';
 import { RAMPS, STUNT_GAP, type RampSpec } from './stunt-layout.ts';
-export type CircuitTheme = 'alpine' | 'jungle' | 'city' | 'pass' | 'rally';
+export type CircuitTheme = 'alpine' | 'city' | 'pass' | 'rally';
 /** A stretch of road with a special surface. `lane`/`width` are across the road in metres. */
 export interface SurfaceZone {
   kind: 'mud' | 'water' | 'broken';
@@ -49,11 +49,10 @@ export const CIRCUITS: CircuitDef[] = [
   {
     id: 'alpine',
     name: 'Alpine GP',
-    tagline: 'Fast sweepers, pine valley, six steel ramps',
+    tagline: 'Grandstand straight, gravel traps and technical esses',
     theme: 'alpine',
     points: ALPINE_POINTS,
-    ramps: ALPINE_RAMPS,
-    gap: ALPINE_GAP,
+    ramps: [],
     shortcuts: [],
     zones: [],
     sky: {
@@ -67,136 +66,9 @@ export const CIRCUITS: CircuitDef[] = [
     },
   },
   {
-    id: 'jungle',
-    name: 'Jungle Rush',
-    tagline: 'Broken tarmac, river gorge, mud and a dirt shortcut',
-    theme: 'jungle',
-    points: [
-      [0, 6, 0],
-      [0, 6, -300],
-      [60, 4, -420],
-      [200, 0, -470],
-      [330, -4, -400],
-      [420, 0, -260],
-      [380, 8, -120],
-      [470, 14, 0],
-      [430, 18, 150],
-      [300, 14, 230],
-      [215, 8, 175],
-      [110, 4, 275],
-      [-20, 0, 330],
-      [-170, 4, 280],
-      [-260, 10, 150],
-      [-250, 12, 0],
-      [-330, 8, -140],
-      [-260, 6, -260],
-      [-150, 6, -220],
-      [-110, 6, -60],
-      [-110, 6, 120],
-      [-70, 6, 200],
-      [0, 6, 200],
-      [0, 6, 100],
-    ],
-    ramps: [
-      {
-        id: 'CANOPY KICK',
-        distance: 140,
-        lane: 0,
-        width: 12,
-        length: 22,
-        height: 2.6,
-        bank: 0,
-        kind: 'jump',
-      },
-      {
-        id: 'SKY CANOPY',
-        distance: 1280,
-        lane: 0,
-        width: 12,
-        length: 18,
-        height: 2.4,
-        bank: 0,
-        kind: 'jump',
-      },
-      {
-        id: 'MUD KICKER',
-        distance: 1868,
-        lane: 0,
-        width: 12,
-        length: 18,
-        height: 2.3,
-        bank: 0,
-        kind: 'jump',
-      },
-      {
-        id: 'TEMPLE ROLL',
-        distance: 2335,
-        lane: 4.5,
-        width: 5,
-        length: 18,
-        height: 2.3,
-        bank: -0.14,
-        kind: 'barrel',
-      },
-      {
-        id: 'GORGE LEAP',
-        distance: 2900,
-        lane: 0,
-        width: 14,
-        length: 40,
-        height: 3.3,
-        bank: 0,
-        kind: 'gap',
-      },
-      {
-        id: 'VINE ROLL',
-        distance: 3058,
-        lane: -5.2,
-        width: 5,
-        length: 20,
-        height: 2.3,
-        bank: 0.16,
-        kind: 'barrel',
-      },
-    ],
-    gap: { start: 2949, end: 2973 },
-    shortcuts: [
-      {
-        id: "SMUGGLER'S TRAIL",
-        from: 895,
-        to: 1185,
-        side: -1,
-        via: [
-          [452, -205],
-          [462, -128],
-        ],
-        width: 11,
-        surface: 'dirt',
-      },
-    ],
-    zones: [
-      { kind: 'broken', start: 380, end: 520, lane: 5, width: 20 },
-      { kind: 'water', start: 705, end: 790, lane: 0, width: 32 },
-      { kind: 'broken', start: 1050, end: 1150, lane: 0, width: 30 },
-      { kind: 'mud', start: 1915, end: 2075, lane: 0, width: 26 },
-      { kind: 'mud', start: 2440, end: 2520, lane: -8, width: 14 },
-      { kind: 'broken', start: 2600, end: 2700, lane: -6, width: 18 },
-      { kind: 'broken', start: 3150, end: 3260, lane: 0, width: 30 },
-    ],
-    sky: {
-      hdr: 'kloofendal_48d_partly_cloudy_puresky_1k.hdr',
-      sun: [-120, 150, 60],
-      sunColor: 0xfff0d8,
-      sunIntensity: 3.6,
-      fog: 0x9fb3a0,
-      fogDensity: 0.0011,
-      exposure: 1.0,
-    },
-  },
-  {
     id: 'city',
-    name: 'Neon Downtown',
-    tagline: 'Sunset street race, alley shortcut, truck jumps',
+    name: 'Old Town',
+    tagline: 'Golden-hour street circuit through the historic quarter',
     theme: 'city',
     points: startLoopAt(
       filletLoop(
@@ -220,93 +92,14 @@ export const CIRCUITS: CircuitDef[] = [
       ),
       [0, 1, 0],
     ),
-    ramps: [
-      {
-        id: 'TRUCK JUMP',
-        distance: 140,
-        lane: 0,
-        width: 12,
-        length: 22,
-        height: 2.6,
-        bank: 0,
-        kind: 'jump',
-      },
-      {
-        id: 'BOULEVARD ROLL',
-        distance: 520,
-        lane: -5.2,
-        width: 5,
-        length: 20,
-        height: 2.3,
-        bank: 0.16,
-        kind: 'barrel',
-      },
-      {
-        id: 'METRO HOP',
-        distance: 860,
-        lane: 4,
-        width: 10,
-        length: 18,
-        height: 2.3,
-        bank: 0,
-        kind: 'jump',
-      },
-      {
-        id: 'PLAZA ROLL',
-        distance: 2410,
-        lane: 4.5,
-        width: 5,
-        length: 18,
-        height: 2.3,
-        bank: -0.14,
-        kind: 'barrel',
-      },
-      {
-        id: 'CANAL LEAP',
-        distance: 2790,
-        lane: 0,
-        width: 14,
-        length: 40,
-        height: 3.3,
-        bank: 0,
-        kind: 'gap',
-      },
-      {
-        id: 'FINAL SEND',
-        distance: 3420,
-        lane: -4,
-        width: 5,
-        length: 22,
-        height: 2.6,
-        bank: 0,
-        kind: 'jump',
-      },
-    ],
-    gap: { start: 2839, end: 2863 },
-    shortcuts: [
-      {
-        id: 'BACK ALLEY',
-        from: 1785,
-        to: 2248,
-        side: -1,
-        via: [
-          [240, 318],
-          [170, 323],
-        ],
-        width: 10,
-        surface: 'alley',
-      },
-    ],
-    zones: [
-      { kind: 'broken', start: 1290, end: 1420, lane: -8, width: 14 },
-      { kind: 'water', start: 1620, end: 1690, lane: 0, width: 32 },
-      { kind: 'broken', start: 3050, end: 3120, lane: 6, width: 16 },
-    ],
+    ramps: [],
+    shortcuts: [],
+    zones: [],
     sky: {
-      hdr: 'industrial_sunset_02_puresky_1k.hdr',
-      sun: [-200, 28, 40],
-      sunColor: 0xffb070,
-      sunIntensity: 3.4,
+      hdr: 'kloppenheim_06_puresky_1k.hdr',
+      sun: [-165, 107, -116],
+      sunColor: 0xffd49a,
+      sunIntensity: 4.1,
       fog: 0x8d8aa0,
       fogDensity: 0.0009,
       exposure: 1.08,
@@ -316,7 +109,7 @@ export const CIRCUITS: CircuitDef[] = [
     id: 'rally',
     name: 'Ridge Rally',
     theme: 'rally',
-    tagline: 'Loose gravel, two river crossings and a switchback climb',
+    tagline: 'Gravel hairpins, river crossings and two gorge bridges',
     points: [
       [0, 14, 0],
       [0, 14, -95],
@@ -396,9 +189,9 @@ export const CIRCUITS: CircuitDef[] = [
   },
   {
     id: 'pass',
-    name: 'Frost Pass',
+    name: 'Glacier Pass',
     theme: 'pass',
-    tagline: 'Wet tarmac, rock galleries and snowbound switchbacks',
+    tagline: 'Glacial ice, snowbanks and a wet summit descent',
     points: [
       [0, 12, 0],
       [0, 12, -175],
@@ -449,10 +242,11 @@ export const CIRCUITS: CircuitDef[] = [
   },
 ];
 export function circuitById(id: string | null | undefined) {
-  return CIRCUITS.find((c) => c.id === id) ?? CIRCUITS.find((c) => c.id === 'pass')!;
+  return CIRCUITS.find((c) => c.id === id) ?? CIRCUITS[0];
 }
 /** Swap the shared ramp/gap tables that physics, AI, camera and recovery all read. */
-export function activateCircuit(def: CircuitDef) {
+export function activateCircuit(def: CircuitDef, stunt = false) {
+  if (stunt && def.theme === 'alpine') def = { ...def, ramps: ALPINE_RAMPS, gap: ALPINE_GAP };
   RAMPS.splice(0, RAMPS.length, ...def.ramps.map((r) => ({ ...r })));
   STUNT_GAP.start = def.gap?.start ?? -1e6;
   STUNT_GAP.end = def.gap?.end ?? -1e6;

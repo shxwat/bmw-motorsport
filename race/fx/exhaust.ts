@@ -9,7 +9,7 @@ export function createExhaust(car: THREE.Object3D, points: THREE.Vector3[], dire
     blending: THREE.AdditiveBlending,
     uniforms: { time: { value: 0 }, power: { value: 0 } },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 vUv;uniform float time;uniform float power;void main(){float x=abs(vUv.x-.5)*2.,y=vUv.y;float edge=1.-smoothstep((1.-y)*.62,(1.-y)*.94+.02,x);float tip=smoothstep(0.,.1,y)*(1.-smoothstep(.55,1.,y));float ripple=.7+.3*sin(y*34.-time*45.);vec3 c=mix(vec3(.06,.25,1.),vec3(.45,.93,1.),pow(1.-x,4.));gl_FragColor=vec4(c*2.,edge*tip*ripple*power);}`,
+    fragmentShader: `varying vec2 vUv;uniform float time;uniform float power;void main(){float x=abs(vUv.x-.5)*2.,y=vUv.y;float edge=1.-smoothstep((1.-y)*.62,(1.-y)*.94+.02,x);float reach=.46+.12*sin(time*27.)+.07*cos(time*63.);float tip=smoothstep(0.,.07,y)*(1.-smoothstep(.12,reach,y));float ripple=.7+.3*sin(y*34.-time*45.);vec3 c=mix(vec3(.06,.25,1.),vec3(.45,.93,1.),pow(1.-x,4.));gl_FragColor=vec4(c*2.,edge*tip*ripple*power);}`,
   });
   const group = new THREE.Group();
   group.name = 'NitroExhaust';

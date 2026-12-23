@@ -1,6 +1,8 @@
+import { TARMAC } from './sections.ts';
 import * as THREE from 'three';
 export const ROAD_HALF = 16;
-export const PASS_HALF = 10.5;
+export const RALLY_HALF = 10.5;
+export const PASS_HALF = 8.45;
 export const SHOULDER_EDGE = ROAD_HALF + 2.3;
 export const BARRIER_OFFSET = ROAD_HALF + 4.6;
 export const ESCAPE_EDGE = BARRIER_OFFSET - 0.3;
@@ -128,7 +130,7 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS, of
   const lanes = offroad
     ? [
         -ROAD_HALF,
-        -PASS_HALF,
+        -RALLY_HALF,
         -8,
         -6,
         -4.3,
@@ -140,13 +142,15 @@ export function makeTrack(points: [number, number, number][] = ALPINE_POINTS, of
         4.3,
         6,
         8,
-        PASS_HALF,
+        RALLY_HALF,
         ROAD_HALF,
       ]
     : [-ROAD_HALF, ROAD_HALF];
   const bed = offroad
     ? samples.map(({ distance: d, p }) => {
-        const strength = THREE.MathUtils.smoothstep(Math.min(d, length - d), 55, 100);
+        let strength = THREE.MathUtils.smoothstep(Math.min(d, length - d), 10, 39);
+        for (const [start, end] of TARMAC)
+          strength *= THREE.MathUtils.smoothstep(Math.max(start - d, d - end), 0, 10);
         p.y +=
           strength * (0.038 * Math.sin(d * 0.27) + 0.021 * Math.sin(d * 0.42 + Math.sin(d * 0.04)));
         return lanes.map((r) => {

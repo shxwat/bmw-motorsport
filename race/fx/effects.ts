@@ -35,6 +35,16 @@ export function createRaceEffects(
       toneMapped: false,
     }),
   );
+  particles.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_particle_fragment>',
+      `
+      #include <map_particle_fragment>
+      vec2 pixel=gl_PointCoord-.5;
+      diffuseColor.a*=1.-smoothstep(.045,.49,length(pixel));
+    `,
+    );
+  };
   particles.frustumCulled = false;
   scene.add(particles);
   let cursor = 0;

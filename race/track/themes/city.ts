@@ -1,367 +1,231 @@
 import * as THREE from 'three';
-import { BARRIER_OFFSET, ROAD_HALF } from '../path.ts';
 import { createFoliage, type FoliageInstance } from '../foliage.ts';
+import { structures, atOffset } from '../landscape.ts';
 import { surfaceMaterial } from '../pbr.ts';
-import { sceneryClear, type ThemeContext } from './jungle.ts';
-/**
- * Facade shader on a world-projected PBR wall: a window grid with reflective glass,
- * a shopfront band on the ground floor and warm lit windows at random for the dusk race.
- */
-function facadeMaterial(set: 'dirty_concrete' | 'brick_wall_10', tile: number, color: number) {
-  const material = surfaceMaterial(set, { metalness: 0, color });
-  material.emissive = new THREE.Color(0xffffff);
-  material.emissiveIntensity = 1;
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vCityPos;varying vec3 vCityNormal;varying float vCityBase;varying float vCitySeed;',
-      )
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
- vec4 cityWorld=vec4(transformed,1.);vec3 cityN=objectNormal;vCityBase=0.;vCitySeed=0.;
- #ifdef USE_INSTANCING
- cityWorld=instanceMatrix*cityWorld;cityN=mat3(instanceMatrix)*cityN;vCityBase=instanceMatrix[3].y;vCitySeed=fract(instanceMatrix[3].x*.0173+instanceMatrix[3].z*.0311);
- #endif
- cityWorld=modelMatrix*cityWorld;vCityPos=cityWorld.xyz;vCityNormal=normalize(mat3(modelMatrix)*cityN);
- vec3 tpN=abs(vCityNormal);
- vec2 tpUv=(tpN.y>max(tpN.x,tpN.z)?cityWorld.xz:tpN.x>tpN.z?cityWorld.zy:cityWorld.xy)/${tile.toFixed(2)};
- #ifdef USE_MAP
- vMapUv=tpUv;
- #endif
- #ifdef USE_NORMALMAP
- vNormalMapUv=tpUv;
- #endif
- #ifdef USE_ROUGHNESSMAP
- vRoughnessMapUv=tpUv;
- #endif
- #ifdef USE_METALNESSMAP
- vMetalnessMapUv=tpUv;
- #endif
- #ifdef USE_AOMAP
- vAoMapUv=tpUv;
- #endif`,
+import type { ThemeContext } from './jungle.ts';
+import { venueLabel } from '../venue.ts';
+
+// Each elevation occupies one quadrant. UVs on the gables stop at the
+// cornice. Eaves, balconies, canopies and masonry break up the silhouettes.
+function elevation(tile: number, roof: boolean) {
+  const geo = new THREE.BoxGeometry();
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const x = uv.getX(i),
+      y = uv.getY(i);
+    if (roof) {
+      const p = geo.attributes.position;
+      if (p.getY(i) > 0) p.setZ(i, 0);
+      uv.setXY(i, x * 3, y * 2);
+    } else
+      uv.setXY(
+        i,
+        ((tile % 2) + 0.005 + x * 0.99) * 0.5,
+        (1 - Math.floor(tile / 2) + 0.005 + y * 0.99) * 0.5,
       );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
- varying vec3 vCityPos;varying vec3 vCityNormal;varying float vCityBase;varying float vCitySeed;
- float cityHash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}
- float cityWindow;float cityLit;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
- vec3 cn=abs(vCityNormal);cityWindow=0.;cityLit=0.;
- if(cn.y<.5){
-  float along=cn.x>cn.z?vCityPos.z:vCityPos.x;float up=vCityPos.y-vCityBase;
-  vec2 f=vec2(along,up)/vec2(3.3+vCitySeed*1.4,3.6);vec2 g=fract(f),cell=floor(f);
-  float shop=step(up,4.6);
-  cityWindow=shop>0.?step(.06,g.x)*step(g.x,.94)*step(.12,up/4.6)*step(up/4.6,.86):step(.17,g.x)*step(g.x,.83)*step(.24,g.y)*step(g.y,.86);
-  cityLit=step(.88-vCitySeed*.12,cityHash(cell+vCitySeed*31.))+shop*.6;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.08,.1),cityWindow);
- } else diffuseColor.rgb*=.45;`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.07,cityWindow);',
-      )
-      .replace(
-        '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.4,cityWindow);',
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
- totalEmissiveRadiance=cityWindow*cityLit*mix(vec3(1.,.66,.36),vec3(.55,.75,1.),step(.7,cityHash(floor(vCityPos.xz*.05))))*1.15;`,
-      );
-  };
-  material.customProgramCacheKey = () => `city-facade-${set}-${tile}`;
-  return material;
-}
-const NEON = [
-  ['MOMOS 24/7', '#ff2e88'],
-  ['CHAI POINT', '#ffb21c'],
-  ['BENT FENDER BODY SHOP', '#31e0ff'],
-  ['SHARMA SWEETS', '#ff4d2e'],
-  ['NO-CLAIM INSURANCE', '#7dff4a'],
-  ['GYM BRO PROTEIN', '#c04dff'],
-  ['KARAOKE · NO REFUNDS', '#ff2e88'],
-  ['PAPA KI PARI PARKING', '#ff8de0'],
-  ['SKIDMARK TYRES', '#ffd400'],
-  ['PIZZA · NOT BURNT', '#ff6a00'],
-  ['HOLD MY CHAI ENERGY', '#22ff9a'],
-  ['UNCLE JI MOTORS', '#4da3ff'],
-] as const;
-function neonTexture(text: string, color: string) {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#07080c';
-  ctx.fillRect(0, 0, 1024, 192);
-  let size = 104;
-  ctx.font = `italic 800 ${size}px "Arial Black", Arial, sans-serif`;
-  while (ctx.measureText(text).width > 940)
-    ctx.font = `italic 800 ${--size}px "Arial Black", Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = color;
-  for (const blur of [40, 18, 6]) {
-    ctx.shadowBlur = blur;
-    ctx.fillStyle = color;
-    ctx.fillText(text, 512, 100);
   }
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffffffcc';
-  ctx.fillText(text, 512, 100);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 6;
-  ctx.shadowBlur = 20;
-  ctx.strokeRect(14, 14, 996, 164);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  if (roof) geo.computeVertexNormals();
+  return geo;
 }
-export function buildCity(ctx: ThemeContext) {
-  const { scene, track, runtime, random } = ctx;
-  const concrete = facadeMaterial('dirty_concrete', 4, 0xd8d4cc),
-    brick = facadeMaterial('brick_wall_10', 2.4, 0xffffff);
-  const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const blocks: { m: THREE.Matrix4; brick: boolean; tint: THREE.Color }[] = [];
-  const signs: { p: THREE.Vector3; yaw: number; w: number }[] = [];
-  const m = new THREE.Object3D();
-  const footprintClear = (
-    center: THREE.Vector3,
-    yaw: number,
-    w: number,
-    d: number,
-    margin: number,
-  ) => {
-    const ax = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)),
-      az = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    for (const [u, v] of [
-      [0, 0],
-      [-0.5, -0.5],
-      [0.5, -0.5],
-      [-0.5, 0.5],
-      [0.5, 0.5],
-      [0, 0.5],
-      [0, -0.5],
-    ]) {
-      const p = center
-        .clone()
-        .addScaledVector(ax, u * w)
-        .addScaledVector(az, v * d);
-      if (!sceneryClear(ctx, p.x, p.z, margin)) return false;
-    }
-    return true;
-  };
-  const place = (
-    center: THREE.Vector3,
-    yaw: number,
-    w: number,
-    depth: number,
-    h: number,
-    isBrick: boolean,
-  ) => {
-    m.position.set(center.x, ctx.ground(center.x, center.z) - 0.2, center.z);
-    m.rotation.set(0, yaw, 0);
-    m.scale.set(w, h, depth);
-    m.updateMatrix();
-    blocks.push({
-      m: m.matrix.clone(),
-      brick: isBrick,
-      tint: new THREE.Color().setHSL(
-        0.06 + random() * 0.08,
-        0.12 + random() * 0.2,
-        0.55 + random() * 0.35,
-      ),
-    });
-  };
-  // Street blocks: a continuous wall of buildings behind the sidewalk on both sides.
-  for (let d = 0; d < track.length;) {
-    const step = 16 + random() * 14,
-      q = track.at(d + step / 2),
-      yaw = Math.atan2(q.t.x, q.t.z);
-    for (const side of [-1, 1]) {
-      const depth = 18 + random() * 22,
-        h = random() < 0.2 ? 45 + random() * 60 : 10 + random() * 32,
-        offset = BARRIER_OFFSET + 8 + depth / 2;
-      const center = q.p.clone().addScaledVector(q.right, side * offset);
-      if (!footprintClear(center, yaw, step * 0.96, depth, BARRIER_OFFSET + 6)) continue;
-      const isBrick = h < 26 && random() < 0.55;
-      place(center, yaw, step * 0.96, depth, h, isBrick);
-      if (random() < 0.32)
-        signs.push({
-          p: q.p
-            .clone()
-            .addScaledVector(q.right, side * (BARRIER_OFFSET + 7.9))
-            .setY(ctx.ground(center.x, center.z) + 5.4 + random() * 3),
-          yaw: yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2),
-          w: Math.min(step * 0.8, 7 + random() * 5),
+export function buildCity({ scene, track, runtime, random }: ThemeContext) {
+  const buildings = structures(scene);
+  const plants: FoliageInstance[] = [];
+  const crimson = new THREE.MeshStandardMaterial({ color: 0x963e2b, roughness: 0.82 });
+  const texture = new THREE.TextureLoader().load('/environments/town.webp');
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const front = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.83 });
+  const slate = surfaceMaterial('brick_wall_10', { color: 0x877162, metalness: 0 });
+  const stone = surfaceMaterial('dirty_concrete', { worldTile: 2, color: 0xd5cebc, metalness: 0 });
+  const metal = new THREE.MeshStandardMaterial({
+    color: 0x282e2f,
+    metalness: 0.47,
+    roughness: 0.49,
+  });
+  const glow = new THREE.MeshStandardMaterial({
+    color: 0xffebc5,
+    emissive: 0xffb767,
+    emissiveIntensity: 1.4,
+  });
+  const awnings = [0x254540, 0x87272a, 0x473728, 0x344133].map(
+    (color) => new THREE.MeshStandardMaterial({ color }),
+  );
+  const banks = Array.from({ length: 5 }, () => [] as { mat: THREE.Matrix4; tint: THREE.Color }[]);
+  const dummy = new THREE.Object3D();
+  const ink = new THREE.MeshStandardMaterial({ color: 0xcac7b7, roughness: 0.86 });
+  const curb = runtime.barrier;
+  for (let side = -1; side <= 1; side += 2) {
+    for (let d = 0; d < track.length; d += 13.4) {
+      const q = track.at(d);
+      const center = q.p.clone().addScaledVector(q.right, side * (curb + 10.8 + random() * 1.4));
+      const yaw = Math.atan2(-side * q.right.x, -side * q.right.z);
+      const local = (x: number, y: number, z: number) =>
+        new THREE.Vector3(x, y, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw).add(center);
+      const width = THREE.MathUtils.clamp(
+        atOffset(track, d - 6.7, side * 18, 0).distanceTo(atOffset(track, d + 6.7, side * 18, 0)),
+        9,
+        16.6,
+      );
+      const h = 11 + random() * 4,
+        tile = (Math.floor(d / 13.4) + Math.floor(random() * 3)) % 4;
+      // Leave space for lanes branching into the blocks, and for the inside of hairpins.
+      if (track.nearest(center.x, center.z).error < 18 || Math.sin(d * 0.033 + side * 5) > 0.935)
+        continue;
+      const tint = new THREE.Color().setHSL(
+        0.05 + random() * 0.1,
+        0.16 + random() * 0.22,
+        0.63 + random() * 0.23,
+      );
+      for (const roof of [false, true]) {
+        dummy.position.copy(local(0, roof ? h + 1.31 : h * 0.5 - 0.15, 0));
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(width + (roof ? 0.6 : 0.05), roof ? 2.62 : h + 0.3, roof ? 13.86 : 13);
+        dummy.updateMatrix();
+        banks[roof ? 4 : tile].push({
+          mat: dummy.matrix.clone(),
+          tint: roof
+            ? new THREE.Color(0.51 + random() * 0.4, 0.53 + random() * 0.25, 0.57 + random() * 0.31)
+            : tint,
         });
-    }
-    d += step;
-  }
-  // The back alley: low brick walls hard against both sides of the shortcut.
-  for (const path of runtime.shortcuts) {
-    for (let i = 4; i < path.samples.length - 4; i += 6) {
-      const s = path.samples[i],
-        yaw = Math.atan2(s.t.x, s.t.z);
-      for (const side of [-1, 1]) {
-        const depth = 12,
-          center = s.p
-            .clone()
-            .addScaledVector(s.right, side * (path.spec.width / 2 + 1.4 + depth / 2));
-        if (track.nearest(center.x, center.z).error < BARRIER_OFFSET + 10) continue;
-        m.position.set(center.x, s.p.y - 0.2, center.z);
-        m.rotation.set(0, yaw, 0);
-        m.scale.set(12.5, 8 + random() * 10, depth);
-        m.updateMatrix();
-        blocks.push({ m: m.matrix.clone(), brick: true, tint: new THREE.Color(0xffffff) });
+      }
+      const box = (
+        m: THREE.Material,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        height: number,
+        l: number,
+        pitch = 0,
+      ) => buildings.box(m, local(x, y, z), w, height, l, yaw, pitch);
+      box(stone, 0, h - 0.07, 6.48, width + 0.14, 0.2, 0.52);
+      box(stone, 0, h * 0.333, 6.51, width, 0.12, 0.23);
+      box(stone, width * 0.29, h + 1.94, 1, 0.79, 2.78, 0.85);
+      box(metal, width * 0.29, h + 3.34, 1, 0.97, 0.15, 1);
+      box(metal, -width * 0.47, h * 0.48, 6.53, 0.108, h * 0.96, 0.12);
+      if (Math.sin(d * 0.039 + side * 3) > 0.18) {
+        plants.push({
+          sprite: random() < 0.42 ? 'tree2' : 'tree1',
+          position: local(-2, 0, 9.04),
+          height: 6 + random() * 3,
+          tint: 0xb7b991,
+        });
+        box(stone, -2, 0.28, 9.04, 1.7, 0.7, 1.4);
+        plants.push({
+          sprite: 'bushB',
+          position: local(-2, 0.51, 9.04),
+          height: 1.13,
+          tint: 0xc9c2a9,
+        });
+      }
+      if (tile !== 2) {
+        box(awnings[tile], 0, h * 0.28, 7.03, width * 0.72, 0.108, 1.23, 0.32);
+        box(awnings[tile], 0, h * 0.28 - 0.26, 7.59, width * 0.72, 0.21, 0.075);
+      } else {
+        for (const x of [-0.33, 0, 0.33]) {
+          box(stone, x * width, h * 0.35, 6.8, width * 0.222, 0.16, 0.69);
+          box(metal, x * width, h * 0.35 + 0.79, 7.12, width * 0.222, 0.06, 0.06);
+          for (let j = -4; j <= 4; j++)
+            box(metal, x * width + j * width * 0.026, h * 0.35 + 0.41, 7.12, 0.037, 0.8, 0.037);
+        }
+      }
+      if (Math.floor(d / 13.4) % 2 === 0) {
+        box(metal, 0, 2.72, 9.2, 0.11, 5.64, 0.11);
+        box(metal, 0, 5.43, 9.71, 0.11, 0.11, 1.16);
+        box(glow, 0, 5.24, 10.24, 0.34, 0.38, 0.34);
+        box(metal, 0, 5.47, 10.24, 0.56, 0.12, 0.53);
       }
     }
   }
-  // Far skyline towers ring the district.
-  const center = new THREE.Vector3(140, 0, -15);
-  for (let i = 0; i < 240; i++) {
-    const angle = random() * Math.PI * 2,
-      r = 700 + random() * 650;
-    const p = center.clone().add(new THREE.Vector3(Math.cos(angle) * r, 0, Math.sin(angle) * r));
-    m.position.set(p.x, -2, p.z);
-    m.rotation.set(0, random() * Math.PI, 0);
-    const w = 24 + random() * 40;
-    m.scale.set(w, 60 + Math.pow(random(), 1.5) * 220, w * (0.6 + random() * 0.8));
-    m.updateMatrix();
-    blocks.push({
-      m: m.matrix.clone(),
-      brick: false,
-      tint: new THREE.Color().setHSL(0.6, 0.08, 0.45 + random() * 0.4),
-    });
-  }
-  for (const [material, isBrick] of [
-    [concrete, false],
-    [brick, true],
-  ] as const) {
-    const list = blocks.filter((b) => b.brick === isBrick);
-    const mesh = new THREE.InstancedMesh(box, material, list.length);
-    list.forEach((b, i) => {
-      mesh.setMatrixAt(i, b.m);
-      mesh.setColorAt(i, b.tint);
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
-  }
-  // Neon shop signs, bloom-selected.
-  const neon = NEON.map(([text, color]) => neonTexture(text, color));
-  signs.forEach((s, i) => {
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(s.w, s.w * 0.19),
-      new THREE.MeshBasicMaterial({
-        map: neon[i % neon.length],
-        toneMapped: false,
-        color: new THREE.Color(1.6, 1.6, 1.6),
-      }),
+  banks.forEach((items, i) => {
+    const mesh = new THREE.InstancedMesh(
+      elevation(i, i === 4),
+      i === 4 ? slate : front,
+      items.length,
     );
-    mesh.position.copy(s.p);
-    mesh.rotation.y = s.yaw;
-    mesh.layers.enable(1);
+    items.forEach(({ mat, tint }, j) => {
+      mesh.setMatrixAt(j, mat);
+      mesh.setColorAt(j, tint);
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   });
-  // Street lights and palms along the sidewalks.
-  const poles: THREE.Matrix4[] = [],
-    heads: THREE.Matrix4[] = [],
-    palms: FoliageInstance[] = [];
-  for (let d = 10; d < track.length; d += 34) {
-    const q = track.at(d),
-      yaw = Math.atan2(q.t.x, q.t.z);
+  for (const d of [170, 461, 820, 1123, 1510, 1925, 2400, 2850, 3360, 3770]) {
+    const q = track.at(d);
+    const yaw = Math.atan2(q.t.x, q.t.z);
+    for (let i = -7; i <= 7; i++)
+      buildings.box(ink, atOffset(track, d, i * 1.16, 0.016), 0.55, 0.012, 3.2, yaw);
     for (const side of [-1, 1]) {
-      if (runtime.barrierOpen(d, side)) continue;
-      const base = q.p.clone().addScaledVector(q.right, side * (BARRIER_OFFSET + 2.4));
-      if (!sceneryClear(ctx, base.x, base.z, BARRIER_OFFSET + 1)) continue;
-      base.y = ctx.ground(base.x, base.z);
-      m.position.copy(base);
-      m.rotation.set(0, yaw, 0);
-      m.scale.set(1, 1, 1);
-      m.updateMatrix();
-      poles.push(m.matrix.clone());
-      // Arm reaches over the kerb toward the road centre.
-      const head = q.p.clone().addScaledVector(q.right, side * (BARRIER_OFFSET + 0.5));
-      m.position.set(head.x, base.y + 8.6, head.z);
-      m.updateMatrix();
-      heads.push(m.matrix.clone());
-      const palm = q.p
-        .clone()
-        .addScaledVector(q.right, side * (BARRIER_OFFSET + 4.2))
-        .add(q.t.clone().multiplyScalar(17));
-      if (sceneryClear(ctx, palm.x, palm.z, BARRIER_OFFSET + 2))
-        palms.push({
-          sprite: (['palmA', 'palmB', 'palmC', 'palmD'] as const)[Math.floor(random() * 4)],
-          position: palm.setY(ctx.ground(palm.x, palm.z) - 0.1),
-          height: 11 + random() * 5,
-          tint: 0xd8e8c0,
-        });
+      buildings.box(metal, atOffset(track, d, side * 11, 2.8), 0.13, 5.8, 0.13, yaw);
+      buildings.box(metal, atOffset(track, d, side * 11, 5.4), 0.45, 1.24, 0.35, yaw);
+      buildings.box(glow, atOffset(track, d - 0.19, side * 11, 5.06), 0.23, 0.23, 0.075, yaw);
     }
   }
-  const poleMat = new THREE.MeshStandardMaterial({
-    color: 0x2c3035,
-    metalness: 0.8,
-    roughness: 0.4,
-  });
-  const pole = new THREE.CylinderGeometry(0.11, 0.16, 8.8, 8).translate(0, 4.4, 0);
-  const arm = new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0);
-  const poleMesh = new THREE.InstancedMesh(pole, poleMat, poles.length);
-  poles.forEach((p, i) => poleMesh.setMatrixAt(i, p));
-  poleMesh.castShadow = true;
-  poleMesh.computeBoundingSphere();
-  scene.add(poleMesh);
-  void arm;
-  const headMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.5, 0.18, 3.8),
-    new THREE.MeshStandardMaterial({ color: 0x1b1d20, emissive: 0xffc27a, emissiveIntensity: 2.2 }),
-    heads.length,
+  for (const s of [-1, 1]) buildings.box(metal, atOffset(track, 0, s * 11, 3.6), 0.43, 7.3, 0.43);
+  buildings.box(metal, atOffset(track, 0, 0, 7.1), 22.6, 1.56, 0.52);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(17, 1.43),
+    new THREE.MeshBasicMaterial({
+      map: venueLabel('OLD TOWN     /     STREET CIRCUIT', '#182632', '#f2eee3', 1536, 128),
+    }),
   );
-  heads.forEach((h, i) => {
-    // Lamp heads are long boxes spanning pole to overhang.
-    const mm = new THREE.Matrix4().makeRotationY(Math.PI / 2);
-    headMesh.setMatrixAt(i, h.clone().multiply(mm));
+  sign.position.copy(atOffset(track, -0.28, 0, 7.1));
+  scene.add(sign);
+  const lamps = Array.from({ length: 5 }, (_, i) => {
+    const light = new THREE.Mesh(
+      new THREE.SphereGeometry(0.23, 12, 8),
+      new THREE.MeshBasicMaterial(),
+    );
+    light.position.copy(atOffset(track, -0.21, i - 2, 5.82));
+    scene.add(light);
+    return light;
   });
-  headMesh.computeBoundingSphere();
-  headMesh.layers.enable(1);
-  scene.add(headMesh);
-  const trees = createFoliage(scene, palms);
-  // Zebra crossings at a few junction approaches.
-  const stripes: THREE.Matrix4[] = [];
-  for (const d of [470, 1105, 1590, 2330, 3210]) {
-    const q = track.at(d),
-      yaw = Math.atan2(q.t.x, q.t.z);
-    for (let x = -ROAD_HALF + 1.5; x < ROAD_HALF - 1; x += 1.6) {
-      const p = q.p.clone().addScaledVector(q.right, x);
-      m.position.set(p.x, p.y + 0.016, p.z);
-      m.rotation.set(0, yaw, 0);
-      m.scale.set(0.75, 0.02, 4.2);
-      m.updateMatrix();
-      stripes.push(m.matrix.clone());
+  // Suspended street lights and the church tower above the roofs.
+  for (let d = 108; d < track.length; d += 152) {
+    const pt = (x: number, y: number) => atOffset(track, d, x, y);
+    const yaw = Math.atan2(track.at(d).t.x, track.at(d).t.z);
+    for (let i = -6; i < 6; i++) {
+      const wire = (j: number) => pt(j * 2, 7.85 + j * j * 0.048);
+      buildings.beam(metal, wire(i), wire(i + 1), 0.036);
+      buildings.box(glow, wire(i), 0.12, 0.17, 0.12, yaw);
+    }
+    for (const s of [-1, 1]) buildings.beam(metal, pt(s * 12, 0), pt(s * 12, 9.6), 0.11);
+  }
+  for (const d of [280, 844, 1340, 1965, 2735, 3180, 3730]) {
+    for (let j = 0; j < 12; j++) {
+      const a = d + 3 * j;
+      const s = track.at(d + 70).t.dot(track.at(d).right) > 0 ? -1 : 1;
+      buildings.beam(
+        j % 2 ? crimson : ink,
+        atOffset(track, a, s * 10.26, 0.52),
+        atOffset(track, a + 3, s * 10.26, 0.52),
+        0.18,
+        0.46,
+      );
     }
   }
-  const zebra = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7 }),
-    stripes.length,
+  const tower = new THREE.Vector3(39, 0, -433);
+  buildings.box(stone, tower.clone().setY(17), 8, 34, 8);
+  buildings.box(ink, tower.clone().setY(33.6), 8.6, 1, 8.6);
+  buildings.box(metal, tower.clone().setY(37), 6.8, 6, 6.8);
+  const spire = new THREE.Mesh(
+    new THREE.ConeGeometry(6.5, 18, 4),
+    new THREE.MeshStandardMaterial({ color: 0x465953, metalness: 0.44 }),
   );
-  stripes.forEach((s, i) => zebra.setMatrixAt(i, s));
-  zebra.receiveShadow = true;
-  zebra.computeBoundingSphere();
-  scene.add(zebra);
+  spire.position.copy(tower).setY(48);
+  spire.rotation.y = Math.PI * 0.25;
+  scene.add(spire);
+  const foliage = createFoliage(scene, plants, true);
+  buildings.flush();
   return {
-    update(elapsed: number) {
-      trees.update(elapsed);
+    spectators: 0,
+    update(time: number) {
+      foliage.update(time);
+    },
+    setLights(count: number, green = false) {
+      lamps.forEach((l, i) =>
+        l.material.color.setRGB(green ? 0 : i < count ? 4 : 0.035, green ? 4 : 0.015, 0.015),
+      );
     },
   };
 }

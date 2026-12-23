@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activateCircuit, circuitById } from '../race/track/circuits.ts';
-import { makeTrack, PASS_HALF } from '../race/track/path.ts';
+import { makeTrack, RALLY_HALF } from '../race/track/path.ts';
 import { roadRibbon } from '../race/track/ribbon.ts';
 import { rallyNotes } from '../race/track/rally.ts';
 import { createCircuitRuntime } from '../race/track/runtime.ts';
@@ -15,9 +15,9 @@ const track = makeTrack(def.points, true);
 const runtime = createCircuitRuntime(def, track);
 
 test('Ridge Rally wheel ruts agree with the rendered gravel at the grid, bends and summit', () => {
-  const mesh = roadRibbon(track, -PASS_HALF, PASS_HALF);
+  const mesh = roadRibbon(track, -RALLY_HALF, RALLY_HALF);
   const p = mesh.attributes.position;
-  const width = track.lanes.filter((r) => Math.abs(r) <= PASS_HALF).length;
+  const width = track.lanes.filter((r) => Math.abs(r) <= RALLY_HALF).length;
   assert.equal(p.count, (track.samples.length + 1) * width);
   let depth = 0;
   for (let i = 0; i < track.samples.length; i += 37) {

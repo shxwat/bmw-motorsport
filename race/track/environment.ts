@@ -13,7 +13,7 @@ export async function loadCircuitEnvironment(
   const environment = pmrem.fromEquirectangular(hdr);
   pmrem.dispose();
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.64;
   scene.background = hdr;
   scene.backgroundBlurriness = 0.02;
   scene.backgroundIntensity = 0.8;

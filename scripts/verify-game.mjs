@@ -59,6 +59,7 @@ try {
   url.searchParams.set('bench', '');
   if (process.env.GAME_TRACK || process.env.GAME_MODE === 'stunt')
     url.searchParams.set('track', process.env.GAME_TRACK || 'alpine');
+  if (process.env.GAME_MODE === 'stunt') url.searchParams.set('mode', 'stunt');
   await page.goto(url.href, { waitUntil: 'networkidle' });
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   readyMs = performance.now() - navigationStarted;

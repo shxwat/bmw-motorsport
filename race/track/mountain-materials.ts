@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { surfaceMap, surfaceMaterial } from './pbr.ts';
-import { PASS_HALF } from './path.ts';
 
 // Keep tyre wear in road space through bends. The two broad lines share the
 // same lateral positions as the wheel depressions on the gravel circuit.
-export function roadFinish(material: THREE.MeshStandardMaterial, wet: boolean, rally: boolean) {
+export function roadFinish(
+  material: THREE.MeshStandardMaterial,
+  wet: boolean,
+  rally: boolean,
+  halfWidth: number,
+) {
   const grain = surfaceMap('worn_asphalt', 'diff');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grain = { value: grain };
@@ -24,11 +28,11 @@ export function roadFinish(material: THREE.MeshStandardMaterial, wet: boolean, r
    float coarse=texture2D(grain,p/18.).g-.045;
    float striation=texture2D(grain,p*vec2(.36,.031)).g-.045;
    float ripple=texture2D(grain,p*vec2(.081,.009)).r-.064;
-   float wheel=abs(p.x+.19*sin(p.y*.075)+.14*sin(p.y*.028)+ripple*.75);
+   float wheel=abs(p.x+.13*sin(p.y*.075)+.11*sin(p.y*.028)+ripple*.75);
    float groove=abs(abs(wheel-3.5)-.8);
    float rut=1.-smoothstep(.055,.31,groove+striation*1.55);
    float worn=1.-smoothstep(.12,1.13,groove+striation);
-   float edge=smoothstep(${(PASS_HALF - 3.1).toFixed(2)},${PASS_HALF.toFixed(2)},wheel+coarse*7.);
+   float edge=smoothstep(${(halfWidth - 3.1).toFixed(2)},${halfWidth.toFixed(2)},wheel+coarse*7.);
    float mottling=clamp(1.+coarse*5.2+striation*4.2+ripple*2.5,.54,1.66);
    ${
      rally
@@ -40,7 +44,8 @@ export function roadFinish(material: THREE.MeshStandardMaterial, wet: boolean, r
     diffuseColor.rgb*=mottling*(1.-.38*rut-.19*worn-.36*edge);
    `
        : `
-    diffuseColor.rgb*=mottling*(1.-.09*rut-.11*worn+.12*edge);
+    float rubberLine=1.-smoothstep(.2,2.,abs(p.x-3.9*sin(p.y*.025)+1.2*sin(p.y*.072))+.37*striation);
+    diffuseColor.rgb*=mottling*(1.-.045*rut-.08*worn+.06*edge-.18*rubberLine);
    `
    }`,
       );
@@ -51,7 +56,7 @@ export function roadFinish(material: THREE.MeshStandardMaterial, wet: boolean, r
         shader.fragmentShader.replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-    roughnessFactor=clamp(.92-.3*rut-.12*worn+striation, .42,1.);`,
+    roughnessFactor=clamp(.94-.10*rut-.055*worn+striation, .74,1.);`,
         );
     }
     if (wet) {
@@ -77,7 +82,8 @@ export function roadFinish(material: THREE.MeshStandardMaterial, wet: boolean, r
         );
     }
   };
-  material.customProgramCacheKey = () => 'roadFinish-' + (rally ? 'loose' : wet ? 'wet' : 'dry');
+  material.customProgramCacheKey = () =>
+    'roadFinish-' + halfWidth + (rally ? 'loose' : wet ? 'wet' : 'dry');
 }
 
 export function alpineGround(rally: boolean) {

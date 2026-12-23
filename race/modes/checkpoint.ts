@@ -28,7 +28,8 @@ export class CheckpointRecovery {
   update(car: PhysicsCar, track: Track, dt: number, attempting = false) {
     const q = track.nearest(car.state.x, car.state.z);
     const outside =
-      Math.abs(q.offset) > BARRIER_OFFSET + 0.6 && !this.allowOutside?.(car.state.x, car.state.z);
+      Math.abs(q.offset) > (car.engine.runtime?.barrier ?? BARRIER_OFFSET) + 0.6 &&
+      !this.allowOutside?.(car.state.x, car.state.z);
     this.outsideTime = outside ? this.outsideTime + dt : 0;
     this.stationaryTime = attempting && car.velocity.length() < 1.5 ? this.stationaryTime + dt : 0;
     if (car.current.position.y < q.p.y - 12 || this.outsideTime > 4 || this.stationaryTime > 8) {

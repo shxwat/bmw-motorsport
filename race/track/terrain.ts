@@ -1,3 +1,4 @@
+import { gorgeDepth } from './sections.ts';
 import * as THREE from 'three';
 import type { Track } from './path.ts';
 import { STUNT_GAP } from './stunt-layout.ts';
@@ -24,7 +25,13 @@ export function groundHeight(track: Track, x: number, z: number, options: Terrai
   const relief = options.relief ?? 'hills',
     q = track.nearest(x, z);
   if (relief === 'pass') {
-    const shelf = q.p.y - 1.3;
+    const cut = track.offroad ? gorgeDepth(q.distance) : 0;
+    const drop =
+      track.offroad && q.offset > 0
+        ? THREE.MathUtils.smoothstep(q.distance, 845, 1125) *
+          (1 - THREE.MathUtils.smoothstep(q.distance, 2240, 2460))
+        : 0;
+    const shelf = q.p.y - 1.35 - cut - drop * 72 * THREE.MathUtils.smoothstep(q.error, 13, 52);
     const basin = -34 + Math.sin(x * 0.011 + z * 0.004) * 12 + Math.cos(z * 0.017) * 8;
     const ridge = Math.max(
       0,
@@ -32,8 +39,20 @@ export function groundHeight(track: Track, x: number, z: number, options: Terrai
     );
     return THREE.MathUtils.lerp(
       shelf,
-      basin + ridge * 72,
+      basin + ridge * (72 - drop * 39) - cut * 0.5,
       THREE.MathUtils.smoothstep(q.error, 32, 117),
+    );
+  }
+  if (relief === 'hills') {
+    const rise = THREE.MathUtils.smoothstep(q.error, 29, 163);
+    return (
+      q.p.y -
+      0.6 +
+      rise *
+        (19 +
+          16 * Math.sin(0.018 * x + 0.47 * Math.sin(0.012 * z)) +
+          10 * Math.cos(0.023 * z + 0.004 * x) +
+          5 * Math.sin(0.059 * z + 0.046 * x))
     );
   }
   let y =

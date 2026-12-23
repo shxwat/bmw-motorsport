@@ -3,12 +3,14 @@ import type { SurfaceZone } from './circuits.ts';
 // Distances mark turn-in, ahead of peak curvature. Surface warnings follow
 // the same boundaries as the wheel contacts, including the dry side of a rut.
 const turns: [number, string][] = [
+  [68, 'STEEL BRIDGE'],
   [189, 'CREST'],
   [253, 'RIGHT'],
   [484, 'LEFT'],
   [797, 'HAIRPIN RIGHT'],
   [1100, 'HAIRPIN LEFT'],
   [1370, 'LONG RIGHT'],
+  [1734, 'GORGE BRIDGE'],
   [1845, 'LEFT TIGHTENS'],
   [2130, 'LONG RIGHT'],
   [2600, 'HARD LEFT'],

@@ -77,7 +77,7 @@ test('inside front wheel steers more on both locks', () => {
   }
 });
 
-test('Frost Pass runoff starts at the visible kerb on either side', () => {
+test('Glacier Pass runoff starts at the visible edge on either side', () => {
   const def = circuitById('pass'),
     track = makeTrack(def.points);
   const runtime = createCircuitRuntime(def, track);

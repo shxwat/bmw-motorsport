@@ -1,5 +1,6 @@
+import { paved } from './sections.ts';
 import * as THREE from 'three';
-import { GRAVEL_EDGE, PASS_HALF, ROAD_HALF, type Track } from './path.ts';
+import { GRAVEL_EDGE, PASS_HALF, RALLY_HALF, ROAD_HALF, type Track } from './path.ts';
 import type { CircuitDef, ShortcutSpec, SurfaceZone } from './circuits.ts';
 export type SurfaceKind = 'mud' | 'water' | 'dirt' | 'broken';
 export interface ShortcutPath {
@@ -152,11 +153,25 @@ export function createCircuitRuntime(def: CircuitDef, track: Track) {
       (zone) => d >= zone.start && d <= zone.end && Math.abs(offset - zone.lane) <= zone.width / 2,
     );
   }
+  const edge = def.ramps.length
+    ? ROAD_HALF
+    : def.theme === 'rally'
+      ? RALLY_HALF
+      : def.theme === 'pass'
+        ? PASS_HALF
+        : def.theme === 'city'
+          ? 8.8
+          : 8.25;
   function surfaceOnRoad(distance: number, offset: number): SurfaceKind | undefined {
-    if (def.theme === 'pass' && Math.abs(offset) > PASS_HALF) return 'dirt';
+    if (
+      (def.theme === 'pass' || (def.theme === 'alpine' && !def.ramps.length)) &&
+      Math.abs(offset) > edge
+    )
+      return 'dirt';
     const zone = zoneAt(distance, offset);
     if (zone) return zone.kind;
-    if (def.theme === 'rally') return Math.abs(offset) > PASS_HALF ? 'mud' : 'dirt';
+    if (def.theme === 'rally')
+      return paved(distance) ? undefined : Math.abs(offset) > edge ? 'mud' : 'dirt';
     return undefined;
   }
   function surfaceAt(x: number, z: number, hint?: number): SurfaceKind | undefined {
@@ -167,6 +182,10 @@ export function createCircuitRuntime(def: CircuitDef, track: Track) {
   }
   return {
     def,
+    edge,
+    // The outer face of the playable road, shared with the rigid barrier.
+    barrier:
+      def.theme === 'city' ? 10.5 : def.theme === 'pass' || def.theme === 'rally' ? 11.8 : 20.6,
     track,
     shortcuts,
     openings,

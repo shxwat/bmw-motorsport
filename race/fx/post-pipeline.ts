@@ -25,7 +25,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
   });
   const render = new RenderPass(initialScene, initialCamera);
   const bloom = new BloomEffect({
-    intensity: 0.47,
+    intensity: 0.26,
     luminanceThreshold: 1.18,
     luminanceSmoothing: 0.25,
     mipmapBlur: true,
@@ -39,30 +39,54 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
     ['speed', new THREE.Uniform(0)],
     ['boost', new THREE.Uniform(0)],
     ['impact', new THREE.Uniform(0)],
+    ['occlude', new THREE.Uniform(1)],
   ]);
   const motion = new Effect(
     'ArcadeMotion',
     `
  uniform float speed;uniform float boost;uniform float impact;
- void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){
+ uniform float occlude;
+ // Symmetric depth pairs approximate contact occlusion. Flat surfaces
+ // cancel one another and distant silhouettes fall outside the radius.
+ float nearby(float centre,vec2 uv){
+   float delta=centre+getViewZ(readDepth(uv));
+   return clamp(delta*8.,-1.,1.)*(1.-smoothstep(.24,1.7,abs(delta)));
+ }
+ float contact(vec2 uv,float depth){
+   float z=-getViewZ(depth);
+   if(occlude<.5||z>52.||z<.2)return 1.;
+   vec2 stepSize=vec2(.56,1.)*clamp(.13/z,.0017,.019);
+   float shade=0.;
+   for(int i=0;i<4;i++){
+     vec2 span=stepSize*vec2(cos(float(i)*2.4),sin(float(i)*2.4))*(.4+float(i)*.27);
+     shade+=max(0.,nearby(z,uv+span)+nearby(z,uv-span)-.08);
+   }
+   return 1.-min(.36,shade*.085)*(1.-smoothstep(20.,52.,z));
+ }
+ void mainImage(const in vec4 inputColor,const in vec2 uv,const in float depth,out vec4 outputColor){
  vec2 dir=uv-vec2(.5,.49);float edge=smoothstep(.18,.66,length(dir));
- float amount=smoothstep(15.,65.,speed)*edge*(.021+boost*.047);
+ float amount=smoothstep(15.,65.,speed)*edge*(.013+boost*.034);
  vec3 c=inputColor.rgb;
  if(amount>.0002){
    vec2 stepUV=dir*amount*.25;
    c=c*.36+texture2D(inputBuffer,uv-stepUV).rgb*.26+texture2D(inputBuffer,uv-2.*stepUV).rgb*.19
       +texture2D(inputBuffer,uv-3.*stepUV).rgb*.12+texture2D(inputBuffer,uv-4.*stepUV).rgb*.07;
  }
+ c*=contact(uv,depth);
  float luma=dot(c,vec3(.2126,.7152,.0722));
- c=mix(vec3(luma),c,1.10)*mix(vec3(.91,.99,1.07),vec3(1.06,1.015,.95),smoothstep(.075,.85,luma));
+ c=mix(vec3(luma),c,.97)*mix(vec3(.91,.99,1.07),vec3(1.06,1.015,.95),smoothstep(.075,.85,luma));
  c+=vec3(.009,.04,.07)*boost*edge;c=mix(c,vec3(.65,.055,.015),impact*edge*.3);
  outputColor=vec4(c,inputColor.a);
  }`,
-    { attributes: EffectAttribute.CONVOLUTION, blendFunction: BlendFunction.SRC, uniforms },
+    {
+      attributes: EffectAttribute.DEPTH | EffectAttribute.CONVOLUTION,
+      blendFunction: BlendFunction.SRC,
+      uniforms,
+    },
   );
   const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-  const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.27 });
+  const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.18 });
   composer.addPass(render);
   const road = wet ? wetRoadPass(initialCamera) : undefined;
   if (road) composer.addPass(road.pass);
@@ -72,7 +96,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
     new EffectPass(
       initialCamera,
       tone,
-      new BrightnessContrastEffect({ brightness: -0.02, contrast: 0.2 }),
+      new BrightnessContrastEffect({ brightness: -0.012, contrast: 0.14 }),
       smaa,
       vignette,
     ),
@@ -85,6 +109,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
   const size = new THREE.Vector2();
   return {
     setQuality(tier: QualityTier) {
+      uniforms.get('occlude')!.value = tier === 'low' ? 0 : 1;
       if (road) road.pass.enabled = tier !== 'low';
       bloomPass.enabled = tier !== 'low';
       bloom.resolution.scale = tier === 'high' ? 0.65 : 0.45;

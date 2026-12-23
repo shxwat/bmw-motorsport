@@ -7,7 +7,7 @@ import { createRacePhysics } from '../race/physics/engine.ts';
 import { RacingDriver } from '../race/modes/racing-driver.ts';
 import { TUNES, LapProgress } from '../race/vehicle/state.ts';
 import { terrainGeometry } from '../race/track/terrain.ts';
-test('Frost Pass has a continuous driveable summit route with no stunt decks', async () => {
+test('Glacier Pass has a continuous driveable summit route with no stunt decks', async () => {
   const def = activateCircuit(circuitById('pass'));
   const track = makeTrack(def.points);
   assert.equal(def.ramps.length, 0);

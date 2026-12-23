@@ -1,3 +1,4 @@
+import { paved } from '../track/sections.ts';
 import { Powertrain, engines, wheelSteer } from './powertrain.ts';
 import { terrainGeometry } from '../track/terrain.ts';
 import { resetDriver } from '../modes/driver-recovery.ts';
@@ -321,7 +322,12 @@ export class PhysicsCar {
     const frontShare = tune.id === 'drift' ? 0 : profile.drive;
     const braking =
       s.gear < 0 ? 0 : s.speed < -0.3 && input.throttle ? input.throttle : input.brake;
-    const adhesion = this.engine.track.offroad ? 0.67 : wet ? 0.74 : 1;
+    const { track, runtime } = this.engine;
+    const q =
+      runtime && this.grounded >= 2
+        ? track.nearest(this.current.position.x, this.current.position.z, this.surfaceHint)
+        : undefined;
+    const adhesion = track.offroad ? (q && paved(q.distance) ? 0.93 : 0.67) : wet ? 0.74 : 1;
     for (let i = 0; i < 4; i++) {
       const m = this.mounts[i],
         rear = m.z < 0;
@@ -343,11 +349,11 @@ export class PhysicsCar {
       );
     }
     this.surface = undefined;
-    const { track, runtime } = this.engine;
+
     let looseness = adhesion;
-    if (this.grounded >= 2 && runtime) {
+    if (q && runtime) {
       const p = this.body.translation();
-      const q = track.nearest(p.x, p.z, this.surfaceHint);
+
       this.surfaceHint = q.index;
       this.surface = runtime.shortcuts.length
         ? runtime.surfaceAt(p.x, p.z, q.index)
@@ -522,15 +528,18 @@ export class RacePhysics {
     this.world.timestep = PHYSICS_STEP;
     this.world.numSolverIterations = 8;
     this.queue = new RAPIER.EventQueue(true);
-    for (const [a, b, h] of [
-      [-ROAD_HALF, ROAD_HALF, 0],
-      [-SHOULDER_EDGE, -ROAD_HALF, -0.012],
-      [-ESCAPE_EDGE, -SHOULDER_EDGE, -0.018],
-      [ROAD_HALF, SHOULDER_EDGE, -0.012],
-      [SHOULDER_EDGE, ESCAPE_EDGE, -0.018],
-      [-GRAVEL_EDGE, -ESCAPE_EDGE, -0.07],
-      [ESCAPE_EDGE, GRAVEL_EDGE, -0.07],
-    ]) {
+    const boundary = runtime?.barrier ?? BARRIER_OFFSET;
+    for (const [a, b, h] of boundary < ROAD_HALF
+      ? [[-boundary, boundary, 0]]
+      : [
+          [-ROAD_HALF, ROAD_HALF, 0],
+          [-SHOULDER_EDGE, -ROAD_HALF, -0.012],
+          [-ESCAPE_EDGE, -SHOULDER_EDGE, -0.018],
+          [ROAD_HALF, SHOULDER_EDGE, -0.012],
+          [SHOULDER_EDGE, ESCAPE_EDGE, -0.018],
+          [-GRAVEL_EDGE, -ESCAPE_EDGE, -0.07],
+          [ESCAPE_EDGE, GRAVEL_EDGE, -0.07],
+        ]) {
       const geometry = roadRibbon(track, a, b, h);
       this.world.createCollider(
         RAPIER.ColliderDesc.trimesh(
@@ -589,11 +598,11 @@ export class RacePhysics {
     // Continuous full-height walls, including the space beneath the visible metal rails.
     for (let d = 0; d < track.length; d += 6) {
       const a = track.at(d),
-        b = track.at(d + 6);
+        b = track.at(Math.min(d + 6, track.length));
       for (const side of [-1, 1]) {
         if (runtime?.barrierOpen(d, side) || runtime?.barrierOpen(d + 6, side)) continue;
-        const start = a.p.clone().addScaledVector(a.right, side * BARRIER_OFFSET),
-          end = b.p.clone().addScaledVector(b.right, side * BARRIER_OFFSET);
+        const start = a.p.clone().addScaledVector(a.right, side * boundary),
+          end = b.p.clone().addScaledVector(b.right, side * boundary);
         const center = start.clone().add(end).multiplyScalar(0.5);
         center.y += 0.5;
         const rotation = new THREE.Quaternion().setFromUnitVectors(

@@ -25,7 +25,9 @@ const video = page.video();
 const source = path.join(output, 'stunt-run.webm');
 let cue;
 try {
-  await page.goto(`${process.env.GAME_URL || 'http://127.0.0.1:5183'}/?bench`);
+  await page.goto(
+    `${process.env.GAME_URL || 'http://127.0.0.1:5183'}/?bench&track=alpine&mode=stunt`,
+  );
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   await page.addStyleTag({ content: '#bench { display: none; }' });
   if (process.env.GAME_CAR)

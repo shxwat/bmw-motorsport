@@ -93,6 +93,7 @@ const circuit = activateCircuit(
         }
       })(),
   ),
+  new URLSearchParams(location.search).get('mode') === 'stunt',
 );
 const GARAGE_KEY = 'm-drive-garage';
 // Phones and tablets: auto-accelerate like a mobile racer, landscape, lighter first quality tier.
@@ -225,7 +226,8 @@ let tyreFeedback: ReturnType<typeof createTyreFeedback>;
 const playerRecovery = new CheckpointRecovery();
 playerRecovery.allowOutside = (x, z) => !!circuitRuntime.onShortcut(x, z);
 const playerDriver = new RacingDriver(0, 3.5, 1.04, circuit.zones);
-let raceMode: RaceMode = RACE_MODES[0];
+let raceMode: RaceMode =
+  RACE_MODES[RAMPS.length ? 2 : new URLSearchParams(location.search).get('mode') === 'gp' ? 1 : 0];
 let crashSlowMo = 0,
   scrapeCooldown = 0;
 const nearMissTimes = new Map<number, number>(),
@@ -368,6 +370,14 @@ interface Rival {
 }
 const rivals: Rival[] = [];
 const tailSpill = roadLight();
+const slopeAxis = new THREE.Vector3(0, 1, 0),
+  roadNormal = new THREE.Vector3(),
+  gradeRotation = new THREE.Quaternion();
+function alignShadow(shadow: THREE.Mesh, yaw: number, sample: ReturnType<typeof track.at>) {
+  roadNormal.crossVectors(sample.right, sample.t).normalize();
+  gradeRotation.setFromUnitVectors(slopeAxis, roadNormal);
+  shadow.quaternion.setFromAxisAngle(slopeAxis, yaw).premultiply(gradeRotation);
+}
 const contactShadows = Array.from({ length: RACE_GRID.length }, () => contactShadow());
 const models = new Map<BmwModelId, RaceModel>();
 const modelVisual = new THREE.Group();
@@ -674,15 +684,16 @@ for (const option of CIRCUITS) {
     } catch {}
     const url = new URL(location.href);
     url.searchParams.set('track', option.id);
+    url.searchParams.delete('mode');
     location.href = url.toString();
   };
   $('circuits').append(button);
 }
 const CIRCUIT_SHORT = {
   alpine: 'Alpine',
-  jungle: 'Jungle',
-  city: 'Downtown',
-  pass: 'Frost Pass',
+
+  city: 'Old Town',
+  pass: 'Glacier Pass',
   rally: 'Ridge Rally',
 }[circuit.theme];
 for (const mode of RACE_MODES) mode.title = mode.title.replace('Alpine', CIRCUIT_SHORT);
@@ -691,14 +702,25 @@ document
   .querySelectorAll('.circuit-name')
   .forEach((el) => (el.textContent = circuit.name.toUpperCase()));
 $('intro-title').textContent = `${circuit.name.toUpperCase()} GRAND PRIX`;
-if (!RAMPS.length) $('race-modes').style.gridTemplateColumns = 'repeat(2,1fr)';
+if (circuit.theme !== 'alpine') $('race-modes').style.gridTemplateColumns = 'repeat(2,1fr)';
 let modeChosen = false;
 for (const option of RACE_MODES) {
-  if (!RAMPS.length && option.id === 'stunt') continue;
+  if (circuit.theme !== 'alpine' && option.id === 'stunt') continue;
   const button = document.createElement('button');
   button.dataset.raceMode = option.id;
   button.innerHTML = `<b>${option.label}</b><span>${modeDetail(option)}</span>`;
   button.onclick = () => {
+    if ((option.id === 'stunt') !== !!RAMPS.length) {
+      saveGarage();
+      const url = new URL(location.href);
+      url.searchParams.set('track', circuit.id);
+      url.searchParams.set('mode', option.id);
+      try {
+        sessionStorage.setItem('drive-event', '1');
+      } catch {}
+      location.href = url.toString();
+      return;
+    }
     configureMode(option);
     modeChosen = true;
   };
@@ -944,7 +966,7 @@ void (async () => {
       r.lap = new LapProgress(track.length, 0);
     });
     dynamics.onImpact = handleImpact;
-    const layout = circuit.theme === 'pass' || track.offroad ? [] : propLayout(track);
+    const layout = RAMPS.length ? propLayout(track) : [];
     dynamics.addProps(layout);
     props = createPropVisuals(world!.scene, layout);
     props.update(dynamics.props, dynamics.props.keys());
@@ -981,7 +1003,12 @@ void (async () => {
           if (b.title === paintOptions.find((p) => p.id === saved.finish)?.name) b.click();
         });
         document.querySelector<HTMLButtonElement>(`[data-livery="${saved.livery}"]`)?.click();
-        if (!modeChosen)
+        if (
+          !modeChosen &&
+          !RAMPS.length &&
+          saved.mode !== 'stunt' &&
+          !new URLSearchParams(location.search).has('mode')
+        )
           document.querySelector<HTMLButtonElement>(`[data-race-mode="${saved.mode}"]`)?.click();
       }
     } catch {}
@@ -1752,7 +1779,7 @@ function updateRace(dt: number) {
   const x = car.position.x,
     z = car.position.z;
   contactShadows[0].position.set(x, track.heightAt(x, z, road.index) + 0.018, z);
-  contactShadows[0].rotation.set(0, yaw, 0);
+  alignShadow(contactShadows[0], yaw, road);
   contactShadows[0].visible = player.grounded > 0;
   const braking = mode === 'racing' && activeDrive.brake > 0;
   tailSpill.update(
@@ -1780,7 +1807,7 @@ function updateRace(dt: number) {
       track.heightAt(r.root.position.x, r.root.position.z) + 0.018,
       r.root.position.z,
     );
-    contactShadows[i + 1].rotation.set(0, r.physical!.state.yaw, 0);
+    alignShadow(contactShadows[i + 1], r.physical!.state.yaw, track.at(r.distance));
   });
   if (mode === 'racing' && spray) {
     // Mud, water and dirt spray from every nearby car; broken tarmac rattles the camera.
@@ -1792,6 +1819,7 @@ function updateRace(dt: number) {
       )
         return;
       const kind = c.surface;
+      if (track.offroad && !kind) return;
       if (track.offroad || (circuit.theme === 'pass' && !kind)) {
         spray!.wake(
           c.current.position,

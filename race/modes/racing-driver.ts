@@ -106,6 +106,7 @@ export class RacingDriver {
         if (free !== undefined) this.targetLane = free;
       }
     }
+    if (!RAMPS.length) this.targetLane = THREE.MathUtils.clamp(this.targetLane, -6.6, 6.6);
     this.targetLane = safeRampLane(q.distance, this.targetLane, this.fixedLine);
     this.lane = THREE.MathUtils.damp(this.lane, this.targetLane, 1.8, dt);
     for (const o of ahead)
@@ -118,7 +119,7 @@ export class RacingDriver {
       this.lane,
       track.offroad ? pace * 0.93 : pace,
     );
-    const underpass = !track.offroad && q.distance > 2750 && q.distance < 2925;
+    const underpass = RAMPS.length > 0 && q.distance > 2750 && q.distance < 2925;
     if (underpass) speedLimit = Math.min(speedLimit, 48);
     if (state.speed > speedLimit + 0.5) {
       drive.throttle = 0;

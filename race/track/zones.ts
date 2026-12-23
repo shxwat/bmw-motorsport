@@ -75,6 +75,17 @@ function patchMask(seed: number, holes = false) {
     ctx.ellipse(x, y, rx, ry, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Feather all four edges, even when a patch touches a texture boundary.
+  ctx.filter = 'none';
+  for (const axis of ['x', 'y']) {
+    const fade = ctx.createLinearGradient(0, 0, axis === 'x' ? 128 : 0, axis === 'y' ? 512 : 0);
+    fade.addColorStop(0, 'black');
+    fade.addColorStop(0.13, 'transparent');
+    fade.addColorStop(0.87, 'transparent');
+    fade.addColorStop(1, 'black');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 128, 512);
+  }
   const t = new THREE.CanvasTexture(c);
   t.channel = 1;
   return t;
@@ -119,7 +130,11 @@ export function waterMaterial(opacity = 0.88) {
 }
 /** Visible mud, broken tarmac and water across the zones that physics also reads. */
 export function createZoneVisuals(scene: THREE.Scene, track: Track, zones: SurfaceZone[]) {
-  const mud = surfaceMaterial('brown_mud_leaves_01', { metalness: 0, color: 0xc9b9a0 });
+  const mud = surfaceMaterial('red_dirt_mud_01', {
+    metalness: 0,
+    color: new THREE.Color(0.35, 0.37, 0.36),
+    roughness: 0.48,
+  });
   // The scan is quite brown; pull it toward weathered grey tarmac.
   const broken =
     zones.some((z) => z.kind === 'broken') &&

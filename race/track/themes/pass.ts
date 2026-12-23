@@ -1,9 +1,11 @@
+import { buildCuttings } from './cuttings.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PASS_HALF } from '../path.ts';
+import { gorgeDepth } from '../sections.ts';
+
 import * as THREE from 'three';
 import type { ThemeContext } from './jungle.ts';
 import { cliffMaterial } from '../mountain-materials.ts';
-import { surfaceMap, surfaceMaterial } from '../pbr.ts';
+import { surfaceMaterial } from '../pbr.ts';
 import { cameraShip, cloudBanks } from './alpine-air.ts';
 import { createVenue, venueLabel } from '../venue.ts';
 
@@ -26,77 +28,16 @@ function noise(x: number, z: number) {
     b,
   );
 }
-function range(scene: THREE.Scene, rally: boolean) {
-  const terrain = new THREE.PlaneGeometry(6900, 6900, 336, 336).rotateX(-Math.PI / 2);
-  const p = terrain.attributes.position;
-  const tint = new THREE.Color(),
-    colors = [];
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      z = p.getZ(i),
-      r = Math.hypot(x, z);
-    let a = x * 0.0018 + noise(x * 0.002, z * 0.002) * 0.39,
-      b = z * 0.0018 + noise(z * 0.002, x * 0.002) * 0.38;
-    let h = 0,
-      amp = 1,
-      weight = 1;
-    for (let k = 0; k < 6; k++) {
-      const peak = (1 - Math.abs(noise(a, b))) ** 2 * weight;
-      h += peak * amp;
-      weight = Math.min(1, peak * 1.85 + 0.12);
-      amp *= 0.49;
-      [a, b] = [a * 1.75 - b * 1.1 + 8, b * 1.75 + a * 1.1 - 3];
-    }
-    const rise = THREE.MathUtils.smoothstep(r, 820, 1720);
-    const y =
-      -95 +
-      rise * (145 + h * 357 + noise(x * 0.0008, z * 0.0008) * 195) +
-      THREE.MathUtils.smoothstep(r, 1900, 3000) * 290;
-    p.setY(i, y);
-    tint
-      .set(0x29403c)
-      .lerp(new THREE.Color(0x706e6d), THREE.MathUtils.smoothstep(y, 80, 360))
-      .multiplyScalar(0.62 + 0.42 * h);
-    colors.push(tint.r, tint.g, tint.b);
-  }
-  terrain.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  terrain.computeVertexNormals();
-  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
-  const grain = surfaceMap('snow_field_aerial', 'diff');
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  rock.onBeforeCompile = (s) => {
-    s.uniforms.grain = { value: grain };
-    s.vertexShader =
-      'varying vec3 peakPos;varying vec3 peakNormal;\n' +
-      s.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\npeakPos=position;peakNormal=normal;',
-      );
-    s.fragmentShader =
-      'uniform sampler2D grain;varying vec3 peakPos;varying vec3 peakNormal;\n' +
-      s.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
- vec2 uvRock=peakPos.xz+vec2(.34,.6)*peakPos.y;
- float veins=texture2D(grain,uvRock*.005).r*.65+texture2D(grain,uvRock*.027).g*.35;
- float slope=normalize(peakNormal).y;
- float ridgeGrain=texture2D(grain,(peakPos.xy+peakPos.zy*vec2(.66,.13))*.006).g;
- float line=peakPos.y+veins*190.+slope*320.+(ridgeGrain-.5)*285.;
- float snow=smoothstep(${rally ? '620.,780.' : '360.,485.'},line)*smoothstep(.24,.73,slope+.34*veins);
- diffuseColor.rgb*=.27+veins*.67+ridgeGrain*.76;
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.88,.98)*(.64+veins*.30+ridgeGrain*.37),snow);`,
-      );
-  };
-  scene.add(new THREE.Mesh(terrain, rock));
-}
 export function buildPass(ctx: ThemeContext) {
   const { scene, track, ground, random } = ctx;
   const rally = track.offroad;
-  range(scene, rally);
+  const barrier = ctx.runtime.barrier;
+
+  buildCuttings(scene, track);
   const grandstand = createVenue(track, scene, true);
   grandstand.root.rotation.y += Math.PI;
-  grandstand.root.position.add(new THREE.Vector3(3.6, 0, -66));
-  const inStand = (x: number, z: number) => x > 18 && x < 46 && z > -169 && z < 39;
+  grandstand.root.position.add(new THREE.Vector3(-4, 0, -18));
+  const inStand = (x: number, z: number) => x > 15 && x < 39 && z > -145 && z < 84;
   const lake = new THREE.Mesh(
     new THREE.PlaneGeometry(3600, 3600).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x156375, roughness: 0.19, metalness: 0.23 }),
@@ -117,14 +58,14 @@ export function buildPass(ctx: ThemeContext) {
     concrete: THREE.Matrix4[] = [],
     lights: THREE.Matrix4[] = [],
     markers: THREE.Matrix4[] = [];
-  for (let i = 0; i < 13200; i++) {
+  for (let i = 0; i < 9700; i++) {
     const x = random() * 1930 - 965,
       z = random() * 1930 - 965;
     if (inStand(x, z) || track.nearest(x, z).error < 30 || noise(x * 0.011, z * 0.011) < -0.57)
       continue;
     const y = ground(x, z);
-    if (y < -10) continue;
-    const h = 13 + random() * 21;
+    if (y < -10 || (!rally && y > 62)) continue;
+    const h = 9 + random() * 16;
     species.push(random() < 0.52 ? 0 : 1);
     dummy.position.set(x, y - 1, z);
     dummy.scale.set(h * 0.58, h, h * 0.58);
@@ -141,7 +82,7 @@ export function buildPass(ctx: ThemeContext) {
       .addScaledVector(q.right, (random() < 0.5 ? 1 : -1) * (26 + random() ** 1.6 * 42));
     if (inStand(p.x, p.z) || track.nearest(p.x, p.z).error < 26) continue;
     const y = ground(p.x, p.z);
-    if (y < -10) continue;
+    if (y < -10 || (!rally && y > 62)) continue;
     const h = 3 + random() * 13;
     dummy.position.set(p.x, y - 0.6, p.z);
     dummy.scale.set(h * 0.66, h, h * 0.66);
@@ -178,7 +119,7 @@ export function buildPass(ctx: ThemeContext) {
   const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   geo.setAttribute('species', new THREE.InstancedBufferAttribute(new Float32Array(species), 1));
   const forest = batch(geo, fir, trees);
-  const tint = rally ? new THREE.Color(0.82, 0.9, 0.58) : new THREE.Color(1.1, 1.2, 1.37);
+  const tint = rally ? new THREE.Color(0.62, 0.78, 0.46) : new THREE.Color(1.1, 1.2, 1.37);
   trees.forEach((_, i) =>
     forest.setColorAt(i, tint.clone().multiplyScalar(0.59 + random() * 0.69)),
   );
@@ -200,9 +141,9 @@ export function buildPass(ctx: ThemeContext) {
     list.push(dummy.matrix.clone());
   }
   for (let d = 0; d < track.length; d += 10) {
-    const side = d < 1070 || d > 3600 ? -1 : 1;
+    const side = rally ? -1 : d < 1070 || d > 3600 ? -1 : 1;
     const band = Math.sin(d * 0.006) + 0.47 * Math.sin(d * 0.017);
-    if (band > 0.03 || (d > 575 && d < 815)) {
+    if ((band > 0.4 || (d > 575 && d < 815)) && (!rally || gorgeDepth(d) === 0)) {
       for (let j = 0; j < 3; j++) {
         const shelf = noise(d * 0.028, j * 12.7);
         const h = 6 + random() * 12 + Math.max(0, band) * (14 + 11 * shelf) + j * (10 + shelf * 5);
@@ -222,11 +163,11 @@ export function buildPass(ctx: ThemeContext) {
       }
     }
     // Reflector studs and a concrete avalanche gallery with open valley windows.
-    for (const s of [-1, 1]) place(markers, d, s * 20.4, 1.04, 0.19, 0.26, 0.22);
+    for (const s of [-1, 1]) place(markers, d, s * (barrier - 0.12), 1.04, 0.19, 0.26, 0.22);
     if (!rally && d >= 620 && d <= 780) {
-      place(concrete, d, 0, 10.5, 48, 1.2, 11.8);
-      place(concrete, d, -22, 4.6, 2, 11, 11.6);
-      place(concrete, d, 22, 4.6, 1.3, 11, 1.4);
+      place(concrete, d, 0, 10.5, 27, 1.2, 11.8);
+      place(concrete, d, -12.85, 4.6, 2, 11, 11.6);
+      place(concrete, d, 12.85, 4.6, 1.3, 11, 1.4);
       for (const s of [-1, 1]) place(lights, d, s * 9, 9.82, 0.33, 0.12, 6.8);
     }
   }
@@ -269,8 +210,8 @@ export function buildPass(ctx: ThemeContext) {
   }
   batch(cube, new THREE.MeshBasicMaterial({ color: 0xffb322 }), markers);
   const portals: THREE.Matrix4[] = [];
-  for (const side of [-1, 1]) place(portals, 0, side * 21.6, 4.75, 0.8, 10, 0.8);
-  place(portals, 0, 0, 9.6, 44, 2.6, 0.8);
+  for (const side of [-1, 1]) place(portals, 0, side * (barrier + 0.63), 4.75, 0.8, 10, 0.8);
+  place(portals, 0, 0, 9.6, 26, 2.6, 0.8);
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c2632, metalness: 0.54 });
   batch(cube, dark, portals);
   const label = new THREE.Mesh(
@@ -279,7 +220,7 @@ export function buildPass(ctx: ThemeContext) {
       map: venueLabel(
         rally
           ? 'R I D G E   R A L L Y    /    S T A R T'
-          : 'F R O S T    P A S S     /     2 4 8 0   M',
+          : 'G L A C I E R    P A S S     /     2 4 8 0   M',
         '#132332',
         '#ecf7ff',
         2048,
@@ -294,8 +235,8 @@ export function buildPass(ctx: ThemeContext) {
   label.rotation.y = Math.atan2(-start.t.x, -start.t.z);
   scene.add(label);
   const stripe: THREE.Matrix4[] = [];
-  for (let i = 0; i < PASS_HALF * 4; i++)
-    place(stripe, (i % 2) * 0.5, i * 0.5 - PASS_HALF + 0.25, 0.032, 0.495, 0.015, 0.495);
+  for (let i = 0; i < ctx.runtime.edge * 4; i++)
+    place(stripe, (i % 2) * 0.5, i * 0.5 - ctx.runtime.edge + 0.25, 0.032, 0.495, 0.015, 0.495);
   batch(cube, new THREE.MeshBasicMaterial({ color: 0xe2e5db }), stripe);
   const signals = Array.from({ length: 5 }, (_, i) => {
     const bulb = new THREE.Mesh(
@@ -320,8 +261,9 @@ export function buildPass(ctx: ThemeContext) {
       orange: THREE.Matrix4[] = [],
       flags: THREE.Matrix4[] = [];
     for (let d = 10; d < track.length; d += 24) {
+      if (gorgeDepth(d) > 0) continue;
       for (const side of [-1, 1]) {
-        const edge = side * (PASS_HALF + 0.5);
+        const edge = side * (ctx.runtime.edge + 0.5);
         place(white, d, edge, 0.37, 0.125, 0.95, 0.125);
         place(orange, d, edge, 1.05, 0.135, 0.43, 0.135);
       }
@@ -330,19 +272,19 @@ export function buildPass(ctx: ThemeContext) {
       for (const d of [zone.start, zone.end]) {
         for (const side of [-1, 1]) {
           if (zone.kind !== 'water' && side !== Math.sign(zone.lane)) continue;
-          const edge = side * (PASS_HALF + 1);
+          const edge = side * (ctx.runtime.edge + 1);
           place(posts, d, edge, 1.4, 0.1, 3.4, 0.1);
           place(orange, d, edge, 2.56, 0.58, 1.55, 0.08);
           place(white, d - 0.06, edge, 2.61, 0.6, 0.34, 0.08);
         }
       }
     }
-    for (const gate of [124, 780, 1090, 1600, 2090, 2580, 3250, 4360]) {
+    for (const gate of [228, 780, 1090, 1600, 2090, 2580, 3250, 4360]) {
       for (const side of [-1, 1]) {
         for (let i = 0; i < 3; i++) {
           const d = gate + i * 13;
-          place(posts, d, side * 21.4, 2.9, 0.13, 6.5, 0.13);
-          place(flags, d, side * 21.99, 4.1, 1.16, 4.1, 0.08);
+          place(posts, d, side * (barrier + 0.25), 2.9, 0.13, 6.5, 0.13);
+          place(flags, d, side * (barrier + 0.84), 4.1, 1.16, 4.1, 0.08);
         }
       }
     }
@@ -351,16 +293,16 @@ export function buildPass(ctx: ThemeContext) {
     flag.rotation = Math.PI / 2;
     batch(cube, new THREE.MeshBasicMaterial({ map: flag }), flags);
     batch(cube, new THREE.MeshStandardMaterial({ color: 0xf6ede3 }), white);
-    batch(cube, new THREE.MeshBasicMaterial({ color: 0xff5814 }), orange);
+    batch(cube, new THREE.MeshBasicMaterial({ color: 0xdd4f22 }), orange);
   }
   const signs: THREE.Matrix4[][] = [[], []];
-  for (let d = 0; d < track.length; d += 16) {
+  for (let d = 0; d < track.length; d += 21) {
     const q = track.at(d),
       next = track.at(d + 32);
     if (q.t.angleTo(next.t) < 0.25) continue;
     const side = next.t.dot(q.right) > 0 ? -1 : 1;
-    place(posts, d, side * 20.9, 0.95, 0.13, 2.2, 0.13);
-    place(signs[side > 0 ? 0 : 1], d, side * 20.9, 2.2, 1.9, 1.4, 0.13);
+    place(posts, d, side * (barrier + 0.33), 0.95, 0.13, 2.2, 0.13);
+    place(signs[side > 0 ? 0 : 1], d, side * (barrier + 0.33), 2.2, 1.9, 1.4, 0.13);
   }
   batch(cube, dark, posts);
   signs.forEach((list, i) => {
