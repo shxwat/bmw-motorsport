@@ -1,3 +1,4 @@
+import { rackAngle, raceMass } from './handling.ts';
 import { paved } from '../track/sections.ts';
 import { Powertrain, engines, wheelSteer } from './powertrain.ts';
 import { terrainGeometry } from '../track/terrain.ts';
@@ -25,6 +26,11 @@ import { setWheelMotion } from '../../src/wheel-motion.ts';
 import { PHYSICS_STEP } from './constants.ts';
 export { PHYSICS_STEP } from './constants.ts';
 const MASS = 1450;
+// Preload equals static sag. At rest the wheel centres sit at their authored
+// mounts, with usable droop over crests and bump travel under braking.
+const SPRING = 34;
+const LOADED_LENGTH = 0.32;
+const FREE_LENGTH = LOADED_LENGTH + 9.81 / (4 * SPRING);
 const VISUAL_OFFSET = new THREE.Vector3(0, -0.5, 0);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -72,11 +78,22 @@ export class PhysicsCar {
   readonly state = makeVehicle();
   readonly powertrain = new Powertrain();
   private wheelbase = 2.98;
+  private mass = MASS;
+  private inertia = [3100, 3400, 700];
+  readonly wheelSpeed = new Float64Array(4);
+  private handbrake = false;
+  // Surface speed above rolling speed, in m/s at each tyre.
+  readonly wheelSpin = new Float32Array(4);
+  private readonly wheelGrip = new Float64Array(4);
+  private readonly wheelLoad = new Float64Array(4);
+  lateralG = 0;
+  private readonly lastVelocity = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
   readonly stunt: StuntTracker;
   readonly previous = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   readonly current = { position: new THREE.Vector3(), rotation: new THREE.Quaternion() };
-  readonly wheelLength = new Float32Array(4).fill(0.32);
-  readonly previousWheelLength = new Float32Array(4).fill(0.32);
+  readonly wheelLength = new Float32Array(4).fill(LOADED_LENGTH);
+  readonly previousWheelLength = new Float32Array(4).fill(LOADED_LENGTH);
   readonly angles = new Float64Array(4);
   readonly previousAngles = new Float64Array(4);
   readonly velocity = new THREE.Vector3();
@@ -113,7 +130,7 @@ export class PhysicsCar {
     if (flying && steer) {
       // Air steering: the car yaws toward the held direction and bends its flight path with it.
       const side = heading.clone().applyAxisAngle(UP, Math.PI / 2);
-      this.body.addForce(side.multiplyScalar(steer * MASS * 6), true);
+      this.body.addForce(side.multiplyScalar(steer * this.mass * 6), true);
       heading.applyAxisAngle(UP, steer * 0.32);
     }
     // Rising, the nose follows the flight path; falling, it settles onto the road's own slope
@@ -155,7 +172,7 @@ export class PhysicsCar {
       localRate = new THREE.Vector3().copy(this.body.angvel()).applyQuaternion(inverse);
     localRate.z -= rollRate;
     // Critically damped per axis, scaled by the chassis inertia (pitch, yaw, roll).
-    const inertia = [3100, 3400, 700],
+    const inertia = this.inertia,
       // On one wheel (a drift, a kerb) only keep the roof up; heading belongs to the tyres.
       stiffness = rolling
         ? [26, steer ? 16 : 9, 90]
@@ -174,6 +191,22 @@ export class PhysicsCar {
     this.body.addTorque(torque.applyQuaternion(this.current.rotation), true);
   }
   configureBody(length: number, halfWidth: number, roof: number) {
+    this.mass = raceMass[this.powertrain.model];
+    const scale = this.mass / MASS;
+    const wheelbaseScale = scale * (this.wheelbase / 2.98) ** 2;
+    this.inertia = [
+      3100 * wheelbaseScale,
+      3400 * wheelbaseScale,
+      700 * scale * (halfWidth / 0.96) ** 2,
+    ];
+    this.body.setAdditionalMassProperties(
+      this.mass,
+      { x: 0, y: -0.22, z: 0 },
+      { x: this.inertia[0], y: this.inertia[1], z: this.inertia[2] },
+      IDENTITY,
+      true,
+    );
+    this.body.recomputeMassPropertiesFromColliders();
     this.body.collider(0).setHalfExtents({ x: halfWidth, y: 0.28, z: length / 2 - 0.04 });
     this.body.collider(1).setHalfExtents({
       x: halfWidth * 0.81,
@@ -187,13 +220,19 @@ export class PhysicsCar {
     this.wheelbase = Math.max(...mounts.map((m) => m.z)) - Math.min(...mounts.map((m) => m.z));
     mounts.forEach((m, i) => {
       this.mounts[i] = { ...m };
-      this.controller.setWheelChassisConnectionPointCs(i, { x: m.x, y: m.y - 0.18, z: m.z });
+      this.controller.setWheelChassisConnectionPointCs(i, {
+        x: m.x,
+        y: m.y + VISUAL_OFFSET.y + LOADED_LENGTH,
+        z: m.z,
+      });
       this.controller.setWheelRadius(i, m.radius);
     });
-    this.wheelLength.fill(0.32);
-    this.previousWheelLength.fill(0.32);
+    this.wheelLength.fill(LOADED_LENGTH);
+    this.previousWheelLength.fill(LOADED_LENGTH);
     this.angles.fill(0);
     this.previousAngles.fill(0);
+    this.wheelSpeed.fill(0);
+    this.wheelSpin.fill(0);
   }
   constructor(engine: RacePhysics, id: number, mounts: WheelMount[]) {
     this.stunt = new StuntTracker(engine.track);
@@ -246,13 +285,13 @@ export class PhysicsCar {
     for (const [i, m] of mounts.entries()) {
       // At static equilibrium the axle sits at its authored height relative to the shell.
       this.controller.addWheel(
-        { x: m.x, y: m.y - 0.18, z: m.z },
+        { x: m.x, y: m.y + VISUAL_OFFSET.y + LOADED_LENGTH, z: m.z },
         { x: 0, y: -1, z: 0 },
         { x: -1, y: 0, z: 0 },
-        0.32,
+        FREE_LENGTH,
         m.radius,
       );
-      this.controller.setWheelSuspensionStiffness(i, 34);
+      this.controller.setWheelSuspensionStiffness(i, SPRING);
       this.controller.setWheelSuspensionCompression(i, 4.8);
       this.controller.setWheelSuspensionRelaxation(i, 3.4);
       this.controller.setWheelMaxSuspensionTravel(i, 0.24);
@@ -283,7 +322,13 @@ export class PhysicsCar {
     this.recovering = false;
     this.angles.fill(0);
     this.previousAngles.fill(0);
+    this.wheelSpeed.fill(0);
+    this.wheelSpin.fill(0);
+    this.lastVelocity.set(0, 0, 0);
+    this.handbrake = false;
+    this.previousSteer = this.lateralG = 0;
     this.capture();
+    this.previousWheelLength.set(this.wheelLength);
     this.previous.position.copy(this.current.position);
     this.previous.rotation.copy(this.current.rotation);
   }
@@ -301,8 +346,7 @@ export class PhysicsCar {
     this.up.copy(UP).applyQuaternion(this.current.rotation);
     s.wrecked = Math.max(0, s.wrecked - dt);
     const boosting = updateNitro(s, input, dt, this.grounded);
-    const limit = 0.58 / (1 + speed * 0.019);
-    s.steer = THREE.MathUtils.damp(s.steer, input.steer * limit, 10, dt);
+    this.handbrake = input.handbrake;
     const wet = this.engine.runtime?.def.theme === 'pass';
     const profile = engines[this.powertrain.model];
     const drive = this.powertrain.step(
@@ -315,7 +359,7 @@ export class PhysicsCar {
     );
     const thrust =
       (drive * tune.acceleration * (1 - s.damage * 0.22) + s.boost * 18) *
-      MASS *
+      this.mass *
       (drive > 0
         ? Math.max(0, 1 - (Math.max(0, s.speed) / (tune.topSpeed * (1 + s.boost * 0.28))) ** 2.3)
         : 1);
@@ -328,25 +372,40 @@ export class PhysicsCar {
         ? track.nearest(this.current.position.x, this.current.position.z, this.surfaceHint)
         : undefined;
     const adhesion = track.offroad ? (q && paved(q.distance) ? 0.93 : 0.67) : wet ? 0.74 : 1;
+    const sliding =
+      input.handbrake || (s.slip > 2.5 && input.steer * this.velocity.dot(this.right) > 0);
+    const lock = rackAngle(
+      input.steer,
+      speed,
+      this.wheelbase,
+      tune.grip * 0.79 * adhesion,
+      sliding,
+    );
+    s.steer = THREE.MathUtils.damp(s.steer, lock, 10, dt);
+    const tyreGrip = (1.65 * tune.grip) / 18.5;
+    const nominalLoad = (this.mass * 9.81) / 4;
+    // The rolling tyre cannot deliver peak braking and peak side force together.
+    const combined = Math.sqrt(1 - 0.52 * braking * braking);
     for (let i = 0; i < 4; i++) {
       const m = this.mounts[i],
         rear = m.z < 0;
-      const share = rear ? 1 - frontShare : frontShare;
-      this.controller.setWheelEngineForce(
-        i,
-        s.wrecked || braking > 0 || (rear && input.handbrake) ? 0 : thrust * share * 0.5,
-      );
       this.controller.setWheelBrake(
         i,
-        MASS *
+        this.mass *
           dt *
           (braking * 6.05 * adhesion * (rear ? 0.38 : 0.62) + (input.handbrake && rear ? 7 : 0)),
       );
       this.controller.setWheelSteering(i, rear ? 0 : wheelSteer(s.steer, m.x, this.wheelbase));
-      this.controller.setWheelFrictionSlip(
-        i,
-        adhesion * (rear && (input.handbrake || (s.slip > 7 && tune.id === 'drift')) ? 1.25 : 4.5),
-      );
+      // Rapier already scales the impulse limit by normal force. Taper the
+      // coefficient as the outside contact patch takes more of the weight.
+      this.wheelLoad[i] = this.controller.wheelSuspensionForce(i) ?? 0;
+      const load = this.wheelLoad[i] / nominalLoad;
+      const sensitivity = 1 - 0.1 * THREE.MathUtils.clamp(load - 1, -0.5, 1);
+      this.wheelGrip[i] =
+        adhesion *
+        sensitivity *
+        combined *
+        (rear && (input.handbrake || (s.slip > 7 && tune.id === 'drift')) ? 0.64 : tyreGrip);
     }
     this.surface = undefined;
 
@@ -376,26 +435,49 @@ export class PhysicsCar {
         if (!kind) continue;
         looseness -= adhesion * (1 - SURFACE_GRIP[kind]) * 0.25;
         drag += (track.offroad && kind === 'dirt' ? 0.032 : SURFACE_DRAG[kind]) * 0.25;
-        this.controller.setWheelFrictionSlip(
-          i,
-          this.controller.wheelFrictionSlip(i)! * adhesion * SURFACE_GRIP[kind] + 0.4,
-        );
+        this.wheelGrip[i] *= track.offroad && kind === 'dirt' ? 0.86 : SURFACE_GRIP[kind];
       }
       if (drag)
         this.body.addForce(
           this.velocity
             .clone()
             .setY(0)
-            .multiplyScalar(-drag * MASS),
+            .multiplyScalar(-drag * this.mass),
           true,
         );
+    }
+    // Limit propulsion at each contact after applying the local surface.
+    // A driven wheel can spin on a wet patch while its partner still bites.
+    for (let i = 0; i < 4; i++) {
+      this.controller.setWheelFrictionSlip(i, this.wheelGrip[i]);
+      const rear = this.mounts[i].z < 0;
+      const share = rear ? 1 - frontShare : frontShare;
+      const request =
+        s.wrecked || braking > 0 || (rear && input.handbrake) ? 0 : thrust * share * 0.5;
+      const sideForce = Math.abs(this.controller.wheelSideImpulse(i) ?? 0) / dt;
+      const capacity = Math.max(0, this.wheelLoad[i] * this.wheelGrip[i]);
+      const fraction = Math.min(1, sideForce / Math.max(capacity, 1));
+      // The traction controller reserves steering authority under power.
+      const available = capacity * Math.sqrt(1 - 0.85 * fraction * fraction);
+      const force = THREE.MathUtils.clamp(request, -available, available);
+      // Keep the optional nitro burst at its arcade calibration.
+      const limited = THREE.MathUtils.lerp(force, request, s.boost);
+      this.controller.setWheelEngineForce(i, limited);
+      const contact = this.controller.wheelIsInContact(i);
+      const spin = contact ? THREE.MathUtils.clamp((request - limited) / nominalLoad, -1, 1) : 0;
+      this.wheelSpin[i] = THREE.MathUtils.damp(
+        this.wheelSpin[i],
+        spin * (tune.id === 'drift' ? 13 : 6),
+        16,
+        dt,
+      );
     }
     if (this.grounded >= 2) {
       // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
       if ((input.handbrake || s.slip > 2.5) && speed > 7) {
-        const maxYaw = (tune.grip * 1.25) / Math.max(8, speed);
+        const maxYaw = (tune.grip * 1.25 * looseness) / Math.max(8, speed);
         const targetYaw = THREE.MathUtils.clamp(
-          (s.speed / 2.98) * Math.tan(s.steer),
+          (s.speed / this.wheelbase) * Math.tan(s.steer),
           -maxYaw,
           maxYaw,
         );
@@ -408,15 +490,31 @@ export class PhysicsCar {
           true,
         );
       }
+      // The raycast solver applies lateral impulses close to the roll centre.
+      // Model the remaining sprung-mass lever arm as torque, allowing the
+      // actual springs/dampers to compress and settle the outside tyres.
+      const lever = tune.id === 'clubsport' ? 0.15 : 0.225;
+      if (this.grounded >= 3)
+        this.body.addTorque(
+          this.offset
+            .copy(this.forward)
+            .multiplyScalar(
+              this.mass * lever * 9.81 * THREE.MathUtils.clamp(this.lateralG, -1.65, 1.65),
+            ),
+          true,
+        );
       const lateral = this.velocity.dot(this.right);
-      const correction =
-        -lateral * MASS * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * looseness * dt));
+      const correction = THREE.MathUtils.clamp(
+        -lateral * this.mass * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * looseness * dt)),
+        -this.mass * dt * looseness * 3,
+        this.mass * dt * looseness * 3,
+      );
       this.body.applyImpulse(this.right.clone().multiplyScalar(correction), true);
       this.body.addForce({ x: 0, y: -0.65 * speed * speed, z: 0 }, true);
       this.body.addForce(
         this.forward
           .clone()
-          .multiplyScalar(-Math.sign(s.speed) * MASS * (0.18 + speed * speed * 0.0007)),
+          .multiplyScalar(-Math.sign(s.speed) * this.mass * (0.18 + speed * speed * 0.0007)),
         true,
       );
     } else this.airStabilise(this.grounded === 0, input.steer);
@@ -460,11 +558,36 @@ export class PhysicsCar {
     s.slip = Math.abs(this.velocity.dot(this.right));
     s.acceleration = THREE.MathUtils.lerp(s.acceleration, (s.speed - old) / PHYSICS_STEP, 0.12);
 
+    const sideAccel =
+      this.offset.subVectors(this.velocity, this.lastVelocity).dot(this.right) / PHYSICS_STEP;
+    this.lastVelocity.copy(this.velocity);
+    this.lateralG = THREE.MathUtils.damp(
+      this.lateralG,
+      THREE.MathUtils.clamp(sideAccel / 9.81, -2, 2),
+      10,
+      PHYSICS_STEP,
+    );
+    const yawRate = this.up.copy(UP).applyQuaternion(this.current.rotation).dot(this.body.angvel());
+    const lateral = this.velocity.dot(this.right);
     this.grounded = 0;
     for (let i = 0; i < 4; i++) {
-      this.wheelLength[i] = this.controller.wheelSuspensionLength(i) ?? 0.32;
-      this.angles[i] += (s.speed * PHYSICS_STEP) / this.mounts[i].radius;
-      if (this.controller.wheelIsInContact(i)) this.grounded++;
+      this.wheelLength[i] = this.controller.wheelSuspensionLength(i) ?? FREE_LENGTH;
+      const mount = this.mounts[i];
+      const locked = this.handbrake && mount.z < 0;
+      if (this.controller.wheelIsInContact(i)) {
+        this.grounded++;
+        // Project each hub's rigid body velocity onto its steered rolling direction.
+        const angle = mount.z > 0 ? wheelSteer(s.steer, mount.x, this.wheelbase) : 0;
+        const rolling =
+          (s.speed - yawRate * mount.x) * Math.cos(angle) +
+          (lateral + yawRate * mount.z) * Math.sin(angle);
+        this.wheelSpeed[i] = (rolling + this.wheelSpin[i]) / mount.radius;
+      } else this.wheelSpeed[i] *= Math.exp(-0.24 * PHYSICS_STEP);
+      if (locked) {
+        this.wheelSpeed[i] = 0;
+        this.wheelSpin[i] = 0;
+      }
+      this.angles[i] += this.wheelSpeed[i] * PHYSICS_STEP;
     }
     // Touchdown after real flight: the suspension takes the hit instead of bouncing the car.
     if (this.grounded >= 2 && this.airborneTime > 0.45) {
@@ -480,13 +603,13 @@ export class PhysicsCar {
     root.quaternion.slerpQuaternions(this.previous.rotation, this.current.rotation, alpha);
     root.position
       .lerpVectors(this.previous.position, this.current.position, alpha)
-      .add(VISUAL_OFFSET.clone().applyQuaternion(root.quaternion));
+      .add(this.offset.copy(VISUAL_OFFSET).applyQuaternion(root.quaternion));
     wheels.forEach((wheel, i) => {
       const mount = this.mounts[i];
       if (!mount) return;
       wheel.position.y =
         mount.y +
-        0.32 -
+        LOADED_LENGTH -
         THREE.MathUtils.lerp(this.previousWheelLength[i], this.wheelLength[i], alpha);
       setWheelMotion(
         wheel,
@@ -686,8 +809,8 @@ export class RacePhysics {
       const a = this.owners.get(c1.handle) ?? -1,
         b = this.owners.get(c2.handle) ?? -1;
       if ((a < 0 && b < 0) || a === PROP_OWNER || b === PROP_OWNER) return;
-      const speed =
-        (event.totalForceMagnitude() * PHYSICS_STEP) / (b >= 0 && a >= 0 ? MASS * 0.5 : MASS);
+      const inverseMass = (c1.parent()?.invMass() ?? 0) + (c2.parent()?.invMass() ?? 0);
+      const speed = event.totalForceMagnitude() * PHYSICS_STEP * inverseMass;
       if (speed < 0.3) return;
       this.world.contactPair(c1, c2, (manifold) => {
         if (!manifold.numSolverContacts()) return;

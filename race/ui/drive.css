@@ -211,14 +211,48 @@ body:not(.racing) .topbar {
 #liveries .livery.active:after {
   border-radius: 3px;
 }
-#garage #reframe {
+#garage .angles {
   position: absolute;
-  top: calc(var(--bar) + 24px);
+  top: calc(var(--bar) + 2vh);
   right: var(--edge);
-  padding: 9px 12px;
-  background: #07080b66;
-  color: #ddd;
-  font-size: 10px;
+  display: flex;
+  align-items: stretch;
+  background: #0a0d13ca;
+  backdrop-filter: blur(14px);
+  border: 1px solid #ffffff29;
+}
+#garage .angles button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 15px;
+  letter-spacing: 1.45px;
+  text-transform: uppercase;
+  font:
+    700 10px Barlow,
+    sans-serif;
+  color: #d4d9df;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+#garage .angles button:hover {
+  color: white;
+  background: #ffffff12;
+}
+#garage .angles button[aria-pressed='true'] {
+  color: var(--lime);
+  background: #e2ff4416;
+  box-shadow: inset 0 -2px var(--lime);
+}
+#orbit {
+  border-left: 1px solid var(--line);
+}
+#rev-label {
+  color: inherit;
+  min-width: 84px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 .lineup {
   position: absolute;
@@ -738,8 +772,7 @@ body.racing .race-actions button {
   .pit-nav #home,
   .pit-nav a,
   .topright #performance,
-  .collection-title span,
-  #garage #reframe {
+  .collection-title span {
     display: none;
   }
   .brand {
@@ -773,6 +806,14 @@ body.racing .race-actions button {
       #0a0b0efc 43%,
       #08090c 100%
     );
+  }
+  #garage .angles {
+    position: static;
+    width: fit-content;
+    margin: 0 auto 13px;
+  }
+  #garage .angles button {
+    padding: 9px 12px;
   }
   #garage {
     top: 39dvh;
@@ -884,7 +925,6 @@ body.racing .race-actions button {
   .pit-nav #home,
   #performance,
   .collection-title span,
-  #garage #reframe,
   .route-meta,
   #mini-route {
     display: none;
@@ -892,6 +932,13 @@ body.racing .race-actions button {
   .topright .icon-button {
     font-size: 8px;
     padding: 5px;
+  }
+  #garage .angles {
+    top: calc(var(--bar) + 3px);
+  }
+  #garage .angles button {
+    padding: 4px 8px;
+    font-size: 8px;
   }
   .build {
     width: 38vw;

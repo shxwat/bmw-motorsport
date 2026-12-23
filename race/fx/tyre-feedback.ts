@@ -88,12 +88,21 @@ export function createTyreFeedback(scene: THREE.Scene) {
     },
     update(car: PhysicsCar, dt: number, handbrake: boolean) {
       emit += dt;
+      // A wet road or a loose surface already emits spray and debris.
+      // Leave rubber and smoke only on dry pavement.
+      const dry =
+        car.engine.runtime?.def.theme !== 'pass' && (!car.surface || car.surface === 'broken');
       const drifting =
         car.grounded >= 2 && Math.abs(car.state.speed) > 7 && (car.state.slip > 1.5 || handbrake);
       for (let i = 0; i < 4; i++) {
         if (car.mounts[i].z > 0) continue;
         const contact = car.controller.wheelContactPoint(i);
-        if (!drifting || !car.controller.wheelIsInContact(i) || !contact) {
+        if (
+          !dry ||
+          (!drifting && Math.abs(car.wheelSpin[i]) < 2.5) ||
+          !car.controller.wheelIsInContact(i) ||
+          !contact
+        ) {
           previous.delete(i);
           continue;
         }

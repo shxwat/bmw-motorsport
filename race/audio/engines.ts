@@ -149,6 +149,7 @@ export class EngineMix {
   private samples = new Map<string, Promise<AudioBuffer>>();
   private voices = new Map<PhysicsCar, Voice>();
   private nearby: PhysicsCar[] = [];
+  previewRpm = 0;
   private preview?: Voice;
   private previewStart?: number;
   private output: GainNode;
@@ -161,6 +162,7 @@ export class EngineMix {
   }
   stopRev() {
     this.preview?.stop(this.output.context.currentTime);
+    this.previewRpm = 0;
     this.preview = undefined;
     this.previewStart = undefined;
   }
@@ -177,6 +179,7 @@ export class EngineMix {
     const rise = Math.min(1, Math.max(0, (elapsed - 0.18) / 1.17));
     const lift = Math.max(0, elapsed - 1.35);
     const rpm = idle + (limit * 0.94 - idle) * rise * Math.exp(-lift * 2.25);
+    this.previewRpm = rpm;
     voice.mix(
       t,
       rpm,

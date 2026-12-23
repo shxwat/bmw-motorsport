@@ -52,6 +52,9 @@ export class DrivingAudio {
     }
     if (!document.hidden) void this.ctx.resume();
   }
+  get previewRpm() {
+    return this.engines?.previewRpm ?? 0;
+  }
   rev(model: BmwModelId) {
     if (this.muted) return;
     this.start();
@@ -99,9 +102,12 @@ export class DrivingAudio {
       t,
       0.25,
     );
+    const scrub = contact
+      ? Math.max(slip, Math.abs(cars[0].wheelSpin[2]), Math.abs(cars[0].wheelSpin[3]))
+      : 0;
     this.scrub!.gain.setTargetAtTime(
       contact && !water && !loose && Math.abs(speed) > 7
-        ? Math.min(0.15, Math.max(0, slip - 0.7) * 0.035)
+        ? Math.min(0.15, Math.max(0, scrub - 0.7) * 0.035)
         : 0,
       t,
       0.06,

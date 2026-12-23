@@ -1,12 +1,7 @@
 import { SectorClock, crossingTime, finishStamp, finishLabel } from './modes/sectors.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import {
-  createM5BossModel,
-  createM5StudioEnvironment,
-  createM5StudioLights,
-  type ProceduralModelRuntime,
-} from '../src/createM5Model.ts';
+import { createM5BossModel, type ProceduralModelRuntime } from '../src/createM5Model.ts';
 import { makeTrack, createWorld } from './track/world.ts';
 import {
   makeVehicle,
@@ -17,11 +12,12 @@ import {
   type DriveInput,
 } from './vehicle/state.ts';
 import type { PhysicsCar, RacePhysics, PhysicalImpact } from './physics/engine.ts';
+import { DriverControls, raceMass } from './physics/handling.ts';
 import { PHYSICS_STEP } from './physics/constants.ts';
 const physicsReady = import('./physics/engine.ts');
 import { contactShadow } from './fx/contact-shadow.ts';
 import { batchCarBody } from './vehicle/batching.ts';
-import { resetWheel } from '../src/wheel-motion.ts';
+import { resetWheel, setWheelMotion } from '../src/wheel-motion.ts';
 import { RacingDriver } from './modes/racing-driver.ts';
 import {
   RACE_MODES,
@@ -60,7 +56,7 @@ import { createDamageRig } from './vehicle/damage.ts';
 import { createTyreFeedback } from './fx/tyre-feedback.ts';
 import { showroom } from './fx/showroom.ts';
 import { roadLight } from './fx/road-light.ts';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { garageCamera } from './camera/garage.ts';
 import { prepareDetail } from './vehicle/detail.ts';
 import { rewardNitro, wakeStrength } from './vehicle/nitro.ts';
 import { createExhaust } from './fx/exhaust.ts';
@@ -117,81 +113,30 @@ camera.position.set(5.22, 1.86, 5.52);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.target.set(0, 0.8, 0);
+controls.target.set(0, 0.73, 0);
 controls.minDistance = 5;
-controls.maxDistance = 15;
-controls.minPolarAngle = 0.55;
+controls.maxDistance = 9.35;
+controls.minPolarAngle = 1.14;
 controls.maxPolarAngle = 1.5;
 controls.autoRotate = false;
-controls.autoRotateSpeed = 0.35;
+controls.autoRotateSpeed = 1.25;
 controls.enablePan = false;
 const garageScene = new THREE.Scene();
 garageScene.background = new THREE.Color(0x101820);
 garageScene.fog = new THREE.Fog(0x101820, 20, 60);
-const garageEnv = createM5StudioEnvironment(renderer);
-garageScene.environment = garageEnv;
-garageScene.add(createM5StudioLights());
-garageScene.add(new THREE.HemisphereLight(0xc9e4ec, 0x232a32, 1.2));
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x0c131f, roughness: 0.34, metalness: 0.46 }),
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -0.03;
-floor.receiveShadow = true;
-garageScene.add(floor, showroom());
-// A small planar capture confined to the display plinth. The race scene never renders it.
-const polished = new Reflector(new THREE.CircleGeometry(4.18, 96), {
-  textureWidth: 640,
-  textureHeight: 400,
-  multisample: 0,
-  color: 0xaaaaaa,
-});
-polished.rotation.x = -Math.PI / 2;
-polished.position.y = -0.022;
-const polish = polished.material as THREE.ShaderMaterial;
-polish.transparent = true;
-polish.depthWrite = false;
-polish.fragmentShader = polish.fragmentShader.replace(
-  '#include <tonemapping_fragment>',
-  `
- gl_FragColor.a=.32;
- #include <tonemapping_fragment>`,
-);
-// Reuse the capture during slow turntable motion. Dragging still tracks the camera each frame.
+const { shadow: garageShadow, polished } = showroom(garageScene, renderer);
+const bayCamera = garageCamera(camera, controls);
+// A stationary car and camera can reuse the floor capture.
 const captureFloor = polished.onBeforeRender.bind(polished);
+const lastView = new THREE.Matrix4();
 let lastCapture = -Infinity;
-let dragging = false;
-controls.addEventListener('start', () => {
-  dragging = true;
-});
-controls.addEventListener('end', () => {
-  dragging = false;
-});
 polished.onBeforeRender = (...args) => {
   const now = performance.now();
-  if (!dragging && now - lastCapture < 48) return;
+  if (lastView.equals(camera.matrixWorld) && now - lastCapture < 100) return;
+  lastView.copy(camera.matrixWorld);
   lastCapture = now;
   captureFloor(...args);
 };
-garageScene.add(polished);
-const ring = new THREE.Mesh(
-  new THREE.RingGeometry(4.2, 4.22, 128),
-  new THREE.MeshBasicMaterial({
-    color: 0xd9f4ff,
-    transparent: true,
-    opacity: 0.66,
-    side: THREE.DoubleSide,
-  }),
-);
-ring.rotation.x = -Math.PI / 2;
-ring.position.y = 0.002;
-garageScene.add(ring);
-const spot = new THREE.SpotLight(0xe5f5fb, 180, 35, 0.6, 0.8, 1.5);
-spot.position.set(2, 9, 2);
-spot.castShadow = true;
-spot.shadow.mapSize.set(1024, 1024);
-garageScene.add(spot, spot.target);
 const bootTiming = { firstCarMs: 0, readyMs: 0, switches: [] as number[] };
 // Fetch the selected car and the rest of the field while the original M5 decodes.
 const collectionIds = BMW_MODELS.map((model) => model.id).filter(
@@ -406,12 +351,14 @@ function preparePlayer(model: RaceModel) {
 }
 function activateModel(id: BmwModelId) {
   if (id === selectedModel && modelVisual.children.length) return;
+  if (bootTiming.firstCarMs) bayCamera.reveal();
   const started = performance.now();
   const spec = BMW_MODELS.find((m) => m.id === id)!;
   const prepared = preparedCars.get(id)!;
   const model = prepared.model;
   prepared.damage.reset();
   model.wheels.forEach(resetWheel);
+  if (bodyVisual) bodyVisual.rotation.z = 0;
   modelVisual.clear();
   modelVisual.add(model.root);
   if (bootTiming.firstCarMs) modelFinishes[selectedModel] = finish;
@@ -425,6 +372,9 @@ function activateModel(id: BmwModelId) {
   parts.exhaustDirection = new THREE.Vector3(0, 0, -1);
   bodyVisual = model.root.getObjectByName('BodyShellAssembly')!;
   groundOffset = prepared.groundOffset;
+  garageShadow.scale.z = spec.length / 4.8;
+  if (model.brake) model.brake.emissiveIntensity = 0.85;
+  for (const wheel of model.wheels) if (wheel.position.z > 0) setWheelMotion(wheel, 0, -0.19);
   car.position.set(0, groundOffset, 0);
   applyRacePaint(finish);
   // The GTR wears its authored #42 livery; the picker has nothing to paint on it.
@@ -447,7 +397,8 @@ function activateModel(id: BmwModelId) {
   $('car-name').textContent = spec.name;
   $('car-chassis').textContent = `BMW ${spec.chassis}`;
   $('power').textContent = String(Math.round(Number(spec.power) * [1, 1.1, 1.18][selected]));
-  $('drivetrain').textContent = ['Road', 'Circuit', 'Drift'][selected];
+  $('mass').textContent = String(raceMass[id]);
+  $('drivetrain').textContent = id === 'm5' && selected !== 2 ? 'AWD' : 'RWD';
   $('selection-index').textContent =
     `${String(BMW_MODELS.findIndex((model) => model.id === id) + 1).padStart(2, '0')} / ${String(BMW_MODELS.length).padStart(2, '0')}`;
   document.querySelectorAll<HTMLButtonElement>('[data-car-model]').forEach((b) => {
@@ -646,11 +597,7 @@ document
   .querySelectorAll<HTMLButtonElement>('[data-events]')
   .forEach((b) => (b.onclick = () => events.showModal()));
 $('help').onclick = () => $<HTMLDialogElement>('instructions').showModal();
-$('home').onclick = $('reframe').onclick = () => {
-  camera.position.set(5.22, 1.86, 5.52);
-  controls.update();
-  resize();
-};
+$('home').onclick = () => bayCamera.reset();
 for (const d of document.querySelectorAll('dialog'))
   d.onclick = (e) => {
     if (e.target === d) d.close();
@@ -743,8 +690,7 @@ TUNES.forEach((t, i) => {
     $('power').textContent = String(
       Math.round(Number(BMW_MODELS.find((m) => m.id === selectedModel)!.power) * [1, 1.1, 1.18][i]),
     );
-    $('zero').innerHTML = `${[3.3, 3.0, 2.9][i]}<span>s</span>`;
-    $('drivetrain').textContent = ['Road', 'Circuit', 'Drift'][i];
+    $('drivetrain').textContent = selectedModel === 'm5' && i !== 2 ? 'AWD' : 'RWD';
   };
   $('tunes').append(b);
 });
@@ -1040,7 +986,9 @@ function setNotice(text: string, duration = 2) {
   $('notice').style.display = 'block';
   noticeTimer = duration;
 }
+const pressureControls = new DriverControls();
 function clearInput() {
+  pressureControls.reset();
   keys.clear();
   touch.clear();
   document.querySelectorAll('.pressed').forEach((b) => b.classList.remove('pressed'));
@@ -1116,6 +1064,7 @@ function startRace(demo = false) {
   clearInput();
   activeDrive = input();
   controls.enabled = false;
+  bodyVisual.rotation.z = 0;
   garageScene.remove(car);
   world!.scene.add(car);
   car.visible = true;
@@ -1269,7 +1218,9 @@ $('garage-button').onclick = () => {
   parts.wheels?.forEach((w, i) => {
     resetWheel(w);
     w.position.y = player.mounts[i].y;
+    if (w.position.z > 0) setWheelMotion(w, 0, -0.19);
   });
+  if (parts.taillightMaterial) parts.taillightMaterial.emissiveIntensity = 0.85;
   const shell = bodyVisual;
   shell.rotation.set(0, 0, 0);
   camera.fov = 40;
@@ -1277,6 +1228,7 @@ $('garage-button').onclick = () => {
   camera.position.set(5.22, 1.86, 5.52);
   controls.enabled = true;
   resize();
+  bayCamera.reset(true);
 };
 function cycleCamera() {
   view = (view + 1) % 3;
@@ -1284,6 +1236,7 @@ function cycleCamera() {
 }
 $('camera').onclick = cycleCamera;
 function reset() {
+  pressureControls.reset();
   if (mode !== 'racing') return;
   restoreCheckpoint(player, safeCheckpoint(road.distance));
   state = player.state;
@@ -1570,7 +1523,7 @@ function physics(dt: number) {
   }
   let drive = (activeDrive = showcase
     ? playerDriver.command(track, state, progress.progress, progress.progress, traffic, dt)
-    : input());
+    : pressureControls.step(input(), state.speed, dt));
   if (launchPenalty > 0) {
     // A jumped start lights up the rear tyres instead of driving the car forward.
     launchPenalty -= dt;
@@ -1886,6 +1839,8 @@ function updateRace(dt: number) {
       road,
       impact,
       timeScale: Math.min(crashSlowMo > 0 ? 0.2 : 1, player.stunt.timeScale),
+      lateralG: player.lateralG,
+      verticalSpeed: player.velocity.y,
       air: mode === 'racing' && player.grounded === 0 ? 1 : 0,
     },
     dt,
@@ -2021,11 +1976,20 @@ function animate(now: number) {
   samplePerformance(elapsed);
   renderer.info.reset();
   if (mode === 'garage') {
+    renderer.toneMappingExposure = 1.04;
     renderer.toneMapping = THREE.AgXToneMapping;
-    controls.update(dt);
-    renderer.render(garageScene, camera);
+    bayCamera.update(dt);
     audio.update([]);
+    const rpm = audio.previewRpm;
+    if (bodyVisual)
+      bodyVisual.rotation.z = rpm
+        ? -0.004 * Math.min(1, rpm / 5000) + 0.0014 * Math.sin(now * 0.055)
+        : 0;
+    const label = rpm ? Math.round(rpm / 50) * 50 + ' RPM' : 'Rev engine';
+    if ($('rev-label').textContent !== label) $('rev-label').textContent = label;
+    renderer.render(garageScene, camera);
   } else {
+    renderer.toneMappingExposure = circuit.sky.exposure;
     if (camera.view?.enabled) camera.clearViewOffset();
     if (mode !== 'paused' && mode !== 'finished') updateRace(dt);
     else audio.update([]);
@@ -2090,6 +2054,8 @@ if (location.search.includes('bench'))
       grounded: player?.grounded,
       position: player?.current.position.toArray(),
       rotation: player?.current.rotation.toArray(),
+      lateralG: player?.lateralG,
+      wheelSpeeds: player ? [...player.wheelSpeed] : [],
       wheelLengths: player ? [...player.wheelLength] : [],
       wheelMounts: player?.mounts,
       rivals: rivals.map((r) => ({
