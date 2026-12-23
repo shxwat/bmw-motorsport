@@ -1,5 +1,5 @@
 {
-  "name": "bmw-f90-m5-competition-3d",
+  "name": "bmw-motorsport",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,9 +11,12 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write race tests scripts index.html package.json tsconfig.json vite.config.ts",
-    "format:check": "prettier --check race tests scripts index.html package.json tsconfig.json vite.config.ts",
-    "verify:game": "node scripts/verify-game.mjs"
+    "format": "prettier --write race src viewer tests scripts index.html studio.html package.json tsconfig.json vite.config.ts",
+    "format:check": "prettier --check race src viewer tests scripts index.html studio.html package.json tsconfig.json vite.config.ts",
+    "verify:game": "node scripts/verify-game.mjs",
+    "check": "npm run format:check && npm run typecheck && npm test && npm run build",
+    "verify:garage": "node scripts/verify-loading.mjs",
+    "verify:studio": "node scripts/verify-studio.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
@@ -30,5 +33,5 @@
     "typescript": "^5.6.0",
     "vite": "^5.4.10"
   },
-  "description": "BMW M5 GP racing in Three.js with a crowded grandstand, a permanent circuit and cinematic standing starts."
+  "description": "M Drive, a browser racing game and BMW studio built with Three.js, Rapier and TypeScript."
 }
