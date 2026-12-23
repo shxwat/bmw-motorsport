@@ -7,6 +7,7 @@ const output = path.resolve('qa/verification', process.env.GAME_PHASE || 'loadin
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   headless: true,
+  channel: process.env.GAME_BROWSER_CHANNEL,
   args: ['--enable-gpu', '--use-angle=metal'],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -36,6 +37,7 @@ try {
   });
   await page.screenshot({ path: path.join(output, 'selected-car-first.png') });
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('#paint-name').textContent(), 'Sapphire Black');
   const requestsAtReady = modelRequests.length;
   await page.addStyleTag({ content: '#bench {display:none}' });
   // One animation frame after each switch includes GPU work, not merely handler time.
@@ -96,6 +98,18 @@ try {
     'Selection performed expensive preparation',
   );
   assert.deepEqual(errors, []);
+  // Idle garage must stop submitting draws. Paint changes should wake it up,
+  // and each car should retain its own finish on a fresh page load.
+  await page.waitForFunction(() => window.__raceQA.drawCalls === 0, null, { timeout: 3000 });
+  await page.locator('.paint[title="Alpine White"]').click();
+  await page.locator('[data-car-model="m5"]').click();
+  await page.locator('.paint[title="São Paulo Yellow"]').click();
+  await page.reload();
+  await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  assert.equal(await page.locator('.paint.active').getAttribute('title'), 'Alpine White');
+  await page.locator('[data-car-model="m5"]').click();
+  assert.equal(await page.locator('.paint.active').getAttribute('title'), 'São Paulo Yellow');
+  assert.deepEqual(errors, []);
   await page.close();
   const delayed = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const delayedErrors = [];
@@ -130,7 +144,7 @@ try {
   await mobile.waitForFunction(() => window.__raceQA?.carModel === 'gtr');
   await mobile.addStyleTag({ content: '#bench {display:none}' });
   const mobileControls = await mobile
-    .locator('[data-car-model], #start, #showcase')
+    .locator('#car-models, #start, #showcase')
     .evaluateAll((controls) =>
       controls.map((control) => {
         const box = control.getBoundingClientRect();
@@ -149,13 +163,18 @@ try {
     'The six-car collection pushed mobile controls outside the viewport',
   );
   const mobileLayout = await mobile.evaluate(() => ({
-    headingBottom: document.querySelector('.car-name').getBoundingClientRect().bottom,
-    collectionTop: document.querySelector('.configuration').getBoundingClientRect().top,
+    headingBottom: document.querySelector('#car-name').getBoundingClientRect().bottom,
+    collectionTop: document.querySelector('.lineup').getBoundingClientRect().top,
   }));
   assert.ok(
     mobileLayout.headingBottom < mobileLayout.collectionTop,
     'The mobile car heading overlaps the collection',
   );
+  for (const id of collectionIds) {
+    const button = mobile.locator('[data-car-model="' + id + '"]');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+  }
   await mobile.screenshot({ path: path.join(output, 'garage-mobile-gtr.png') });
   await mobile.close();
   await writeFile(

@@ -1079,3 +1079,57 @@ body.racing .race-actions button {
     color: var(--lime) !important;
   }
 }
+
+#preparation {
+  text-align: center;
+  margin: auto;
+  background: none;
+  border: none;
+  color: white;
+  text-transform: uppercase;
+  min-width: min(420px, 90vw);
+  padding: 2rem 0;
+}
+#preparation::backdrop {
+  background: radial-gradient(ellipse at 60% 30%, #192230cc, #06080cf7);
+  backdrop-filter: blur(14px);
+}
+#preparation .brand {
+  justify-content: center;
+}
+#preparation h2 {
+  font: var(--display);
+  font-size: clamp(40px, 7vw, 110px);
+  margin: 24px 0;
+}
+#preparation-stage {
+  font:
+    700 12px Barlow,
+    sans-serif;
+  color: var(--lime);
+  letter-spacing: 2px;
+}
+#preparation-stage::after {
+  content: '';
+  display: block;
+  width: 210px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--lime), transparent);
+  margin: 18px auto;
+  animation: pit-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pit-pulse {
+  from {
+    transform: scaleX(0.2);
+    opacity: 0.5;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #preparation-stage::after {
+    animation: none;
+  }
+}

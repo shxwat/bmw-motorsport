@@ -1,4 +1,34 @@
 import * as THREE from 'three';
+/** Compile both the screen and mirror variants. A tiny offscreen draw
+ * also uploads vertex/index buffers before the first model switch. */
+export async function prewarmGarageCar(
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.PerspectiveCamera,
+  garage: THREE.Scene,
+  root: THREE.Object3D,
+  floor: THREE.Object3D,
+) {
+  await renderer.compileAsync(root, camera, garage);
+  const previous = renderer.getRenderTarget();
+  const target = new THREE.WebGLRenderTarget(4, 4);
+  let mirror = floor.visible;
+  try {
+    renderer.setRenderTarget(target);
+    const compilation = renderer.compileAsync(root, camera, garage);
+    renderer.setRenderTarget(previous);
+    await compilation;
+    mirror = floor.visible;
+    floor.visible = false;
+    garage.add(root);
+    renderer.setRenderTarget(target);
+    renderer.render(garage, camera);
+  } finally {
+    renderer.setRenderTarget(previous);
+    root.removeFromParent();
+    floor.visible = mirror;
+    target.dispose();
+  }
+}
 interface WarmEffects {
   update(dt: number, boost: number): void;
   reset(): void;
@@ -7,7 +37,6 @@ interface WarmEffects {
 export async function prewarmRace(
   renderer: THREE.WebGLRenderer,
   camera: THREE.PerspectiveCamera,
-  garage: THREE.Scene,
   scene: THREE.Scene,
   car: THREE.Object3D,
   rivals: THREE.Object3D[],
@@ -25,24 +54,12 @@ export async function prewarmRace(
   scene.add(...objects);
   try {
     effects.forEach((fx) => fx.update(0, 1));
-    // compileAsync traverses synchronously, then waits for the GPU. Keep the
-    // visible garage car in its original scene while that promise is pending.
-    const compilation = renderer.compileAsync(scene, camera);
-    // The traversal above already collected the effect materials; hide them again so the
-    // garage never shows a nitro flame while the GPU finishes compiling.
-    effects.forEach((fx) => fx.reset());
-    restore();
-    await compilation;
-    garage.add(car, ...additional);
-    const garageCompilation = renderer.compileAsync(garage, camera);
-    restore();
-    await garageCompilation;
-    scene.add(...objects);
+    renderer.toneMapping = THREE.NoToneMapping;
+    await renderer.compileAsync(scene, camera);
     render();
   } finally {
     effects.forEach((fx) => fx.reset());
     restore();
     renderer.toneMapping = THREE.AgXToneMapping;
-    renderer.render(garage, camera);
   }
 }

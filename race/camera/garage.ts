@@ -16,8 +16,7 @@ export function garageCamera(camera: THREE.PerspectiveCamera, controls: OrbitCon
   const offset = new THREE.Vector3();
   const start = new THREE.Spherical();
   const end = new THREE.Spherical();
-  let shot: Shot = 'front',
-    progress = 1;
+  let progress = 1;
   function mark(name: string) {
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.angle === name)));
     orbit.setAttribute('aria-pressed', String(controls.autoRotate));
@@ -32,7 +31,6 @@ export function garageCamera(camera: THREE.PerspectiveCamera, controls: OrbitCon
     camera.position.copy(controls.target).add(offset);
   }
   function select(name: Shot, instant = false) {
-    shot = name;
     controls.autoRotate = false;
     // Flush any damping left by the last drag.
     controls.enableDamping = false;
@@ -66,17 +64,6 @@ export function garageCamera(camera: THREE.PerspectiveCamera, controls: OrbitCon
   select('front', true);
   return {
     reset: (instant = false) => select('front', instant),
-    reveal() {
-      if (
-        reduce.matches ||
-        controls.autoRotate ||
-        !document.querySelector('[data-angle][aria-pressed=true]')
-      )
-        return;
-      select(shot);
-      start.radius += 0.48;
-      start.theta -= 0.115;
-    },
     update(dt: number) {
       if (progress < 1) {
         progress = Math.min(1, progress + dt / 0.76);
