@@ -1,6 +1,6 @@
 # M / DRIVE — BMW Motorsport Unleashed
 
-[Play on Cloudflare](https://bmw-motorsport.shashwat11muz.workers.dev/) · [Sport mode](https://bmw-motorsport.shashwat11muz.workers.dev/?fps=120) · [Car studio](https://bmw-motorsport.shashwat11muz.workers.dev/studio)
+[Play on Cloudflare](https://race.shxwat.com/) · [Sport mode](https://race.shxwat.com/?fps=120) · [Car studio](https://race.shxwat.com/studio)
 
 A Three.js arcade racer with a Rapier 3D vehicle foundation. The original interactive car studio remains at `/studio.html`.
 
