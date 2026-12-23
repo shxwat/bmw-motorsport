@@ -8,6 +8,7 @@ import {
   EffectAttribute,
   BlendFunction,
   BloomEffect,
+  FXAAEffect,
   SMAAEffect,
   SMAAPreset,
   ToneMappingEffect,
@@ -58,6 +59,7 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
    vec2 stepSize=vec2(.56,1.)*clamp(.13/z,.0017,.019);
    float shade=0.;
    for(int i=0;i<4;i++){
+     if(occlude<.9 && i>=2) break;
      vec2 span=stepSize*vec2(cos(float(i)*2.4),sin(float(i)*2.4))*(.4+float(i)*.27);
      shade+=max(0.,nearby(z,uv+span)+nearby(z,uv-span)-.08);
    }
@@ -85,22 +87,27 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
     },
   );
   const smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
-  const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-  const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.18 });
+  const resolve = (aa: FXAAEffect | SMAAEffect) =>
+    new EffectPass(
+      initialCamera,
+      aa,
+      new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
+      new BrightnessContrastEffect({ brightness: -0.012, contrast: 0.14 }),
+      new VignetteEffect({ offset: 0.35, darkness: 0.18 }),
+    );
+  const fxaa = new FXAAEffect();
+  fxaa.samples = 5;
+  const sport = resolve(fxaa),
+    cinematic = resolve(smaa);
   composer.addPass(render);
   const road = wet ? wetRoadPass(initialCamera) : undefined;
   if (road) composer.addPass(road.pass);
   composer.addPass(bloomPass);
   composer.addPass(new EffectPass(initialCamera, motion));
-  composer.addPass(
-    new EffectPass(
-      initialCamera,
-      tone,
-      new BrightnessContrastEffect({ brightness: -0.012, contrast: 0.14 }),
-      smaa,
-      vignette,
-    ),
-  );
+  composer.addPass(sport);
+  composer.addPass(cinematic);
+  sport.renderToScreen = true;
+  sport.enabled = false;
   let scene: THREE.Scene | undefined,
     camera: THREE.Camera | undefined,
     width = 0,
@@ -109,11 +116,13 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
   const size = new THREE.Vector2();
   return {
     setQuality(tier: QualityTier) {
-      uniforms.get('occlude')!.value = tier === 'low' ? 0 : 1;
+      uniforms.get('occlude')!.value = tier === 'low' ? 0 : tier === 'sport' ? 0.7 : 1;
       if (road) road.pass.enabled = tier !== 'low';
       bloomPass.enabled = tier !== 'low';
-      bloom.resolution.scale = tier === 'high' ? 0.65 : 0.45;
-      // Keep a single compiled SMAA variant; live quality switches must not compile shaders.
+      bloom.resolution.scale = tier === 'high' ? 0.65 : tier === 'sport' ? 0.33 : 0.45;
+      // Sport resolves edges in the colour pass, saving SMAA edge and weight buffers.
+      sport.enabled = tier === 'sport';
+      cinematic.enabled = !sport.enabled;
     },
 
     render(world: THREE.Scene, view: THREE.Camera, speed: number, boost = 0, impact = 0) {

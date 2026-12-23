@@ -1,9 +1,24 @@
-export type QualityTier = 'high' | 'medium' | 'low';
+export type QualityTier = 'high' | 'medium' | 'low' | 'sport';
 export const QUALITY_SETTINGS = {
+  sport: { dpr: 1, shadow: 1280 },
   high: { dpr: 1.35, shadow: 2048 },
   medium: { dpr: 1, shadow: 1536 },
   low: { dpr: 0.75, shadow: 1024 },
 };
+/** Keep the high-refresh scene near one megapixel on Retina and FHD screens.
+ * The stationary garage can use the full High preview resolution. */
+export function renderScale(
+  tier: QualityTier,
+  width: number,
+  height: number,
+  dpr: number,
+  garage: boolean,
+) {
+  if (tier !== 'sport') return Math.min(dpr, QUALITY_SETTINGS[tier].dpr);
+  return garage
+    ? Math.min(dpr, QUALITY_SETTINGS.high.dpr)
+    : Math.min(dpr, QUALITY_SETTINGS.sport.dpr, Math.sqrt(925000 / Math.max(1, width * height)));
+}
 /** Sustained frame time drives tier changes; failed tiers use an increasing retry backoff. */
 export class AutoQuality {
   tier: QualityTier = 'medium';

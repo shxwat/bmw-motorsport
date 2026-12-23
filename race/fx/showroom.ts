@@ -1,3 +1,5 @@
+import { paddock, bayLight } from './paddock.ts';
+import type { CircuitTheme } from '../track/circuits.ts';
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { contactShadow } from './contact-shadow.ts';
@@ -211,7 +213,7 @@ function spares() {
   return stacks;
 }
 
-function workshop() {
+function workshop(theme: CircuitTheme) {
   const bay = new THREE.Group();
   bay.rotation.y = 0.91;
   const panels = new THREE.PlaneGeometry(20, 5);
@@ -223,7 +225,8 @@ function workshop() {
     const wall = new THREE.Mesh(panels, panel);
     wall.position.set(0, 2.5, -10).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     wall.rotation.y = yaw;
-    bay.add(wall);
+    const open = side === 0 || side === 2;
+    if (!open) bay.add(wall);
     const turn = new THREE.Matrix4().makeRotationY(yaw);
     function block(
       x: number,
@@ -239,6 +242,18 @@ function workshop() {
         new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z).premultiply(turn),
       );
       colors.push(new THREE.Color(color).multiplyScalar(light));
+    }
+    if (open) {
+      block(0, 4.58, -9.85, 20, 0.84, 0.3, 0x1c212a);
+      block(0, 4.16, -9.6, 20, 0.052, 0.05, bayLight[theme].accent, 3);
+      for (const sign of [-1, 1]) {
+        block(sign * 8.32, 2.12, -9.88, 3.36, 4.24, 0.24, 0x1d2330);
+        block(sign * 6.6, 2.12, -9.66, 0.35, 4.24, 0.48, 0x131923);
+        block(sign * 6.6, 2.12, -9.4, 0.07, 4.1, 0.06, 0xe4f3ff, 5);
+        block(sign * 6.97, 2.12, -9.68, 0.19, 4.24, 0.075, bayLight[theme].accent);
+        block(sign * 7.6, 4.83, -5, 0.23, 0.34, 10, 0x292d37);
+      }
+      continue;
     }
     block(0, 0.105, -9.92, 20, 0.21, 0.16, 0x151821);
     for (const x of [-9.89, -5.27, -2.56, 2.56, 5.27]) {
@@ -301,18 +316,37 @@ function workshop() {
   return bay;
 }
 
-export function showroom(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-  const room = workshop();
-  room.position.y = -0.9;
+export function showroom(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  theme: CircuitTheme,
+  redraw: () => void,
+) {
+  const room = workshop(theme);
+  const manager = new THREE.LoadingManager();
+  const yard = paddock(theme, manager);
+  room.add(yard);
   scene.add(room);
-  // Capture the LED banks once, in HDR, before adding the car or its planar reflection.
-  const probe = new THREE.PMREMGenerator(renderer);
-  scene.environment = probe.fromScene(scene, 0, 0.1, 40).texture;
-  room.position.y = 0;
-  probe.dispose();
-  const key = new THREE.DirectionalLight(0xfff6eb, 2.1);
+  // A separate capture scene keeps a late texture load from including the car
+  // or feeding the floor mirror back into the environment.
+  const environment = new THREE.Scene();
+  environment.background = new THREE.Color(bayLight[theme].rim);
+  manager.onLoad = () => {
+    const probe = new THREE.PMREMGenerator(renderer);
+    environment.add(room);
+    room.position.y = -0.9;
+    try {
+      scene.environment = probe.fromScene(environment, 0, 0.1, 55).texture;
+    } finally {
+      room.position.y = 0;
+      scene.add(room);
+      probe.dispose();
+      redraw();
+    }
+  };
+  const key = new THREE.DirectionalLight(bayLight[theme].key, 2.1);
   key.position.set(4, 7, 4);
-  const rim = new THREE.DirectionalLight(0xc9e2ff, 3.4);
+  const rim = new THREE.DirectionalLight(bayLight[theme].rim, 3.4);
   rim.position.set(-4, 3, -5);
   const spot = new THREE.SpotLight(0xf2f6ff, 135, 24, 0.68, 0.84, 1.6);
   spot.position.set(-1, 7, 1.7);

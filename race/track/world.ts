@@ -192,7 +192,8 @@ export function createWorld(
       }
     }
   }
-  // Curbs, rails and their supports each use one draw call.
+  // Contiguous batches let both the camera and the small shadow frustum
+  // reject entire stretches of guardrail behind the player.
   function instances(
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
@@ -203,8 +204,15 @@ export function createWorld(
       scale?: THREE.Vector3;
       color?: number;
     }[],
+    castShadow = false,
   ) {
+    if (transforms.length > 384) {
+      for (let i = 0; i < transforms.length; i += 384)
+        instances(geometry, material, transforms.slice(i, i + 384), castShadow);
+      return;
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, transforms.length);
+    mesh.castShadow = castShadow;
     const d = new THREE.Object3D();
     transforms.forEach((v, i) => {
       d.position.copy(v.p);
@@ -216,7 +224,6 @@ export function createWorld(
     });
     mesh.receiveShadow = true;
     scene.add(mesh);
-    return mesh;
   }
   const curbs: { p: THREE.Vector3; yaw: number; pitch?: number; color: number }[] = [],
     rails: { p: THREE.Vector3; yaw: number; pitch?: number; scale: THREE.Vector3 }[] = [],
@@ -286,9 +293,10 @@ export function createWorld(
       jerseyGeometry(),
       surfaceMaterial('dirty_concrete', { worldTile: 2.5, metalness: 0, color: 0xe0ddd5 }),
       jerseys,
-    ).castShadow = true;
+      true,
+    );
   } else {
-    instances(armcoGeometry(), galvanised, rails).castShadow = true;
+    instances(armcoGeometry(), galvanised, rails, true);
     instances(
       new THREE.BoxGeometry(0.11, 1.15, 0.16).translate(0, 0.17, 0),
       new THREE.MeshStandardMaterial({ color: 0x737b7e, metalness: 0.85, roughness: 0.5 }),

@@ -22,11 +22,15 @@ const PATTERN: Record<LiveryId, number> = {
   clean: 7,
 };
 export interface LiveryHandle {
-  set(livery: LiveryId, ink: string, ink2?: string): void;
+  set(
+    livery: LiveryId,
+    ink: string,
+    ink2?: string,
+    digits?: string,
+    badge?: 'auto' | 'on' | 'off',
+  ): void;
 }
-function numberTexture(number: string, accent: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+function drawNumber(canvas: HTMLCanvasElement, number: string, accent: string) {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#e8ecea';
   ctx.fillRect(0, 0, 128, 128);
@@ -37,6 +41,11 @@ function numberTexture(number: string, accent: string) {
   ctx.fillText(number, 64, 68);
   ctx.fillStyle = accent;
   ctx.fillRect(0, 0, 128, 12);
+}
+function numberTexture(number: string, accent: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  drawNumber(canvas, number, accent);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -53,11 +62,31 @@ export function applyRaceLivery(
     raceInk: { value: new THREE.Color(accent) },
     raceInk2: { value: new THREE.Color(accent2) },
     raceNumber: { value: null as THREE.Texture | null },
+    // The waistline and door handle height differ on each body shell.
+    plateHeight: {
+      value:
+        root.userData.modelId === 'z4'
+          ? 0.26
+          : root.userData.modelId === 'e30'
+            ? 0.27
+            : root.userData.modelId === 'm3'
+              ? 0.31
+              : 0.375,
+    },
+    raceBadge: { value: -1 },
     racePattern: { value: PATTERN[livery] },
     raceAero: { value: root.userData.modelId === 'm4' ? 1 : 0 },
   };
   const handle: LiveryHandle = {
-    set(next, ink, ink2) {
+    set(next, ink, ink2, digits = number, badge = 'auto') {
+      uniforms.raceBadge.value = badge === 'auto' ? -1 : Number(badge === 'on');
+      const plate = uniforms.raceNumber.value;
+      if (plate && (digits !== number || ink !== accent)) {
+        drawNumber(plate.image, digits, ink);
+        plate.needsUpdate = true;
+        number = digits;
+        accent = ink;
+      }
       uniforms.racePattern.value = PATTERN[next];
       uniforms.raceInk.value.set(ink);
       if (ink2) uniforms.raceInk2.value.set(ink2);
@@ -97,7 +126,7 @@ export function applyRaceLivery(
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
         `#include <common>
-varying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform vec3 raceInk2;uniform sampler2D raceNumber;uniform int racePattern;uniform float raceAero;
+varying vec3 vRacePos;varying vec3 vRaceNormal;uniform vec3 raceInk;uniform vec3 raceInk2;uniform sampler2D raceNumber;uniform float plateHeight;uniform int raceBadge;uniform int racePattern;uniform float raceAero;
 float raceHash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float raceNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
  return mix(mix(mix(raceHash(i),raceHash(i+vec3(1,0,0)),f.x),mix(raceHash(i+vec3(0,1,0)),raceHash(i+vec3(1,1,0)),f.x),f.y),
@@ -112,7 +141,7 @@ float raceNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
     float top=smoothstep(.35,.7,abs(rn.y))*smoothstep(.45,.8,vRacePos.y);
     float stripe=0.;
     vec3 ink=raceInk;
-    bool numbered=racePattern<4;
+    bool numbered=raceBadge<0?racePattern<4:raceBadge==1;
     if(racePattern==0)stripe=(1.-smoothstep(.055,.075,abs(abs(vRacePos.x)-.18)))*top;
     else if(racePattern==1)stripe=(1.-smoothstep(.11,.13,abs(vRacePos.x+.12*vRacePos.z)))*top;
     else if(racePattern==2)stripe=smoothstep(.62,.8,abs(vRacePos.x))*(1.-smoothstep(.08,.14,abs(vRacePos.y-.55)))*(1.-smoothstep(1.2,1.5,abs(vRacePos.z)));
@@ -155,7 +184,7 @@ float raceNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
     #endif
     float raceCover=clamp(stripe,0.,1.)*.95*(1.-aero);
     diffuseColor.rgb=mix(diffuseColor.rgb,ink,raceCover);
-    vec2 numberUv=vec2(.5+vRacePos.z/.75,(vRacePos.y-.48)/.44);
+    vec2 numberUv=vec2(.5+(vRacePos.z-.065)/.62,(vRacePos.y-plateHeight)/.359);
     if(numbered && abs(rn.x)>.65 && numberUv.x>0. && numberUv.x<1. && numberUv.y>0. && numberUv.y<1.){
      numberUv.x=mix(numberUv.x,1.-numberUv.x,step(0.,vRacePos.x));
      vec3 label=texture2D(raceNumber,numberUv).rgb;

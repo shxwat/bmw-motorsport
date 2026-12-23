@@ -33,6 +33,10 @@ The mixed twelve-car field uses all six distinct GLBs with independent paints an
 
 Selected cars are prepared once and switch without another asset download or shader preparation. The current presentation/loading changes and reproducible checks are documented in [POLISH.md](docs/POLISH.md).
 
+**Customize** opens the selected car's paint, finish, wheel and door number controls. The browser remembers changes separately for each model. The GTR retains its factory #42 artwork. Changing circuit also changes the garage view, lighting and reflections.
+
+Use the top graphics button to cycle through Auto, Sport, High, Medium and Low. **Sport** targets high-refresh displays and can be opened directly with `/?fps=120`. It keeps the full player car, HDR lighting, bloom and wet-road reflections, uses FXAA and limits the race render to about 925,000 pixels. The garage uses High preview resolution. Actual FPS depends on the display, browser and GPU.
+
 ## Driving
 
 | Input         | Action                            |

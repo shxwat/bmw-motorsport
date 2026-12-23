@@ -781,6 +781,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     color: 0x3a3d42, roughness: 0.22, metalness: 0.95, envMapIntensity: 1.6,
   });
 
+  matRim.name = 'M5_Rim';
   const matBrakeDisk = new THREE.MeshStandardMaterial({
     color: 0x5a5a5a, roughness: 0.5, metalness: 0.8, envMapIntensity: 1.0,
   });
@@ -845,6 +846,7 @@ export function createM5BossModel(options: ProceduralModelOptions = {}): THREE.G
     toneMapped: false,
   });
 
+  matTaillightRed.userData.racePaint = false;
   // Tinted outer tail lens — the LED bars behind it supply the glow.
   // Tail lamp is built in layers, and they must NOT all be lit the same way —
   // giving every layer one bright red material is what rendered the whole

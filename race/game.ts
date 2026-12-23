@@ -1,3 +1,12 @@
+import {
+  coats,
+  loadBuild,
+  readBuild,
+  saveBuild,
+  wheelFinish,
+  wheels as wheelPalette,
+  type Build,
+} from './vehicle/individual.ts';
 import { SectorClock, crossingTime, finishStamp, finishLabel } from './modes/sectors.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -64,7 +73,7 @@ import { createRaceEffects } from './fx/effects.ts';
 import { engines } from './physics/powertrain.ts';
 import { DrivingAudio } from './audio/driving-audio.ts';
 import { createPostPipeline } from './fx/post-pipeline.ts';
-import { AutoQuality, QUALITY_SETTINGS, type QualityTier } from './fx/quality.ts';
+import { renderScale, AutoQuality, QUALITY_SETTINGS, type QualityTier } from './fx/quality.ts';
 import { loadCircuitEnvironment, followShadow } from './track/environment.ts';
 import { createStuntDirector } from './camera/stunt-director.ts';
 import { createRaceCamera } from './camera/chase.ts';
@@ -124,7 +133,12 @@ controls.enablePan = false;
 const garageScene = new THREE.Scene();
 garageScene.background = new THREE.Color(0x101820);
 garageScene.fog = new THREE.Fog(0x101820, 20, 60);
-const { shadow: garageShadow, polished } = showroom(garageScene, renderer);
+const { shadow: garageShadow, polished } = showroom(
+  garageScene,
+  renderer,
+  circuit.theme,
+  invalidateGarage,
+);
 const bayCamera = garageCamera(camera, controls);
 // Repaint only on camera, model, material or viewport changes. This also skips
 // the recursive mirror render and the shadow pass while the bay is stationary.
@@ -330,6 +344,8 @@ const preparedCars = new Map<
     damage: ReturnType<typeof createDamageRig>;
     groundOffset: number;
     livery: LiveryHandle;
+    rims: ReturnType<typeof wheelFinish>;
+    build: Build;
   }
 >();
 function preparePlayer(model: RaceModel) {
@@ -343,6 +359,8 @@ function preparePlayer(model: RaceModel) {
     damage: createDamageRig(copy.root),
     groundOffset: restHeight,
     livery: handle,
+    rims: wheelFinish(copy),
+    build: loadBuild(model.id),
   });
 }
 function activateModel(id: BmwModelId) {
@@ -359,6 +377,10 @@ function activateModel(id: BmwModelId) {
   audio.stopRev();
   selectedModel = id;
   finish = modelFinishes[id];
+  livery = prepared.build.livery;
+  document
+    .querySelectorAll<HTMLButtonElement>('[data-livery]')
+    .forEach((button) => markOption(button, button.dataset.livery === livery));
   car.userData.modelName = spec.name;
   parts.wheels = model.wheels;
   parts.taillightMaterial = model.brake;
@@ -376,12 +398,7 @@ function activateModel(id: BmwModelId) {
   $('liveries').inert = id === 'gtr';
   $('livery-name').textContent =
     id === 'gtr' ? 'Factory #42' : LIVERIES.find((o) => o.id === livery)!.name;
-  $('paint-name').textContent = paintOptions.find((p) => p.id === finish)!.name;
-  document.querySelectorAll<HTMLButtonElement>('.paint').forEach((button) => {
-    const active = button.title === $('paint-name').textContent;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
+
   damageRigs[0] = prepared.damage;
   if (player) {
     player.configureWheels(model.mounts);
@@ -711,13 +728,7 @@ paintOptions.forEach((p) => {
     try {
       localStorage.setItem(paintKey(selectedModel), finish);
     } catch {}
-    applyRacePaint(finish);
-    $('paint-name').textContent = p.name;
-    document.querySelectorAll('.paint').forEach((el) => {
-      const active = el === b;
-      el.classList.toggle('active', active);
-      el.setAttribute('aria-pressed', String(active));
-    });
+    updateBuild({ body: undefined });
   };
   $('paints').append(b);
 });
@@ -729,8 +740,9 @@ for (const option of LIVERIES) {
   b.setAttribute('aria-label', option.name);
   b.setAttribute('aria-pressed', String(option.id === livery));
   b.onclick = () => {
+    if (selectedModel === 'gtr') return;
     livery = option.id;
-    applyRacePaint(finish);
+    updateBuild({ livery });
     $('livery-name').textContent = option.name;
     document.querySelectorAll('.livery').forEach((el) => {
       const active = el === b;
@@ -740,11 +752,89 @@ for (const option of LIVERIES) {
   };
   $('liveries').append(b);
 }
+function markOption(button: HTMLButtonElement, active: boolean) {
+  button.classList.toggle('active', active);
+  button.setAttribute('aria-pressed', String(active));
+}
+function updateBuild(change: Partial<Build>) {
+  const current = preparedCars.get(selectedModel);
+  if (!current) return;
+  Object.assign(current.build, change);
+  saveBuild(selectedModel, current.build);
+  applyRacePaint(finish);
+}
+const bodyColour = $<HTMLInputElement>('body-colour'),
+  accentColour = $<HTMLInputElement>('accent-colour'),
+  digits = $<HTMLInputElement>('race-digits');
+function choice(group: string, label: string, click: () => void) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.title = label;
+  button.onclick = click;
+  $(group).append(button);
+  return button;
+}
+const coatButtons = coats.map((coat) => choice('coat-choice', coat, () => updateBuild({ coat })));
+const badgeButtons = (['auto', 'on', 'off'] as const).map((badge) =>
+  choice('badge-choice', badge, () => updateBuild({ badge })),
+);
+const wheelButtons = wheelPalette.map(([name, color], wheel) => {
+  const b = choice('rim-choice', name, () => updateBuild({ wheel }));
+  b.style.setProperty('--metal', color || '#606770');
+  return b;
+});
+bodyColour.oninput = () => updateBuild({ body: bodyColour.value });
+accentColour.oninput = () => updateBuild({ accent: accentColour.value });
+digits.oninput = () => {
+  digits.value = digits.value.replace(/[^0-9]/g, '');
+  if (digits.value) updateBuild({ number: digits.value.padStart(2, '0'), badge: 'on' });
+};
+digits.onblur = () => {
+  digits.value = preparedCars.get(selectedModel)?.build.number ?? '01';
+};
+digits.onfocus = () => digits.select();
+$('customize').onclick = () => {
+  const open = $('individual').hidden;
+  $('quick-build').hidden = open;
+  $('individual').hidden = !open;
+  document.querySelector('.build')!.classList.toggle('editing', open);
+  $('customize').setAttribute('aria-expanded', String(open));
+  $('customize').querySelector('span')!.textContent = open ? 'Done' : 'Customize';
+  $('customize').querySelector('b')!.textContent = open ? '✓' : '↗';
+};
+$('reset-individual').onclick = () => updateBuild({ ...readBuild(null), livery });
+function syncBuild(build: Build, body: string, accent: string) {
+  bodyColour.value = body;
+  accentColour.value = accent;
+  $('body-hex').textContent = body.toUpperCase();
+  const locked = selectedModel === 'gtr';
+  $('accent-control').hidden = locked || !['twin', 'sash', 'fade', 'side', 'art'].includes(livery);
+  $('plate-row').hidden = locked;
+  $('plate-info').textContent = locked
+    ? 'Factory #42'
+    : LIVERIES.find((o) => o.id === livery)!.name;
+  $('rim-name').textContent = wheelPalette[build.wheel][0];
+  if (document.activeElement !== digits) digits.value = build.number;
+  coatButtons.forEach((button, i) => markOption(button, build.coat === coats[i]));
+  badgeButtons.forEach((button) => markOption(button, build.badge === button.title));
+  wheelButtons.forEach((button, i) => markOption(button, build.wheel === i));
+}
 function applyRacePaint(p: string) {
   invalidateGarage();
   const option = paintOptions.find((o) => o.id === p)!,
-    paintColor = option.color;
-  preparedCars.get(selectedModel)?.livery.set(livery, option.ink, option.ink2);
+    prepared = preparedCars.get(selectedModel);
+  if (!prepared) return;
+  const { build } = prepared;
+  const type = build.coat === 'factory' ? option.type : build.coat;
+  const paintColor = build.body ?? option.color;
+  const accent = build.accent ?? option.ink;
+  prepared.rims(build.wheel);
+  prepared.livery.set(livery, accent, option.ink2, build.number, build.badge);
+  syncBuild(build, paintColor, accent);
+  $('paint-name').textContent = build.body ? 'Custom ' + paintColor.toUpperCase() : option.name;
+  document
+    .querySelectorAll<HTMLButtonElement>('.paint')
+    .forEach((button) => markOption(button, !build.body && button.title === option.name));
   car.traverse((o) => {
     if (
       o instanceof THREE.Mesh &&
@@ -756,7 +846,7 @@ function applyRacePaint(p: string) {
     ) {
       o.material.color.set(paintColor);
       // Clearcoat stays above zero so a finish change never recompiles the shader.
-      const { type } = option;
+
       o.material.metalness = type === 'metallic' ? 0.5 : type === 'matte' ? 0.18 : 0.12;
       o.material.envMapIntensity = type === 'matte' ? 0.45 : 0.65;
       o.material.roughness = type === 'matte' ? 0.6 : type === 'metallic' ? 0.32 : 0.27;
@@ -768,7 +858,8 @@ function applyRacePaint(p: string) {
       o instanceof THREE.Mesh &&
       o.material instanceof THREE.MeshPhysicalMaterial &&
       o.material.transparent &&
-      o.material.opacity < 0.8
+      o.material.opacity < 0.8 &&
+      o.material.emissive.getHex() === 0
     ) {
       o.material.color.set(0x111820);
       o.material.opacity = 0.6;
@@ -864,9 +955,10 @@ void (async () => {
     if (saved) {
       document.querySelector<HTMLButtonElement>(`[data-car-model="${saved.model}"]`)?.click();
       document.querySelectorAll<HTMLButtonElement>('.tune')[saved.tune]?.click();
-      document.querySelectorAll<HTMLButtonElement>('.paint').forEach((b) => {
-        if (b.title === paintOptions.find((p) => p.id === saved.finish)?.name) b.click();
-      });
+      if (paintOptions.some((p) => p.id === saved.finish)) {
+        finish = modelFinishes[selectedModel] = saved.finish;
+        applyRacePaint(finish);
+      }
       document.querySelector<HTMLButtonElement>(`[data-livery="${saved.livery}"]`)?.click();
       if (
         !modeChosen &&
@@ -1080,6 +1172,7 @@ async function startRace(demo = false) {
   playerRecovery.reset();
   showcase = demo;
   mode = 'intro';
+  scaleCanvas();
   introTime = 0;
   goTimer = 0;
   time = 0;
@@ -1295,6 +1388,7 @@ function reset() {
 }
 $('reset').onclick = reset;
 window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   const k = e.key.toLowerCase();
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'garage')
     e.preventDefault();
@@ -1791,8 +1885,11 @@ function updateRace(dt: number) {
     r.exhaust?.update(dt, mode === 'racing' ? r.physical!.state.boost : 0);
     const distance = r.root.position.distanceTo(car.position);
     r.root.visible = distance < 180;
-    r.detail?.(distance, activeTier === 'high' ? 48 : activeTier === 'medium' ? 30 : 19);
-    const cast = distance < (activeTier === 'high' ? 38 : activeTier === 'medium' ? 26 : 15);
+    r.detail?.(
+      distance,
+      activeTier === 'high' ? 36 : activeTier === 'medium' ? 27 : activeTier === 'sport' ? 14 : 19,
+    );
+    const cast = distance < (activeTier === 'high' ? 29 : activeTier === 'medium' ? 23 : 15);
     if (cast !== r.castingShadow) {
       r.castingShadow = cast;
       r.shadowMeshes.forEach((m) => (m.castShadow = cast));
@@ -1889,7 +1986,14 @@ function updateRace(dt: number) {
     dt,
   );
   renderCamera = stuntDirector.update(camera, car, player.stunt, rivals, dt);
-  followShadow(world!.sun, world!.sunOffset, car.position);
+  const sun = world!.sun;
+  sun.shadow.autoUpdate = activeTier !== 'sport';
+  const shadowTime = performance.now();
+  if (sun.shadow.autoUpdate || shadowTime - lastShadow >= 1000 / 60 - 1) {
+    followShadow(sun, world!.sunOffset, car.position);
+    sun.shadow.needsUpdate = true;
+    lastShadow = shadowTime;
+  }
   world!.update(road.distance, state.speed, activeDrive.brake, dt);
   effects?.update(dt, mode === 'racing' ? state.boost : 0);
   impactFlash *= Math.exp(-6 * dt);
@@ -1932,6 +2036,7 @@ function updateRace(dt: number) {
   );
 }
 function resize() {
+  scaleCanvas();
   invalidateGarage();
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
@@ -1956,20 +2061,38 @@ function resize() {
   } else camera.clearViewOffset();
 }
 window.addEventListener('resize', resize);
-resize();
 const autoQuality = new AutoQuality();
-let quality: 'auto' | QualityTier = 'auto',
+const qualityOptions = ['auto', 'sport', 'high', 'medium', 'low'] as const;
+function preferredQuality() {
+  if (new URLSearchParams(location.search).get('fps') === '120') return 'sport';
+  try {
+    const saved = localStorage.getItem('m-drive-graphics');
+    return qualityOptions.find((q) => q === saved) ?? 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+let quality: 'auto' | QualityTier = preferredQuality(),
   activeTier: QualityTier = 'medium',
   pixelRatio = 1,
   frameAverage = 1 / 60,
   metricsTime = 0,
   metricsFrames = 0;
+function scaleCanvas() {
+  pixelRatio = renderScale(
+    activeTier,
+    innerWidth,
+    innerHeight,
+    devicePixelRatio,
+    mode === 'garage' && !preparingRace,
+  );
+  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+}
 function applyQuality(tier: QualityTier) {
   invalidateGarage();
   activeTier = tier;
   polished.visible = tier !== 'low' && renderer.extensions.has('EXT_color_buffer_float');
-  pixelRatio = Math.min(devicePixelRatio, QUALITY_SETTINGS[tier].dpr);
-  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  scaleCanvas();
   if (world && world.sun.shadow.mapSize.x !== QUALITY_SETTINGS[tier].shadow) {
     world.sun.shadow.mapSize.setScalar(QUALITY_SETTINGS[tier].shadow);
     world.sun.shadow.map?.dispose();
@@ -1977,15 +2100,27 @@ function applyQuality(tier: QualityTier) {
   }
   finishPass.setQuality(tier);
   $('quality').textContent =
-    quality === 'auto' ? `QUALITY AUTO / ${tier.toUpperCase()}` : `QUALITY ${tier.toUpperCase()}`;
+    quality === 'sport'
+      ? 'SPORT / 120 HZ'
+      : quality === 'auto'
+        ? `QUALITY AUTO / ${tier.toUpperCase()}`
+        : `QUALITY ${tier.toUpperCase()}`;
 }
 $('quality').onclick = () => {
-  const options = ['auto', 'high', 'medium', 'low'] as const;
-  quality = options[(options.indexOf(quality) + 1) % options.length];
+  quality = qualityOptions[(qualityOptions.indexOf(quality) + 1) % qualityOptions.length];
+  const url = new URL(location.href);
+  if (url.searchParams.has('fps')) {
+    url.searchParams.delete('fps');
+    history.replaceState(history.state, '', url);
+  }
+  try {
+    localStorage.setItem('m-drive-graphics', quality);
+  } catch {}
   applyQuality(quality === 'auto' ? autoQuality.tier : quality);
 };
 if (touchDevice) autoQuality.tier = 'low';
-applyQuality(touchDevice ? 'low' : 'medium');
+applyQuality(quality === 'auto' ? autoQuality.tier : quality);
+resize();
 let bench: HTMLOutputElement | undefined;
 if (location.search.includes('bench')) {
   bench = document.createElement('output');
@@ -2011,6 +2146,7 @@ function samplePerformance(dt: number) {
     metricsFrames = 0;
   }
 }
+let lastShadow = -Infinity;
 let previous = performance.now();
 function animate(now: number) {
   requestAnimationFrame(animate);

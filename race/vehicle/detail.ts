@@ -7,11 +7,20 @@ const simplified = new WeakMap<THREE.BufferAttribute, THREE.BufferAttribute>();
 export async function prepareDetail(root: THREE.Object3D) {
   const swaps: { mesh: THREE.Mesh; full: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
   const driver = root.getObjectByName('RaceDriver');
+  // At race distance the discs, small badges and calipers are subpixel
+  // behind the spokes. Keep the wheel rim and tyre silhouettes intact.
+  const inserts: THREE.Mesh[] = [];
   let distant = false;
   if (MeshoptSimplifier.supported) {
     await MeshoptSimplifier.ready;
     root.traverseVisible((mesh) => {
       if (!(mesh instanceof THREE.Mesh) || Array.isArray(mesh.material)) return;
+      if (
+        /BRAKEDISC|CALIPER|Brake_Disc|Logo_Plane|Meshpart7Mtl|Meshpart8Mtl/i.test(
+          mesh.material.name,
+        )
+      )
+        inserts.push(mesh);
       const full = mesh.geometry as THREE.BufferGeometry;
       const p = full.getAttribute('position');
       const count = full.index?.count ?? p.count;
@@ -50,6 +59,7 @@ export async function prepareDetail(root: THREE.Object3D) {
     const next = distance > threshold + (distant ? -3 : 3);
     if (next === distant) return;
     distant = next;
+    for (const insert of inserts) insert.visible = !next;
     if (driver) driver.visible = !next;
     for (const { mesh, full, far } of swaps) mesh.geometry = next ? far : full;
   };

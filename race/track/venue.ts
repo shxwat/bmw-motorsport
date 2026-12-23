@@ -237,7 +237,7 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
         color: p.color,
       });
   }
-  const torsoGeometry = new THREE.CapsuleGeometry(0.5, 0.45, 3, 6);
+  const torsoGeometry = new THREE.CapsuleGeometry(0.5, 0.45, 1, 6);
   torsoGeometry.scale(1, 1 / 1.45, 1);
   batch(torsoGeometry, crowdMat(), torsos);
   batch(new THREE.IcosahedronGeometry(0.12, 0), crowdMat(), heads);

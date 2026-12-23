@@ -49,7 +49,7 @@ export function horizon(scene: THREE.Scene, theme: CircuitTheme) {
 }
 
 // Build static meshes in batches, sharing a unit box across repeated details.
-export function structures(scene: THREE.Scene) {
+export function structures(scene: THREE.Object3D) {
   const lists = new Map<THREE.Material, THREE.Matrix4[]>();
   const dummy = new THREE.Object3D(),
     zAxis = new THREE.Vector3(0, 0, 1);
