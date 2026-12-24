@@ -167,3 +167,25 @@ test('rapid direction changes cross neutral consistently at different input rate
   assert.ok(ref < 0 && ref > -0.4);
   for (const hz of [30, 120]) assert.ok(Math.abs(response(hz) - ref) < 1e-6);
 });
+
+test('brake pressure bleeds off before power builds on corner exit', () => {
+  const controls = new DriverControls();
+  for (let i = 0; i < 30; i++) controls.step({ ...idle, brake: 1 }, 25, PHYSICS_STEP);
+  for (let i = 0; i < 7; i++) {
+    const input = controls.step(full, 25, PHYSICS_STEP);
+    if (input.brake) assert.equal(input.throttle, 0);
+    else {
+      assert.ok(input.throttle > 0 && input.throttle < 0.25);
+      return;
+    }
+  }
+  assert.fail('power did not return within 7 ticks');
+});
+
+test('a small slide opens the rack progressively on opposite lock', () => {
+  const lock = (slip: number) => rackAngle(1, 40, 2.85, 12, false, true, slip);
+  assert.ok(lock(0) < lock(0.01));
+  assert.ok(lock(0.01) < lock(0.05));
+  assert.ok(lock(0.05) < lock(0.15));
+  assert.equal(lock(0.15), lock(1));
+});

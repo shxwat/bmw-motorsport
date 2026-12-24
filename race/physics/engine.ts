@@ -1,4 +1,4 @@
-import { rackAngle, raceMass } from './handling.ts';
+import { rackAngle, raceMass, tyreFriction } from './handling.ts';
 import { paved } from '../track/sections.ts';
 import { Powertrain, engines, wheelSteer } from './powertrain.ts';
 import { terrainGeometry } from '../track/terrain.ts';
@@ -376,32 +376,41 @@ export class PhysicsCar {
         ? track.nearest(this.current.position.x, this.current.position.z, this.surfaceHint)
         : undefined;
     const adhesion = track.offroad ? (q && paved(q.distance) ? 0.93 : 0.67) : wet ? 0.74 : 1;
-    const sliding =
-      input.handbrake || (s.slip > 2.5 && input.steer * this.velocity.dot(this.right) > 0);
+    // Use the remaining cornering grip for keyboard lock as well as tyre
+    // force. Leave some margin for load transfer between inside and outside.
+    // AI drivers already request geometric angles for their racing line.
+    const brakeDemand = 0.75 * braking;
+    const combined = Math.sqrt(1 - brakeDemand * brakeDemand);
+    const tyreGrip = (tyreFriction[this.powertrain.model] * tune.grip) / 18.5;
+    // Rapier expects a per-wheel impulse. Split the available force across
+    // left and right before applying the front/rear brake bias.
+    const brakePerSide = 0.5 * brakeDemand * 9.81 * tyreGrip * adhesion;
+    const lateralLimit =
+      adhesion * (input.digitalSteer ? 0.86 * 9.81 * tyreGrip * combined : tune.grip * 0.79);
+    const countersteer =
+      input.steer * this.velocity.dot(this.right) > 0
+        ? Math.atan2(Math.max(0, s.slip - 1), Math.max(speed, 8))
+        : 0;
     const lock = rackAngle(
       input.steer,
       speed,
       this.wheelbase,
-      tune.grip * 0.79 * adhesion,
-      sliding,
+      lateralLimit,
+      input.handbrake,
       input.digitalSteer,
+      countersteer,
     );
     // Digital input has already ramped in DriverControls. Let the rack follow it
     // closely, especially when the driver reverses steering through centre.
     const response = input.digitalSteer ? (s.steer * lock < 0 ? 48 : 32) : 10;
     s.steer = THREE.MathUtils.damp(s.steer, lock, response, dt);
-    const tyreGrip = (1.65 * tune.grip) / 18.5;
     const nominalLoad = (this.mass * 9.81) / 4;
-    // The rolling tyre cannot deliver peak braking and peak side force together.
-    const combined = Math.sqrt(1 - 0.52 * braking * braking);
     for (let i = 0; i < 4; i++) {
       const m = this.mounts[i],
         rear = m.z < 0;
       this.controller.setWheelBrake(
         i,
-        this.mass *
-          dt *
-          (braking * 6.05 * adhesion * (rear ? 0.38 : 0.62) + (input.handbrake && rear ? 7 : 0)),
+        this.mass * dt * (brakePerSide * (rear ? 0.38 : 0.62) + (input.handbrake && rear ? 7 : 0)),
       );
       this.controller.setWheelSteering(i, rear ? 0 : wheelSteer(s.steer, m.x, this.wheelbase));
       // Rapier already scales the impulse limit by normal force. Taper the
@@ -494,7 +503,8 @@ export class PhysicsCar {
     }
     if (this.grounded >= 2) {
       // Arcade assists are impulses/forces. They never overwrite a pose or bypass contacts.
-      if ((input.handbrake || s.slip > 2.5) && speed > 7) {
+      const stability = input.handbrake ? 1 : THREE.MathUtils.smoothstep(s.slip, 1.5, 4);
+      if (stability > 0 && speed > 7) {
         const maxYaw = (tune.grip * 1.25 * looseness) / Math.max(8, speed);
         const targetYaw = THREE.MathUtils.clamp(
           (s.speed / this.wheelbase) * Math.tan(s.steer),
@@ -504,7 +514,9 @@ export class PhysicsCar {
         this.body.addTorque(
           {
             x: 0,
-            y: THREE.MathUtils.clamp((targetYaw - this.body.angvel().y) * 37500, -82000, 82000),
+            y:
+              stability *
+              THREE.MathUtils.clamp((targetYaw - this.body.angvel().y) * 37500, -82000, 82000),
             z: 0,
           },
           true,
