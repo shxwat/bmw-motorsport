@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DrivingInput } from '../race/ui/input.ts';
+import { controlKey, DrivingInput } from '../race/ui/input.ts';
 import { standings } from '../race/ui/results.ts';
 
 test('touch acceleration does not count as a manual launch and yields to braking', () => {
@@ -15,16 +15,48 @@ test('touch acceleration does not count as a manual launch and yields to braking
   assert.equal(controls.heldThrottle(), true);
 });
 
-test('opposite steering keys cancel and menu shortcuts do not count as driving', () => {
-  const controls = new DrivingInput(false);
-  assert.equal(controls.press('c'), false);
-  assert.equal(controls.press('a'), true);
-  controls.press('arrowright');
-  assert.equal(controls.read().steer, 0);
-  controls.release('a');
-  assert.equal(controls.read().steer, -1);
-  controls.press('shift');
-  assert.equal(controls.read().nitro, true);
+test('newest steering key wins even while accelerating and the previous key repeats', () => {
+  for (const [left, right] of [
+    ['a', 'd'],
+    ['arrowleft', 'arrowright'],
+    ['a', 'arrowright'],
+    ['arrowleft', 'd'],
+  ]) {
+    const controls = new DrivingInput(false);
+    assert.equal(controls.press('c'), false);
+    controls.press('w');
+    controls.press('shift');
+    controls.press(left);
+    assert.equal(controls.read().steer, 1);
+    controls.press(right);
+    controls.press(left); // OS key repeat
+    assert.equal(controls.read().steer, -1);
+    assert.equal(controls.read().throttle, 1);
+    assert.equal(controls.read().nitro, true);
+    controls.release(right);
+    assert.equal(controls.read().steer, 1);
+    controls.release(left);
+    assert.equal(controls.read().steer, 0);
+  }
+});
+
+test('releasing one right key or pausing cannot leave the steering stuck', () => {
+  const input = new DrivingInput(false);
+  input.press('d');
+  input.press('arrowright');
+  input.release('d');
+  assert.equal(input.read().steer, -1);
+  input.press('a');
+  assert.equal(input.read().steer, 1);
+  input.clear();
+  assert.equal(input.read().steer, 0);
+});
+
+test('D and right arrow stay mapped across modifier or keyboard layout changes', () => {
+  assert.equal(controlKey({ code: 'KeyD', key: '∂' }), 'd');
+  assert.equal(controlKey({ code: 'KeyD', key: 'D' }), 'd');
+  assert.equal(controlKey({ code: 'ArrowRight', key: 'Unidentified' }), 'arrowright');
+  assert.equal(controlKey({ code: '', key: 'ArrowRight' }), 'arrowright');
 });
 
 const grid = [

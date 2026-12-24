@@ -34,7 +34,7 @@ export class DriverControls {
       this.lock = MathUtils.damp(
         this.lock,
         raw.steer,
-        raw.steer ? 11 - 4.8 * fast : 25,
+        raw.steer ? 11 - 3.6 * fast : 25,
         dt - toCenter,
       );
     if (!raw.steer && Math.abs(this.lock) < 0.001) this.lock = 0;
@@ -48,7 +48,7 @@ export class DriverControls {
       ? 0
       : MathUtils.damp(this.pedal, raw.throttle, raw.throttle ? 16 : 32, dt);
     if (this.pedal < 0.01) this.pedal = 0;
-    const progressive = 0.52 * fast;
+    const progressive = 0.42 * fast;
     return {
       ...raw,
       ...(this.pressure && this.brakeToStop ? { brakeToStop: true } : {}),

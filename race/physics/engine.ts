@@ -386,7 +386,10 @@ export class PhysicsCar {
       sliding,
       input.digitalSteer,
     );
-    s.steer = THREE.MathUtils.damp(s.steer, lock, input.digitalSteer ? 18 : 10, dt);
+    // Digital input has already ramped in DriverControls. Let the rack follow it
+    // closely, especially when the driver reverses steering through centre.
+    const response = input.digitalSteer ? (s.steer * lock < 0 ? 48 : 32) : 10;
+    s.steer = THREE.MathUtils.damp(s.steer, lock, response, dt);
     const tyreGrip = (1.65 * tune.grip) / 18.5;
     const nominalLoad = (this.mass * 9.81) / 4;
     // The rolling tyre cannot deliver peak braking and peak side force together.

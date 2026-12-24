@@ -58,7 +58,7 @@ import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
 import { element as $ } from './ui/dom.ts';
 import { createGarage } from './ui/garage.ts';
 import { createHud } from './ui/hud.ts';
-import { DrivingInput } from './ui/input.ts';
+import { controlKey, DrivingInput } from './ui/input.ts';
 import { createRaceSetup } from './ui/race-setup.ts';
 import { showResults } from './ui/results.ts';
 import { createDamageRig } from './vehicle/damage.ts';
@@ -699,10 +699,18 @@ function reset() {
 $('reset').onclick = reset;
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  const k = e.key.toLowerCase();
+  const k = controlKey(e);
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'garage')
     e.preventDefault();
-  if (e.repeat || preparingRace) return;
+  if (preparingRace) return;
+  // Recover a key held across loading or resume. Repeats never reorder held directions.
+  if (mode === 'intro' || mode === 'countdown' || mode === 'racing') {
+    if (driveInput.press(k)) {
+      takeControl();
+      return;
+    }
+  }
+  if (e.repeat) return;
   if (
     mode === 'garage' &&
     !document.querySelector('dialog[open]') &&
@@ -721,9 +729,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  const driving = driveInput.press(k);
   if (mode === 'racing') {
-    if (driving) takeControl();
     if (k === 'c') cycleCamera();
     if (k === 'l') {
       guideEnabled = !guideEnabled;
@@ -737,7 +743,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
 });
-window.addEventListener('keyup', (e) => driveInput.release(e.key.toLowerCase()));
+window.addEventListener('keyup', (e) => driveInput.release(controlKey(e)));
 window.addEventListener('blur', () => {
   driveInput.clear();
   pauseRace();
@@ -1344,6 +1350,8 @@ if (query.has('bench'))
       progress: progress.progress,
       laps: progress.laps,
       grounded: player?.grounded,
+      steeringInput: driveInput.read().steer,
+      steer: state.steer,
       position: player?.current.position.toArray(),
       rotation: player?.current.rotation.toArray(),
       lateralG: player?.lateralG,
