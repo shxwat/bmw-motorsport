@@ -203,10 +203,13 @@ export async function loadBmwModel(id: Exclude<BmwModelId, 'm5'>): Promise<RaceM
         }
         if (/runningY|^Light$|HeadLights|led111|E30_M3_HEADLIGHT_REFLECTOR/i.test(original.name)) {
           material.emissive.set(0xc8e5ff);
-          material.emissiveIntensity = 1.1;
+          material.emissiveIntensity = id === 'm4' ? 8.5 : 2.1;
         }
         if (id === 'm4' && !paint) {
-          if (/m8rim001/.test(original.name)) {
+          if (/headlight51/.test(original.name)) {
+            material.opacity = 0.32;
+            material.envMapIntensity = 0.52;
+          } else if (/m8rim001/.test(original.name)) {
             material.color.set(0x17191c);
             material.roughness = 0.88;
           } else if (/m8rim1Mtl/.test(original.name)) {

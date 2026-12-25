@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createFoliage, type FoliageInstance } from '../foliage.ts';
+import { lampBatch } from '../lighting.ts';
 import { structures, atOffset } from '../landscape.ts';
 import { surfaceMaterial } from '../pbr.ts';
 import type { ThemeContext } from './jungle.ts';
@@ -29,12 +30,46 @@ function elevation(tile: number, roof: boolean) {
 }
 export function buildCity({ scene, track, runtime, random }: ThemeContext) {
   const buildings = structures(scene);
+  const lighting = lampBatch(scene, new THREE.Color(1, 0.52, 0.19));
   const plants: FoliageInstance[] = [];
   const crimson = new THREE.MeshStandardMaterial({ color: 0x963e2b, roughness: 0.82 });
   const texture = new THREE.TextureLoader().load('/environments/town.webp');
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   const front = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.83 });
+  // The four facade tiles all have three bays and three residential floors.
+  // Derive a stable pattern of lit rooms per building, keeping the texture's
+  // curtains, masonry, mullions and balconies in front of the light.
+  front.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying float house;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      house=dot(instanceMatrix[3].xz,vec2(.329,.172));
+    `,
+      );
+    shader.fragmentShader =
+      'varying float house;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+      #include <emissivemap_fragment>
+      vec2 wall=fract(vMapUv*2.);
+      float seed=fract(sin(house)*331.72);
+      vec2 bay=vec2((wall.x-.017)*3.08,(wall.y-.319)*4.82);
+      vec2 pane=abs(fract(bay)-.5);
+      float room=fract(sin(dot(floor(bay),vec2(8.13,33.37))+house)*274.82);
+      float mask=(1.-smoothstep(.102,.137,pane.x))*(1.-smoothstep(.23,.32,pane.y));
+      float inside=mask*step(.32,wall.y)*step(.71,room);
+      float shop=step(.29,wall.x)*step(wall.x,.90)*step(.05,wall.y)*step(wall.y,.224);
+      float detail=smoothstep(.002,.038,diffuseColor.g)*(1.-smoothstep(.24,.50,diffuseColor.g));
+      totalEmissiveRadiance+=mix(vec3(1.18,.49,.12),vec3(1.,.7,.34),seed)*detail*
+        (inside*.44+shop*(.035+.103*seed));
+    `,
+      );
+  };
   const slate = surfaceMaterial('brick_wall_10', { color: 0x877162, metalness: 0 });
   const stone = surfaceMaterial('dirty_concrete', { worldTile: 2, color: 0xd5cebc, metalness: 0 });
   const metal = new THREE.MeshStandardMaterial({
@@ -45,7 +80,7 @@ export function buildCity({ scene, track, runtime, random }: ThemeContext) {
   const glow = new THREE.MeshStandardMaterial({
     color: 0xffebc5,
     emissive: 0xffb767,
-    emissiveIntensity: 1.4,
+    emissiveIntensity: 5.2,
   });
   const awnings = [0x254540, 0x87272a, 0x473728, 0x344133].map(
     (color) => new THREE.MeshStandardMaterial({ color }),
@@ -133,10 +168,34 @@ export function buildCity({ scene, track, runtime, random }: ThemeContext) {
         box(metal, 0, 2.72, 9.2, 0.11, 5.64, 0.11);
         box(metal, 0, 5.43, 9.71, 0.11, 0.11, 1.16);
         box(glow, 0, 5.24, 10.24, 0.34, 0.38, 0.34);
+        lighting.halo(local(0, 5.22, 10.25), 4.65);
+        lighting.pool(atOffset(track, d, side * 8.5, 0.018), 14, 14);
+        lighting.pool(local(0, 0.127, 9.43), 9, 9);
         box(metal, 0, 5.47, 10.24, 0.56, 0.12, 0.53);
       }
     }
   }
+  // Setback streets seen at the end of the straights, across side alleys
+  // and over the nearer roofs. Reuse the facade batches, with no new draws.
+  for (let x = -365; x < 675; x += 25)
+    for (let z = -495; z < 465; z += 24) {
+      const q = track.nearest(x, z);
+      if (q.error < 43 || q.error > 126 || random() < 0.22) continue;
+      const height = 12 + random() * 10,
+        wide = 15 + random() * 7;
+      const tint = new THREE.Color().setHSL(0.05 + random() * 0.08, 0.25, 0.54 + random() * 0.19);
+      const tile = Math.floor(random() * 4);
+      dummy.rotation.set(0, Math.round(random() * 3) * Math.PI * 0.5, 0);
+      for (const roof of [false, true]) {
+        dummy.position.set(x, roof ? height + 2.3 : height * 0.5, z);
+        dummy.scale.set(wide + (roof ? 0.48 : 0), roof ? 2.6 : height + 2, roof ? 17.6 : 17);
+        dummy.updateMatrix();
+        banks[roof ? 4 : tile].push({
+          mat: dummy.matrix.clone(),
+          tint: roof ? new THREE.Color(0.49, 0.43, 0.48) : tint,
+        });
+      }
+    }
   banks.forEach((items, i) => {
     const mesh = new THREE.InstancedMesh(
       elevation(i, i === 4),
@@ -187,6 +246,7 @@ export function buildCity({ scene, track, runtime, random }: ThemeContext) {
     for (let i = -6; i < 6; i++) {
       const wire = (j: number) => pt(j * 2, 7.85 + j * j * 0.048);
       buildings.beam(metal, wire(i), wire(i + 1), 0.036);
+      lighting.halo(wire(i), 1.74);
       buildings.box(glow, wire(i), 0.12, 0.17, 0.12, yaw);
     }
     for (const s of [-1, 1]) buildings.beam(metal, pt(s * 12, 0), pt(s * 12, 9.6), 0.11);
@@ -217,6 +277,7 @@ export function buildCity({ scene, track, runtime, random }: ThemeContext) {
   scene.add(spire);
   const foliage = createFoliage(scene, plants, true);
   buildings.flush();
+  lighting.flush();
   return {
     spectators: 0,
     update(time: number) {

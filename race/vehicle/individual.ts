@@ -22,18 +22,22 @@ export type Build = {
   livery: LiveryId;
   number: string;
   badge: 'auto' | 'on' | 'off';
+  tag?: string;
 };
 export function readBuild(input: unknown): Build {
   const v = (input && typeof input === 'object' ? input : {}) as Partial<Build>;
   const color = (value: unknown) =>
     typeof value === 'string' && /^#[a-f0-9]{6}$/i.test(value) ? value : undefined;
   return {
+    ...(typeof v.tag === 'string' && /^[A-Z0-9 -]{1,8}$/.test(v.tag) && v.tag.trim()
+      ? { tag: v.tag.trim() }
+      : {}),
     body: color(v.body),
     accent: color(v.accent),
     coat: v.coat && coats.includes(v.coat) ? v.coat : 'factory',
     wheel:
       typeof v.wheel === 'number' && Number.isInteger(v.wheel) && wheels[v.wheel] ? v.wheel : 0,
-    livery: LIVERIES.find((item) => item.id === v.livery)?.id ?? 'twin',
+    livery: LIVERIES.find((item) => item.id === v.livery)?.id ?? 'clean',
     number: typeof v.number === 'string' && /^[0-9]{2}$/.test(v.number) ? v.number : '01',
     badge: v.badge === 'off' || v.badge === 'on' ? v.badge : 'auto',
   };

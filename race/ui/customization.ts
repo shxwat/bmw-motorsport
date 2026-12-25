@@ -72,6 +72,25 @@ export function createCustomization(invalidate: () => void) {
   });
   bodyColour.oninput = () => updateBuild({ body: bodyColour.value });
   accentColour.oninput = () => updateBuild({ accent: accentColour.value });
+  const tag = $<HTMLInputElement>('driver-tag');
+  tag.onfocus = () => {
+    tag.select();
+    document.querySelector<HTMLButtonElement>('[data-angle=rear]')!.click();
+  };
+  tag.oninput = () => {
+    tag.value = tag.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9 -]/g, '')
+      .slice(0, 8);
+    if (!current) return;
+    current.build.tag = tag.value.trim() || undefined;
+    current.setTag(current.build.tag);
+    saveBuild(current.model.id, current.build);
+    invalidate();
+  };
+  tag.onblur = () => {
+    tag.value = current?.build.tag ?? '';
+  };
   digits.oninput = () => {
     digits.value = digits.value.replace(/[^0-9]/g, '');
     if (digits.value) updateBuild({ number: digits.value.padStart(2, '0'), badge: 'on' });
@@ -91,13 +110,15 @@ export function createCustomization(invalidate: () => void) {
   };
 
   $('reset-individual').onclick = () =>
-    updateBuild({ ...readBuild(null), livery: current?.build.livery ?? 'twin' });
+    updateBuild({ ...readBuild(null), tag: undefined, livery: current?.build.livery ?? 'clean' });
 
   function render(car: PreparedCar) {
     const { paint, build } = car;
     const { livery } = build;
     const body = build.body ?? paint.color;
     const accent = build.accent ?? paint.ink;
+    if (document.activeElement !== tag) tag.value = build.tag ?? '';
+    car.setTag(build.tag);
     car.rims(build.wheel);
     car.livery.set(livery, accent, paint.ink2, build.number, build.badge);
     car.applyPaint(paint, build);

@@ -34,7 +34,7 @@ export interface CircuitDef {
   zones: SurfaceZone[];
   sky: {
     hdr: string;
-    /** Direction toward the sun, matched to the HDRI. */
+    /** Direction toward the sun, aligned with the visible horizon. */
     sun: [number, number, number];
     sunColor: number;
     sunIntensity: number;
@@ -57,18 +57,18 @@ export const CIRCUITS: CircuitDef[] = [
     zones: [],
     sky: {
       hdr: 'kloppenheim_06_puresky_1k.hdr',
-      sun: [-180, 65, -125],
-      sunColor: 0xffcb98,
-      sunIntensity: 3.2,
-      fog: 0x9aa6ad,
-      fogDensity: 0.00036,
+      sun: [50, 42, -193],
+      sunColor: 0xffb175,
+      sunIntensity: 3.75,
+      fog: 0xcaa492,
+      fogDensity: 0.00092,
       exposure: 1.04,
     },
   },
   {
     id: 'city',
     name: 'Old Town',
-    tagline: 'Golden-hour street circuit through the historic quarter',
+    tagline: 'Twilight street circuit through the historic quarter',
     theme: 'city',
     points: startLoopAt(
       filletLoop(
@@ -97,9 +97,9 @@ export const CIRCUITS: CircuitDef[] = [
     zones: [],
     sky: {
       hdr: 'kloppenheim_06_puresky_1k.hdr',
-      sun: [-165, 107, -116],
-      sunColor: 0xffd49a,
-      sunIntensity: 4.1,
+      sun: [-165, 46, -88],
+      sunColor: 0xffbc85,
+      sunIntensity: 1.74,
       fog: 0x8d8aa0,
       fogDensity: 0.0009,
       exposure: 1.08,
@@ -179,7 +179,7 @@ export const CIRCUITS: CircuitDef[] = [
     ],
     sky: {
       hdr: 'kloofendal_48d_partly_cloudy_puresky_1k.hdr',
-      sun: [-148, 86, 112],
+      sun: [136, 88, -93],
       sunColor: 0xffdaa4,
       sunIntensity: 3.35,
       fog: 0xc2c4bd,
@@ -236,7 +236,7 @@ export const CIRCUITS: CircuitDef[] = [
       sunColor: 0xe6f2ff,
       sunIntensity: 2.3,
       fog: 0xb3c4ce,
-      fogDensity: 0.00055,
+      fogDensity: 0.00137,
       exposure: 0.98,
     },
   },

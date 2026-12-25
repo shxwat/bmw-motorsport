@@ -1,3 +1,9 @@
+import { ReplayBuffer } from './modes/replay.ts';
+import { replayCamera } from './camera/replay.ts';
+import { replayControls } from './ui/replay.ts';
+import { disposeVenue } from './track/dispose.ts';
+import { tyreFriction } from './physics/handling.ts';
+import { driverPreferences } from './ui/preferences.ts';
 import * as THREE from 'three';
 import type { ProceduralModelRuntime } from '../src/createM5Model.ts';
 import { resetWheel, setWheelMotion } from '../src/wheel-motion.ts';
@@ -28,6 +34,7 @@ import {
 import {
   RACE_MODES,
   RACE_GRID,
+  RIVAL_SPECS,
   isRaceComplete,
   modeDetail,
   type RaceMode,
@@ -56,11 +63,14 @@ import { makeTrack, createWorld } from './track/world.ts';
 import { createSpray } from './track/zones.ts';
 import { Commentator, type CommentaryEvent } from './ui/commentator.ts';
 import { element as $ } from './ui/dom.ts';
-import { createGarage } from './ui/garage.ts';
+import { createGarage, initialVehicle } from './ui/garage.ts';
 import { createHud } from './ui/hud.ts';
+import { GamepadReader } from './ui/gamepad.ts';
 import { controlKey, DrivingInput } from './ui/input.ts';
 import { createRaceSetup } from './ui/race-setup.ts';
-import { showResults } from './ui/results.ts';
+import { readGhost, TimeTrial } from './modes/time-trial.ts';
+import { createGhost } from './fx/ghost.ts';
+import { showTrialResult, showResults } from './ui/results.ts';
 import { createDamageRig } from './vehicle/damage.ts';
 import { rewardNitro, wakeStrength } from './vehicle/nitro.ts';
 import { prewarmGarageCar, prewarmRace } from './vehicle/prewarm.ts';
@@ -80,37 +90,48 @@ import {
   type DriveInput,
 } from './vehicle/state.ts';
 
-const physicsReady = import('./physics/engine.ts');
+const loadPhysics = () => import('./physics/engine.ts');
 const query = new URLSearchParams(location.search);
-const circuit = activateCircuit(
+let circuit = activateCircuit(
   circuitById(query.get('track') ?? readSetting('m-drive-circuit')),
   query.get('mode') === 'stunt',
 );
 const touchDevice = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 document.body.classList.toggle('touch-device', touchDevice);
-const { renderer, finishPass, camera, controls, garageScene, garageShadow, polished, bayCamera } =
-  createStage(circuit, $('stage'), invalidateGarage);
-
 // Repaint only on camera, model, material or viewport changes. This also skips
 // the recursive mirror render and the shadow pass while the bay is stationary.
 let garageDirty = true;
+let stillDirty = true;
+
+const {
+  renderer,
+  finishPass,
+  camera,
+  controls,
+  garageScene,
+  garageShadow,
+  polished,
+  bayCamera,
+  selectLocation,
+} = createStage(circuit, $('stage'), invalidateGarage);
 
 function invalidateGarage() {
+  stillDirty = true;
   garageDirty = true;
 }
 controls.addEventListener('change', invalidateGarage);
 renderer.domElement.addEventListener('webglcontextrestored', invalidateGarage);
 const bootTiming = { firstCarMs: 0, readyMs: 0, switches: [] as number[] };
 
-const collection = loadCollection();
+const collection = loadCollection(initialVehicle());
 const collectionSize = BMW_MODELS.length;
 const car = new THREE.Group();
 const parts: ProceduralModelRuntime['parts'] = {};
 let bodyVisual: THREE.Object3D;
 garageScene.add(car);
 export const audio = new DrivingAudio();
-const track = makeTrack(circuit.points, circuit.theme === 'rally');
-const circuitRuntime = createCircuitRuntime(circuit, track);
+let track = makeTrack(circuit.points, circuit.theme === 'rally');
+let circuitRuntime = createCircuitRuntime(circuit, track);
 $('track-length').textContent = `${(track.length / 1000).toFixed(1)} KM`;
 let spray: ReturnType<typeof createSpray> | undefined;
 let shortcutAnnounced = false,
@@ -120,8 +141,14 @@ let effects: ReturnType<typeof createRaceEffects> | undefined;
 let tyreFeedback: ReturnType<typeof createTyreFeedback>;
 const playerRecovery = new CheckpointRecovery();
 playerRecovery.allowOutside = (x, z) => !!circuitRuntime.onShortcut(x, z);
-const playerDriver = new RacingDriver(0, 3.5, 1.04, circuit.zones);
-const initialMode = RAMPS.length ? 'stunt' : query.get('mode') === 'gp' ? 'gp' : 'quick';
+let playerDriver = new RacingDriver(0, 3.5, 1.04, circuit.zones, circuit.theme === 'pass');
+const initialMode = RAMPS.length
+  ? 'stunt'
+  : query.get('mode') === 'trial'
+    ? 'trial'
+    : query.get('mode') === 'gp'
+      ? 'gp'
+      : 'quick';
 let raceMode: RaceMode = RACE_MODES.find((mode) => mode.id === initialMode)!;
 let crashSlowMo = 0,
   scrapeCooldown = 0;
@@ -136,7 +163,7 @@ let dynamics: RacePhysics;
 let player: PhysicsCar;
 let ready = false;
 let groundOffset = 0;
-let mode: 'garage' | 'intro' | 'countdown' | 'racing' | 'paused' | 'finished' = 'garage';
+let mode: 'garage' | 'intro' | 'countdown' | 'racing' | 'paused' | 'finished' | 'replay' = 'garage';
 let pausedFrom: 'intro' | 'countdown' | 'racing' = 'racing';
 let time = 0,
   countdown = LIGHTS_SECONDS,
@@ -156,7 +183,36 @@ let state = makeVehicle(),
   road = track.nearest(0, 0),
   progress = new LapProgress(track.length, 0);
 let showcase = false;
-const raceCamera = createRaceCamera(camera, track, circuitRuntime.barrier);
+let practice = false;
+let trial: TimeTrial | undefined;
+let ghost: ReturnType<typeof createGhost> | undefined;
+function clearTrial() {
+  ghost?.dispose();
+  ghost = undefined;
+  trial = undefined;
+}
+const preferences = driverPreferences();
+let replay: ReplayBuffer | undefined;
+const frameReplay = replayCamera();
+const playback = replayControls(
+  () => {
+    if (mode !== 'finished' || !replay?.duration) return;
+    mode = 'replay';
+    $('modal').hidden = true;
+    $('replay').hidden = false;
+    playback.reset(replay.duration);
+    stillDirty = true;
+  },
+  () => {
+    if (mode !== 'replay' || !replay) return;
+    mode = 'finished';
+    replay.apply(replay.duration);
+    $('replay').hidden = true;
+    $('modal').hidden = false;
+    stillDirty = true;
+  },
+);
+let raceCamera = createRaceCamera(camera, track, circuitRuntime.barrier);
 const stuntDirector = createStuntDirector();
 let renderCamera: THREE.PerspectiveCamera = camera;
 let lastStuntText = '';
@@ -167,16 +223,17 @@ let launchPressedAt: number | null = null,
 let props: ReturnType<typeof createPropVisuals> | undefined;
 let commentaryTimer = 0;
 const booth = new Commentator((line) => {
+  if (noticeTimer > 0) return;
   $('commentary-line').textContent = line;
   $('commentary').classList.add('visible');
   commentaryTimer = 3.4;
 });
-const paceNote = track.offroad ? rallyNotes(circuit.zones) : undefined;
+let paceNote = track.offroad ? rallyNotes(circuit.zones) : undefined;
 
 function updatePaceNote() {
-  if (!paceNote) return;
+  if (!paceNote || !preferences.coach.checked) return;
   const note = mode === 'racing' ? paceNote(road.distance) : undefined;
-  $('commentary').classList.toggle('visible', !!note);
+  $('commentary').classList.toggle('visible', !!note && noticeTimer <= 0);
   if (!note) return;
   const tag = $('radio-tag'),
     distance = note.metres ? note.metres + ' M' : 'NOW';
@@ -189,7 +246,7 @@ function updatePaceNote() {
 }
 
 function commentate(event: CommentaryEvent, priority = false) {
-  if (paceNote) return;
+  if (paceNote || !preferences.coach.checked || (trial && event === 'start')) return;
   if (mode === 'racing' || mode === 'finished')
     booth.say(event, performance.now() / 1000, priority);
 }
@@ -232,6 +289,7 @@ let guideEnabled = false;
 let rivals: Rival[] = [];
 const tailSpill = roadLight();
 const slopeAxis = new THREE.Vector3(0, 1, 0),
+  renderForward = new THREE.Vector3(),
   roadNormal = new THREE.Vector3(),
   gradeRotation = new THREE.Quaternion();
 
@@ -253,10 +311,21 @@ const garage = createGarage({
 const setup = createRaceSetup(
   circuit,
   raceMode,
-  () => garage.save(raceMode.id),
-  (option) => (raceMode = option),
+  (choice, option) => {
+    raceMode = option;
+    selectLocation(choice.theme);
+  },
+  () => {
+    display.resize();
+    bayCamera.reset();
+  },
+  {
+    build: () => `${$('car-caption').textContent} · ${garage.tuneLabel}`,
+    lap: (id, length) => readGhost(bestLapKey(id, 'trial'), length),
+  },
 );
-$('home').onclick = () => bayCamera.reset();
+$('car-prev').onclick = () => garage.cycle(-1);
+$('car-next').onclick = () => garage.cycle(1);
 
 function activateModel(prepared: PreparedCar) {
   const id = prepared.model.id;
@@ -281,7 +350,7 @@ function activateModel(prepared: PreparedCar) {
   car.position.set(0, groundOffset, 0);
 
   damageRigs[0] = prepared.damage;
-  if (player) {
+  if (racePrepared && player) {
     player.configureWheels(model.mounts);
     configureChassis(player, model.id, model.mounts);
   }
@@ -311,6 +380,9 @@ async function prepareGarage() {
   renderer.render(garageScene, camera);
   garageDirty = false;
   bootTiming.firstCarMs = performance.now();
+  // Leave the initial connection and decoder time to the selected car.
+  // Race preparation reports load errors with a visible retry action.
+  void loadPhysics().catch(() => {});
   await nextFrame();
   $('start-label').textContent = `PREPARING GRID · 1 / ${collectionSize}`;
   let loaded = 1;
@@ -321,9 +393,6 @@ async function prepareGarage() {
       return result;
     }),
   );
-  const m5 = await collection.m5;
-  models.set('m5', m5);
-  $('start-label').textContent = `PREPARING GRID · ${++loaded} / ${collectionSize}`;
   for (const result of remaining) {
     if (!result.model) {
       $('start-label').textContent = 'CAR COLLECTION FAILED TO LOAD · RELOAD TO RETRY';
@@ -347,7 +416,7 @@ async function prepareGarage() {
   bootTiming.readyMs = performance.now();
   ready = true;
 
-  setup.restore(garage.ready());
+  garage.ready();
   $<HTMLButtonElement>('start').disabled = false;
   $<HTMLButtonElement>('showcase').disabled = false;
   $('start-label').textContent = 'START RACE';
@@ -360,22 +429,61 @@ void prepareGarage().catch((error) => {
 let preparingRace = false,
   racePrepared = false;
 
+let grid: Awaited<ReturnType<typeof prepareRivals>> | undefined;
+let environment: THREE.WebGLRenderTarget | undefined;
+
+function switchLayout() {
+  const choice = setup.circuit;
+  const stunt = raceMode.id === 'stunt';
+  const sameGrid = !racePrepared || (rivals.length === 0) === (raceMode.id === 'trial');
+  if (choice.id === circuit.id && Boolean(RAMPS.length) === stunt && sameGrid) return;
+  if (world) {
+    rivals.forEach((r) => r.root.removeFromParent());
+    contactShadows.forEach((shadow) => shadow.removeFromParent());
+    tailSpill.mesh.removeFromParent();
+    effects?.particles.removeFromParent();
+    disposeVenue(world.scene);
+    environment?.dispose();
+    dynamics.dispose();
+    renderer.renderLists.dispose();
+    world = undefined;
+    rivals = [];
+    racePrepared = false;
+  }
+  circuit = activateCircuit(choice, stunt);
+  track = makeTrack(circuit.points, circuit.theme === 'rally');
+  circuitRuntime = createCircuitRuntime(circuit, track);
+  paceNote = track.offroad ? rallyNotes(circuit.zones) : undefined;
+  playerDriver = new RacingDriver(0, 3.5, 1.04, circuit.zones, circuit.theme === 'pass');
+  raceCamera = createRaceCamera(camera, track, circuitRuntime.barrier);
+  $('classification').replaceChildren();
+  hud = createHud(track, circuit.theme);
+  finishPass.setWet(circuit.theme === 'pass');
+}
+
 async function prepareRace() {
   // Track meshes, collision structures and postprocessing are expensive.
   // Build them once at the first launch, never while inspecting a car.
   const wheels = parts.wheels || [];
-  const preparedRivals = await prepareRivals(models, circuit.zones);
-  damageRigs.push(...preparedRivals.map((r) => r.damage));
+  const field =
+    raceMode.id === 'trial' ? [] : (grid ??= await prepareRivals(models, circuit.zones));
+  damageRigs.length = 1;
+  damageRigs.push(...field.map((r) => r.damage));
 
   $('preparation-stage').textContent = 'Loading track';
+  $('load-track').style.setProperty('--progress', '48%');
   await nextFrame();
   buildWorld();
   const preparation = await Promise.all([
-    loadCircuitEnvironment(renderer, world!.scene, world!.skyDome, circuit.sky.hdr),
-    physicsReady.then(({ createRacePhysics }) =>
+    loadCircuitEnvironment(renderer, world!.scene, circuit.sky.hdr),
+    loadPhysics().then(({ createRacePhysics }) =>
       createRacePhysics(track, world!.terrain.geometry, circuitRuntime),
     ),
   ]);
+  environment = preparation[0];
+  world!.scene.environmentIntensity = { alpine: 0.41, city: 0.25, rally: 0.53, pass: 0.72 }[
+    circuit.theme
+  ];
   dynamics = preparation[1];
   const mounts = measureMounts(wheels);
   player = dynamics.addCar(0, mounts);
@@ -392,7 +500,7 @@ async function prepareRace() {
       else if (player.stunt.airtime > 1.4) commentate('big-air');
     }
   };
-  rivals = bindRivals(preparedRivals, dynamics, track);
+  rivals = bindRivals(field, dynamics, track);
   dynamics.onImpact = handleImpact;
   const layout = RAMPS.length ? propLayout(track) : [];
   dynamics.addProps(layout);
@@ -403,6 +511,7 @@ async function prepareRace() {
   // preparation never blocks the page for one long stretch (it matters most on phones).
   await uploadTexturesGradually(renderer, world!.scene);
   $('preparation-stage').textContent = 'Starting engines';
+  $('load-track').style.setProperty('--progress', '89%');
   await nextFrame();
   await prewarmRace(
     renderer,
@@ -420,14 +529,47 @@ async function prepareRace() {
 
 function setNotice(text: string, duration = 2) {
   $('notice').textContent = text;
+  $('commentary').classList.remove('visible');
   $('notice').style.display = 'block';
   noticeTimer = duration;
 }
 
 const driveInput = new DrivingInput(touchDevice);
+const gamepad = new GamepadReader();
+let padDriving = false;
+function pollController() {
+  const pad = gamepad.read();
+  if (!pad) {
+    driveInput.setController();
+    if (padDriving && (mode === 'racing' || mode === 'countdown')) pauseRace();
+    padDriving = false;
+    return;
+  }
+  if (preparingRace || document.hidden) return;
+  if (pad.menu) {
+    if (mode === 'garage' && !document.querySelector('dialog[open]') && !setup.editing)
+      $('start').click();
+    else if (mode === 'paused') $('resume').click();
+    else if (mode === 'replay') $('replay-done').click();
+    else if (mode === 'finished') $('restart').click();
+    else if (mode === 'intro') beginLights();
+    else if (mode === 'racing' || mode === 'countdown') pauseRace();
+  }
+  if (mode === 'intro' || mode === 'countdown' || mode === 'racing') {
+    if (pad.active) {
+      padDriving = true;
+      takeControl();
+    }
+    driveInput.setController(padDriving ? pad.drive : undefined, pad.rear);
+    if (mode === 'racing') {
+      if (pad.camera) cycleCamera();
+      if (pad.reset) reset();
+    }
+  }
+}
 
-function bestLapKey() {
-  return `m-drive-best-${circuit.id}-${garage.model}-${garage.tune}-${raceMode.id}`;
+function bestLapKey(id = circuit.id, format = raceMode.id) {
+  return `m-drive-best-${id}-${garage.model}-${garage.tune}-${format}`;
 }
 
 function buildWorld() {
@@ -436,14 +578,16 @@ function buildWorld() {
   spray = createSpray(world.scene, wakes ? 1200 : 600, wakes);
   display.refresh();
   world.scene.add(tailSpill.mesh);
-  contactShadows.forEach((s) => world!.scene.add(s));
+  world.scene.add(...(raceMode.id === 'trial' ? [contactShadows[0]] : contactShadows));
   tyreFeedback = createTyreFeedback(world.scene);
-  effects = createRaceEffects(
-    world.scene,
-    car,
-    parts.exhaustPoints || [],
-    parts.exhaustDirection?.z || -1,
-  );
+  if (effects) world.scene.add(effects.particles);
+  else
+    effects = createRaceEffects(
+      world.scene,
+      car,
+      parts.exhaustPoints || [],
+      parts.exhaustDirection?.z || -1,
+    );
 }
 
 function snapCamera() {
@@ -452,15 +596,20 @@ function snapCamera() {
 
 async function startRace(demo = false) {
   if (!ready || preparingRace) return;
+  const retry = mode === 'finished' || mode === 'paused';
+  clearTrial();
+  replay = undefined;
+  switchLayout();
   if (!racePrepared) {
     preparingRace = true;
     controls.enabled = false;
     audio.stopRev();
-    audio.start();
+    audio.prepareRace();
     const loading = $<HTMLDialogElement>('preparation');
     loading.oncancel = (e) => e.preventDefault();
     $('preparation-name').textContent = circuit.name;
     $('preparation-stage').textContent = 'Preparing grid';
+    $('load-track').style.setProperty('--progress', '14%');
     loading.showModal();
     try {
       await nextFrame();
@@ -492,11 +641,29 @@ async function startRace(demo = false) {
   shortcutAnnounced = false;
   surfaceAnnounced = undefined;
   booth.reset();
+  $('radio-tag').textContent = 'RADIO';
+  $('radio-tag').style.background = '';
+  commentaryTimer = 0;
   $('commentary').classList.remove('visible');
   impactFlash = 0;
   impactCooldown = 0;
   playerRecovery.reset();
-  showcase = demo;
+  showcase = practice = demo;
+  padDriving = false;
+  $('award').hidden = $('next-event').hidden = true;
+  $('modal').classList.remove('results');
+  guideEnabled = preferences.line.checked;
+  driveInput.pedals.response = preferences.steering();
+  const skill = { club: 0.82, sport: 0.94, pro: 1.04 }[preferences.pace()];
+  rivals.forEach((r, i) => {
+    r.driver = new RacingDriver(
+      i + 1,
+      RACE_GRID[i].lane,
+      RIVAL_SPECS[i].pace * skill,
+      circuit.zones,
+      circuit.theme === 'pass',
+    );
+  });
   mode = 'intro';
   display.scaleCanvas();
   introTime = 0;
@@ -512,7 +679,7 @@ async function startRace(demo = false) {
   sectors = new SectorClock(track.length);
   $('sector-clock').hidden = true;
   $('splits').innerHTML = '';
-  lastPlace = RACE_GRID.length;
+  lastPlace = rivals.length + 1;
 
   const stored = demo ? 0 : Number(readSetting(bestLapKey()));
   bestLap = stored > 0 && Number.isFinite(stored) ? stored : Infinity;
@@ -525,15 +692,16 @@ async function startRace(demo = false) {
   car.visible = true;
   car.rotation.set(0, 0, 0);
   parts.wheels?.forEach(resetWheel);
-  player.reset(RACE_GRID[RACE_GRID.length - 1].distance, RACE_GRID[RACE_GRID.length - 1].lane);
+  const slot = raceMode.id === 'trial' ? { distance: 0, lane: 0 } : RACE_GRID[RACE_GRID.length - 1];
+  player.reset(slot.distance, slot.lane);
   state = player.state;
   state.draft = 0;
-  playerDriver.reset(RACE_GRID[RACE_GRID.length - 1].lane);
+  playerDriver.reset(slot.lane);
   playerDriver.fixedLine = raceMode.id === 'stunt';
   playerDriver.preferredLane = raceMode.id === 'stunt' ? -5.2 : 1.75;
   road = track.nearest(state.x, state.z);
   progress = new LapProgress(track.length, road.distance);
-  progress.progress = RACE_GRID[RACE_GRID.length - 1].distance;
+  progress.progress = slot.distance;
   resetRivals(rivals, track, world!.scene);
   // Settle the suspension before showing the starting grid. No pose clamping.
   for (let i = 0; i < 60; i++)
@@ -541,6 +709,27 @@ async function startRace(demo = false) {
       dynamics.cars.map(() => ({ throttle: 0, brake: 0, steer: 0, handbrake: false })),
       [TUNES[garage.tune], ...rivals.map((r) => TUNES[r.tune])],
     );
+  replay = new ReplayBuffer([
+    {
+      root: car,
+      wheels: parts.wheels ?? [],
+      shadow: contactShadows[0],
+      brake: parts.taillightMaterial,
+    },
+    ...rivals.map((r, i) => ({
+      root: r.root,
+      wheels: r.wheels,
+      shadow: contactShadows[i + 1],
+      brake: r.brakeMaterial,
+    })),
+  ]);
+  $('race-hud').classList.toggle('time-trial', raceMode.id === 'trial');
+  if (raceMode.id === 'trial') {
+    trial = new TimeTrial(bestLapKey(), track.length, player.current);
+    if (trial.best) ghost = createGhost(world!.scene, models.get(garage.model)!.root, trial.best);
+    bestLap = trial.best?.duration ?? Infinity;
+    $('trial-best').textContent = formatTime(bestLap);
+  }
   player.render(car, parts.wheels || [], 1);
   rivals.forEach((r) => r.physical.render(r.root, r.wheels, 1));
 
@@ -566,6 +755,7 @@ async function startRace(demo = false) {
   $('results').innerHTML = '';
   snapCamera();
   audio.start();
+  if (retry || !preferences.motion.checked) beginLights();
 }
 
 function beginLights() {
@@ -573,13 +763,10 @@ function beginLights() {
   mode = 'countdown';
   countdown = LIGHTS_SECONDS;
   countBeep = 0;
-  if (!showcase)
-    setNotice(
-      touchDevice ? 'TAP GAS ON “1” FOR A PERFECT START' : 'HIT THE GAS ON “1” FOR A PERFECT START',
-      LIGHTS_SECONDS,
-    );
+  $('launch-tip').textContent = showcase ? 'PRACTICE' : 'HOLD GAS ON 1';
   document.querySelectorAll('#start-lights i').forEach((el) => el.classList.remove('lit'));
   $('intro-overlay').hidden = true;
+  $('start-lights').hidden = false;
   snapCamera();
 }
 $('skip-intro').onclick = () => {
@@ -612,22 +799,28 @@ $('sound').onclick = () => {
   const muted = audio.toggle();
   $<HTMLButtonElement>('rev').disabled = muted;
   $('rev').title = muted ? 'Turn sound on to preview the engine' : 'Hear the selected engine';
-  $('sound').textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+  $('sound').classList.toggle('muted', muted);
   $('sound').setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
 };
 
 function pauseRace() {
+  if (mode === 'replay') {
+    playback.pause();
+    return;
+  }
   if (mode !== 'racing' && mode !== 'countdown' && mode !== 'intro') return;
   document.body.classList.remove('stunt-cinematic');
   stuntHud.classList.remove('visible');
   pausedFrom = mode;
   mode = 'paused';
+  stillDirty = true;
   driveInput.clear();
   $('modal').hidden = false;
+  $('award').hidden = $('next-event').hidden = true;
   $('modal-eyebrow').textContent = circuit.name + ' / ' + raceMode.label;
   $('modal-title').textContent = 'Race paused';
   $('modal-copy').textContent =
-    car.userData.modelName + '  ·  ' + formatTime(time) + '  ·  P' + lastPlace;
+    car.userData.modelName + '  ·  ' + formatTime(time) + (trial ? '' : '  ·  P' + lastPlace);
   $('results').innerHTML = '';
   $('resume').hidden = false;
   $('resume').textContent = 'BACK TO THE RACE ↗';
@@ -643,6 +836,8 @@ $('resume').onclick = () => {
 $('restart').onclick = () => startRace(showcase);
 $('garage-button').onclick = () => {
   mode = 'garage';
+  replay = undefined;
+  clearTrial();
   effects?.reset();
   damageRigs.forEach((r) => r.reset());
   document.body.classList.remove('boosting', 'stunt-cinematic');
@@ -673,6 +868,12 @@ $('garage-button').onclick = () => {
   controls.enabled = true;
   display.resize();
   bayCamera.reset(true);
+  invalidateGarage();
+};
+$('next-event').onclick = () => {
+  $('garage-button').click();
+  setup.cycle(1);
+  void startRace();
 };
 
 function cycleCamera() {
@@ -698,8 +899,16 @@ function reset() {
 }
 $('reset').onclick = reset;
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
   const k = controlKey(e);
+  if (mode === 'replay') {
+    if (e.repeat) return;
+    if (['escape', ' ', 'c'].includes(k)) {
+      e.preventDefault();
+      playback.shortcut(k);
+    }
+    return;
+  }
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k) && mode !== 'garage')
     e.preventDefault();
   if (preparingRace) return;
@@ -711,12 +920,27 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (e.repeat) return;
+  if (mode === 'garage' && !document.querySelector('dialog[open]')) {
+    if (k === 'escape' && setup.editing) {
+      setup.closeGarage();
+      return;
+    }
+    if (k === 'enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (setup.editing) setup.closeGarage();
+      else $('start').click();
+      return;
+    }
+  }
   if (
     mode === 'garage' &&
     !document.querySelector('dialog[open]') &&
     ['arrowleft', 'arrowright'].includes(k)
   ) {
-    garage.cycle(k === 'arrowleft' ? -1 : 1);
+    e.preventDefault();
+    const direction = k === 'arrowleft' ? -1 : 1;
+    if (setup.editing) garage.cycle(direction);
+    else setup.cycle(direction);
     return;
   }
   if (k === 'enter' && mode === 'intro') {
@@ -733,6 +957,8 @@ window.addEventListener('keydown', (e) => {
     if (k === 'c') cycleCamera();
     if (k === 'l') {
       guideEnabled = !guideEnabled;
+      preferences.line.checked = guideEnabled;
+      preferences.line.dispatchEvent(new Event('change'));
       world!.setGuide(guideEnabled);
       setNotice(`RACING LINE ${guideEnabled ? 'ON' : 'OFF'}`, 1.5);
     }
@@ -761,9 +987,26 @@ driveInput.bindButtons(takeControl);
 
 function finishRace() {
   mode = 'finished';
+  stillDirty = true;
+  $('race-hud').hidden = true;
+  $('finish-label').textContent = practice
+    ? 'Practice session'
+    : trial
+      ? 'Time trial'
+      : 'World tour';
+  $('finish-car').textContent = car.userData.modelName + ' / ' + garage.tuneLabel;
+  $('watch-replay').hidden = !replay?.duration;
   driveInput.clear();
   const isStunt = raceMode.id === 'stunt';
   if (isStunt) time = Math.min(time, raceMode.seconds);
+
+  $('modal').classList.add('results');
+  if (trial) {
+    const result = practice ? 'practice' : trial.save();
+    showTrialResult(result, time, topSpeed, sectors.times, trial.best);
+    if (result === 'saved') audio.victory();
+    return;
+  }
 
   const placement = showResults(
     raceMode,
@@ -779,10 +1022,10 @@ function finishRace() {
       topSpeed,
       score: player.stunt.score,
       landings: player.stunt.landings,
-      name: car.userData.modelName,
       sectors: sectors.times,
     },
   );
+  setup.finish(placement, bestLap, player.stunt.score, practice);
   if (placement === 1) audio.victory();
   commentate(placement === 1 ? 'win' : 'lose', true);
 }
@@ -888,9 +1131,9 @@ function physics(dt: number) {
     ? playerDriver.command(track, state, progress.progress, progress.progress, traffic, dt)
     : driveInput.pedals.step(input, state.speed, dt);
   if (launchPenalty > 0) {
-    // A jumped start lights up the rear tyres instead of driving the car forward.
+    // Feed torque back in smoothly after an early start.
     launchPenalty -= dt;
-    drive = { ...drive, throttle: drive.throttle * 0.25 };
+    drive = { ...drive, throttle: drive.throttle * (1 - launchPenalty * 0.9) };
   }
   activeDrive = drive;
   const rivalInputs = rivalCommands(rivals, track, traffic, progress.progress, dt);
@@ -943,6 +1186,7 @@ function physics(dt: number) {
   if (draft > 0) rewardNitro(state, draft * 0.14 * dt);
   const before = progress.progress;
   const crossed = progress.update(road.distance);
+  trial?.record(before, progress.progress, time, dt, player.previous, player.current);
   const lineTime = crossed
     ? crossingTime(before, progress.progress, progress.laps * track.length, time, dt)
     : time;
@@ -964,7 +1208,7 @@ function physics(dt: number) {
     if (lapTime < bestLap) {
       bestLap = lapTime;
 
-      if (!showcase) saveSetting(bestLapKey(), String(bestLap));
+      if (!practice && !trial) saveSetting(bestLapKey(), String(bestLap));
       $('best').textContent = formatTime(bestLap);
     }
     if (raceMode.laps > 0 && isRaceComplete(raceMode, progress.laps, time)) {
@@ -985,7 +1229,7 @@ function physics(dt: number) {
   }
   topSpeed = Math.max(topSpeed, state.speed);
 }
-const hud = createHud(track);
+let hud = createHud(track, circuit.theme);
 const frameProfiler = new FrameProfiler(query.has('bench'));
 
 function updateRace(dt: number) {
@@ -1002,42 +1246,55 @@ function updateRace(dt: number) {
       $('countdown').classList.remove('pop');
       void $('countdown').offsetWidth;
       $('countdown').classList.add('pop');
-      world!.setLights(Math.round((n * 5) / 3));
+      const lights = Math.round((n * 5) / 3);
+      world!.setLights(lights);
+      document
+        .querySelectorAll('#start-lights i')
+        .forEach((el, i) => el.classList.toggle('lit', i < lights));
       countBeep = n;
-      audio.beep(440);
+      audio.startSignal();
     }
     // The hot lap times its launch perfectly; players have to earn it.
     const gas = showcase ? countdown < 0.3 : driveInput.heldThrottle();
     if (gas && launchPressedAt === null) launchPressedAt = countdown;
     if (!gas) launchPressedAt = null;
+    const { idle, limit } = engines[garage.model];
+    // The clutch is open on the grid. Preload the engine and pedal only,
+    // leaving wheel thrust and tyre limits to the regular physics steps.
+    state.rpm = THREE.MathUtils.damp(state.rpm, gas ? limit * 0.52 : idle, 8, dt);
+    activeDrive.throttle = gas ? 1 : 0;
     if (countdown <= 0) {
       mode = 'racing';
       goTimer = 0.85;
       world!.setLights(0, true);
       world!.setGuide(guideEnabled);
+      $('start-lights').hidden = true;
       $('countdown').textContent = 'GO!';
       $('countdown').classList.remove('pop');
       void $('countdown').offsetWidth;
       $('countdown').classList.add('pop');
-      audio.beep(880);
+      audio.startSignal(true);
       const launch = launchResult(launchPressedAt);
       if (launch === 'perfect') {
-        player.body.applyImpulse(player.forward.clone().multiplyScalar(1450 * 9), true);
-        rewardNitro(state, 0.3);
-        setNotice('PERFECT START · +BOOST', 1.8);
+        driveInput.pedals.preload();
+        setNotice('PERFECT LAUNCH', 1.1);
         commentate('perfect-start', true);
       } else if (launch === 'wheelspin') {
-        launchPenalty = 0.8;
-        setNotice('TOO EARLY · WHEELSPIN', 1.4);
+        launchPenalty = 0.42;
+        setNotice('EARLY START · TRACTION CONTROL', 1.2);
         commentate('wheelspin', true);
       } else commentate('start', true);
       if (showcase || launch === 'none')
         setNotice(
           showcase
             ? touchDevice
-              ? 'HOT LAP · TAP A CONTROL TO DRIVE'
-              : 'HOT LAP · WASD TO TAKE CONTROL'
-            : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
+              ? 'PRACTICE · TAP A CONTROL TO DRIVE'
+              : 'PRACTICE · WASD TO TAKE CONTROL'
+            : trial
+              ? trial.best
+                ? 'BEAT YOUR GHOST'
+                : 'SET YOUR FIRST TIME'
+              : `${modeDetail(raceMode)} · ${raceMode.id === 'stunt' ? 'CHASE THE SCORE' : 'MAKE IT COUNT'}`,
           2.2,
         );
     }
@@ -1063,7 +1320,8 @@ function updateRace(dt: number) {
   frameProfiler.mark('physics');
   const alpha = mode === 'racing' ? accumulator / PHYSICS_STEP : 1;
   player.render(car, parts.wheels || [], alpha);
-  const renderForward = new THREE.Vector3(0, 0, 1).applyQuaternion(car.quaternion);
+  ghost?.update(time, car.position);
+  renderForward.set(0, 0, 1).applyQuaternion(car.quaternion);
   const yaw = Math.atan2(-renderForward.x, -renderForward.z);
   const x = car.position.x,
     z = car.position.z;
@@ -1107,6 +1365,20 @@ function updateRace(dt: number) {
     );
     alignShadow(contactShadows[i + 1], r.physical.state.yaw, track.at(r.distance));
   });
+  if (mode === 'racing' || mode === 'finished') {
+    replay?.record(
+      time,
+      {
+        speed: state.speed,
+        gear: state.gear,
+        rpm: state.rpm,
+        boost: state.boost,
+        throttle: activeDrive.throttle,
+        distance: progress.progress,
+      },
+      mode === 'finished',
+    );
+  }
   if (mode === 'racing' && spray) {
     // Mud, water and dirt spray from every nearby car; broken tarmac rattles the camera.
     dynamics.cars.forEach((c, i) => {
@@ -1157,7 +1429,7 @@ function updateRace(dt: number) {
   player.stunt.visual(dt);
   document.body.classList.toggle(
     'stunt-cinematic',
-    mode === 'racing' && player.stunt.cinematicRemaining > 0,
+    preferences.motion.checked && mode === 'racing' && player.stunt.cinematicRemaining > 0,
   );
   stuntHud.classList.toggle(
     'visible',
@@ -1179,18 +1451,21 @@ function updateRace(dt: number) {
       car,
       yaw,
       state,
-      view,
+      view: mode === 'racing' && driveInput.rearView() ? 3 : view,
       rivals,
       road,
       impact,
       timeScale: Math.min(crashSlowMo > 0 ? 0.2 : 1, player.stunt.timeScale),
       lateralG: player.lateralG,
       verticalSpeed: player.velocity.y,
+      motion: preferences.motion.checked,
       air: mode === 'racing' && player.grounded === 0 ? 1 : 0,
     },
     dt,
   );
-  renderCamera = stuntDirector.update(camera, car, player.stunt, rivals, dt);
+  renderCamera = preferences.motion.checked
+    ? stuntDirector.update(camera, car, player.stunt, rivals, dt)
+    : camera;
   const sun = world!.sun;
   sun.shadow.autoUpdate = display.tier !== 'sport';
   const shadowTime = performance.now();
@@ -1199,7 +1474,8 @@ function updateRace(dt: number) {
     sun.shadow.needsUpdate = true;
     lastShadow = shadowTime;
   }
-  world!.update(road.distance, state.speed, activeDrive.brake, dt);
+  const grip = ((tyreFriction[garage.model] / 1.46) * TUNES[garage.tune].grip) / 18.5;
+  world!.update(road.distance, state.speed, grip, dt);
   effects?.update(dt, mode === 'racing' ? state.boost : 0);
   impactFlash *= Math.exp(-6 * dt);
   $('impact-flash').style.opacity = String(impactFlash);
@@ -1225,10 +1501,13 @@ function updateRace(dt: number) {
         raceMode,
         score: player.stunt.score,
         redline: engines[garage.model].limit,
+        grip,
+        coach: preferences.coach.checked,
+        trialDelta: trial?.best ? time - trial.best.timeAt(progress.progress) : undefined,
       },
       mode === 'finished' ? 1 : dt,
     ) ?? lastPlace;
-  if (place !== lastPlace && mode === 'racing' && raceMode.id !== 'stunt' && time > 4) {
+  if (!trial && place !== lastPlace && mode === 'racing' && raceMode.id !== 'stunt' && time > 4) {
     if (place === 1) commentate('first');
     else if (place === RACE_GRID.length) commentate('last');
     else commentate(place < lastPlace ? 'overtake' : 'overtaken');
@@ -1261,12 +1540,59 @@ const display = createDisplay({
 let lastShadow = -Infinity;
 let previous = performance.now();
 
+// Replay only writes the render transforms, keeping the classified finish
+// intact. Frozen result and pause screens redraw only when invalidated.
+function renderFinish(dt: number) {
+  if (!replay?.duration) return;
+  const playing = mode === 'replay';
+  const controls = playing ? playback.update(dt, replay.duration) : undefined;
+  if (!controls?.playing) audio.update([]);
+  if (!stillDirty && !controls?.draw) return;
+  const seconds = controls?.time ?? replay.duration;
+  const frame = replay.apply(seconds);
+  if (controls?.playing)
+    audio.playback(garage.model, frame.rpm, frame.gear, frame.throttle, controls.rate);
+  if (stillDirty) {
+    spray?.reset();
+    tyreFeedback.reset();
+    effects?.reset();
+    ghost?.dispose();
+    ghost = undefined;
+    world!.setGuide(false);
+    tailSpill.mesh.visible = false;
+    $('impact-flash').style.opacity = '0';
+    rivals.forEach((r) => r.exhaust.reset());
+  }
+  renderCamera = frameReplay(
+    track,
+    circuitRuntime.barrier,
+    replay,
+    seconds,
+    car,
+    camera.aspect,
+    controls?.shot ?? 2,
+    !playing,
+  );
+  const { sun, sunOffset, scene } = world!;
+  followShadow(sun, sunOffset, car.position);
+  sun.shadow.needsUpdate = true;
+  for (const r of rivals) r.detail(r.root.position.distanceTo(renderCamera.position), 32);
+  if (playing) effects?.update(dt, frame.boost);
+  finishPass.render(
+    scene,
+    renderCamera,
+    playing && preferences.motion.checked ? frame.speed * 0.32 : 0,
+  );
+  stillDirty = false;
+}
+
 function animate(now: number) {
   requestAnimationFrame(animate);
   frameProfiler.begin();
   const elapsed = (now - previous) / 1000;
   const dt = Math.min(elapsed, 0.1);
   previous = now;
+  pollController();
   display.samplePerformance(elapsed, mode === 'racing');
   renderer.info.reset();
   if (mode === 'garage') {
@@ -1289,16 +1615,20 @@ function animate(now: number) {
   } else {
     renderer.toneMappingExposure = circuit.sky.exposure;
     if (camera.view?.enabled) camera.clearViewOffset();
-    if (mode !== 'paused' && mode !== 'finished') updateRace(dt);
-    else audio.update([]);
+    if (mode === 'paused') audio.update([]);
+    else if (mode !== 'finished' && mode !== 'replay') updateRace(dt);
     frameProfiler.mark('hud-and-audio');
-    finishPass.render(
-      world!.scene,
-      renderCamera,
-      state.speed,
-      mode === 'racing' ? state.boost : 0,
-      impactFlash,
-    );
+    if (mode === 'finished' || mode === 'replay') renderFinish(dt);
+    else if (mode !== 'paused' || stillDirty) {
+      finishPass.render(
+        world!.scene,
+        renderCamera,
+        preferences.motion.checked ? state.speed : 0,
+        mode === 'racing' ? state.boost : 0,
+        impactFlash,
+      );
+      stillDirty = false;
+    }
   }
   frameProfiler.mark('render');
   frameProfiler.end(time);
@@ -1339,10 +1669,18 @@ if (query.has('bench'))
           }
         : null,
       mode,
+      trackId: setup.circuit.id,
+      layout: circuit.id,
       raceMode: raceMode.id,
       targetLaps: raceMode.laps,
       duration: raceMode.seconds,
       fieldSize: rivals.length + 1,
+      ghost: trial?.best?.duration,
+      replayDuration: replay?.duration,
+      gear: state.gear,
+      rpm: state.rpm,
+      view,
+      practice,
       carModel: garage.model,
       carModels: [garage.model, ...rivals.map((r) => r.modelId)],
       slowFrames: frameProfiler.slow,

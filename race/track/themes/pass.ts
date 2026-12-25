@@ -1,3 +1,5 @@
+import { conifers } from '../forest.ts';
+import { snowfall } from '../snow.ts';
 import { buildCuttings } from './cuttings.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gorgeDepth } from '../sections.ts';
@@ -90,39 +92,7 @@ export function buildPass(ctx: ThemeContext) {
     trees.push(dummy.matrix.clone());
     species.push(random() < 0.55 ? 2 : 3);
   }
-  const firMap = new THREE.TextureLoader().load('/textures/foliage/alpine-fir.webp');
-  firMap.colorSpace = THREE.SRGBColorSpace;
-  const fir = new THREE.MeshBasicMaterial({ map: firMap, alphaTest: 0.22, side: THREE.DoubleSide });
-  fir.onBeforeCompile = (s) => {
-    s.vertexShader =
-      'attribute float species;\n' +
-      s.vertexShader
-        .replace(
-          '#include <uv_vertex>',
-          `#include <uv_vertex>
-      vMapUv.x=(species+mix(.003,.997,uv.x))*.25;`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-      vec3 right=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));
-      transformed.x=position.x*right.x;transformed.z=position.x*right.z;`,
-        );
-    s.fragmentShader = s.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-    float heightFade=smoothstep(.05,.73,vMapUv.y);
-    diffuseColor.rgb*=.29+heightFade*.78;
-    ${rally ? '' : 'diffuseColor.rgb+=vec3(.37,.43,.49)*heightFade*smoothstep(.065,.25,diffuseColor.g);'}`,
-    );
-  };
-  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  geo.setAttribute('species', new THREE.InstancedBufferAttribute(new Float32Array(species), 1));
-  const forest = batch(geo, fir, trees);
-  const tint = rally ? new THREE.Color(0.62, 0.78, 0.46) : new THREE.Color(1.1, 1.2, 1.37);
-  trees.forEach((_, i) =>
-    forest.setColorAt(i, tint.clone().multiplyScalar(0.59 + random() * 0.69)),
-  );
+  conifers(scene, trees, species, random, rally ? 'dry' : 'winter');
   function place(
     list: THREE.Matrix4[],
     d: number,
@@ -312,11 +282,13 @@ export function buildPass(ctx: ThemeContext) {
   });
   if (!rally) cloudBanks(scene, random);
   const fly = cameraShip(scene);
+  const snow = rally ? undefined : snowfall(scene, random);
   return {
     spectators: grandstand.spectators,
     update(elapsed: number) {
       grandstand.update(elapsed);
       fly(elapsed);
+      snow?.(elapsed);
     },
     setLights(count: number, green = false) {
       signals.forEach((b, i) =>

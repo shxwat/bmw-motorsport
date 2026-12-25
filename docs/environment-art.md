@@ -1,6 +1,6 @@
 # Environment art
 
-The built-in Imagegen tool produced two original textures. Both are encoded as WebP for local use. The distant landscape wraps around the playable 3D terrain. The facade sheet supplies four elevations for the town buildings.
+The original artwork is generated with ImageGen and stored locally as WebP. The garage and venue cards use four location-specific backgrounds in `public/venues/`. The three `*-sky.webp` panoramas provide distant scenery behind the 3D circuits. Cars, road surfaces, trackside objects, weather and lighting are rendered in the browser. The town facade sheet below supplies four elevations for the buildings.
 
 ## public/environments/town.webp
 

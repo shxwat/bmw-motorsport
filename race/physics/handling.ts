@@ -25,16 +25,21 @@ export const tyreFriction: Record<BmwModelId, number> = {
 
 /** Map on/off controls to a progressive steering rack and hydraulic brake pressure. */
 export class DriverControls {
+  response: 'balanced' | 'smooth' | 'direct' = 'balanced';
   private lock = 0;
   private pressure = 0;
   private pedal = 0;
   private brakeToStop = false;
   private braking = false;
+  preload() {
+    this.pedal = 1;
+  }
   reset() {
     this.braking = this.brakeToStop = false;
     this.lock = this.pressure = this.pedal = 0;
   }
   step(raw: DriveInput, speed: number, dt: number): DriveInput {
+    const rate = this.response === 'smooth' ? 4.2 : this.response === 'direct' ? 8.3 : 5.5;
     const reversing = raw.steer * this.lock < 0;
     // Return to centre quickly, but only use the time remaining after
     // crossing centre to build lock in the other direction.
@@ -47,7 +52,7 @@ export class DriverControls {
       this.lock = MathUtils.damp(
         this.lock,
         raw.steer,
-        raw.steer ? 5.5 : 15 + 4 * fast,
+        raw.steer ? (raw.analog ? rate * 3.35 : rate) : 15 + 4 * fast,
         dt - toCenter,
       );
     if (!raw.steer && Math.abs(this.lock) < 0.001) this.lock = 0;
@@ -68,7 +73,7 @@ export class DriverControls {
       ? 0
       : MathUtils.damp(this.pedal, raw.throttle, raw.throttle ? 11 : 22, dt);
     if (this.pedal < 0.01) this.pedal = 0;
-    const progressive = 0.6;
+    const progressive = raw.analog ? 0.29 : 0.6;
     return {
       ...raw,
       ...(this.pressure && this.brakeToStop ? { brakeToStop: true } : {}),

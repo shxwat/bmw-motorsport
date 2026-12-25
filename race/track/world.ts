@@ -1,3 +1,5 @@
+import { alpineForest } from './forest.ts';
+import { createDrivingLine } from './driving-line.ts';
 import * as THREE from 'three';
 import { terrainGeometry } from './terrain.ts';
 import { alpineGround, roadFinish } from './mountain-materials.ts';
@@ -27,33 +29,6 @@ function seeded(seed: number) {
   };
 }
 export const SUN_OFFSET = new THREE.Vector3(-180, 65, -125);
-export function sky(scene: THREE.Scene, sunOffset = SUN_OFFSET) {
-  const geo = new THREE.SphereGeometry(2600, 40, 24);
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: { sun: { value: sunOffset.clone().normalize() } },
-    vertexShader: `varying vec3 vPos;void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `
- varying vec3 vPos;uniform vec3 sun;
- float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
- void main(){vec3 d=normalize(vPos);float h=max(0.,d.y),s=max(0.,dot(d,sun));
- vec3 col=mix(vec3(.78,.71,.60),vec3(.18,.34,.53),pow(h,.38));
- col+=vec3(1.,.55,.22)*pow(s,12.)*.28;
- vec2 p=d.xz/max(.15,d.y+.12)*2.8;float n=noise(p)*.55+noise(p*2.1)*.28+noise(p*4.2)*.17;
- float clouds=smoothstep(.49,.73,n)*smoothstep(.01,.16,h)*(1.-smoothstep(.55,.95,h));
- col=mix(col,vec3(.80,.78,.72)+pow(s,10.)*vec3(.4,.24,.1),clouds*.5);
- col+=vec3(5.,3.4,1.9)*smoothstep(.99965,.9999,s);
- gl_FragColor=vec4(col,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`,
-  });
-  const dome = new THREE.Mesh(geo, mat);
-  scene.add(dome);
-  return dome;
-}
 export function createWorld(
   track: Track,
   runtime: CircuitRuntime = createCircuitRuntime(CIRCUITS[0], track),
@@ -68,7 +43,6 @@ export function createWorld(
   const edge = runtime.edge;
   horizon(scene, theme);
   scene.fog = new THREE.FogExp2(circuit.sky.fog, circuit.sky.fogDensity);
-  const skyDome = sky(scene, sunOffset);
   scene.add(
     new THREE.HemisphereLight(
       theme === 'city' ? 0xc9b8e8 : 0xb9d4ee,
@@ -170,7 +144,7 @@ export function createWorld(
           ? surfaceMaterial('dirty_concrete', { repeat: [10, 10], color: 0xaaa89e, metalness: 0 })
           : surfaceMaterial('sparse_grass', {
               repeat: [6, 6],
-              color: new THREE.Color(0.5, 1.14, 1.16),
+              color: new THREE.Color(0.33, 1.72, 1.46),
               metalness: 0,
             });
     for (const side of [-1, 1]) {
@@ -328,7 +302,7 @@ export function createWorld(
     const c =
       theme === 'city'
         ? new THREE.Color(1, 1, 1).multiplyScalar(0.85 + dry * 0.2)
-        : new THREE.Color(0.45, 1.25, 1.45).lerp(new THREE.Color(0.76, 0.98, 1.25), dry * 0.6);
+        : new THREE.Color(0.28, 1.73, 1.48).lerp(new THREE.Color(0.68, 1.22, 1.25), dry * 0.7);
     c.multiplyScalar(0.92 + Math.sin(x * 0.11) * Math.cos(z * 0.09) * 0.05);
     colors.push(c.r, c.g, c.b);
   }
@@ -381,45 +355,6 @@ export function createWorld(
   if (!pass) terrain.material.customProgramCacheKey = () => 'underpass-terrain-cut-v2';
   terrain.receiveShadow = true;
   scene.add(terrain);
-  // Photographic alpha foliage with GPU cylindrical billboarding, one draw call.
-  const trees: { p: THREE.Vector3; yaw: number; scale: THREE.Vector3; color: number }[] = [];
-  for (let i = 0; i < (theme === 'alpine' ? 14500 : 0); i++) {
-    const x = -650 + random() * 1600,
-      z = -740 + random() * 1600,
-      q = track.nearest(x, z);
-    if (q.error < 32 || (x > -70 && x < 75 && z > -265 && z < 140)) continue;
-    if (Math.sin(x * 0.038) + Math.cos(z * 0.046) < -0.9) continue;
-    const y = groundHeight(track, x, z, terrainOptions) - 0.55,
-      size = 6 + random() * 12;
-    trees.push({
-      p: new THREE.Vector3(x, y, z),
-      yaw: 0,
-      scale: new THREE.Vector3(size * 0.85, size, size * 0.85),
-      color: new THREE.Color()
-        .setHSL(0.17 + random() * 0.08, 0.03 + random() * 0.06, 0.72 + random() * 0.18)
-        .getHex(),
-    });
-  }
-  if (trees.length) {
-    const treeMap = new THREE.TextureLoader().load('/textures/stone-pine.png');
-    treeMap.colorSpace = THREE.SRGBColorSpace;
-    treeMap.anisotropy = 8;
-    const treeMaterial = new THREE.MeshBasicMaterial({
-      map: treeMap,
-      alphaTest: 0.45,
-      side: THREE.DoubleSide,
-      color: 0x8b9989,
-    });
-    treeMaterial.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
- vec3 treeRight=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]));transformed.x=position.x*treeRight.x;transformed.z=position.x*treeRight.z;`,
-      );
-    };
-    treeMaterial.customProgramCacheKey = () => 'pine-billboard-v1';
-    instances(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), treeMaterial, trees);
-  }
   if (theme === 'alpine') {
     // Catch fencing follows the course in one instanced batch, with no per-frame CPU animation.
     const fenceCanvas = document.createElement('canvas');
@@ -497,7 +432,10 @@ export function createWorld(
     ground: (x, z) => groundHeight(track, x, z, terrainOptions),
     reserved,
   };
-  if (theme === 'alpine') raceFacilities(themeContext);
+  if (theme === 'alpine') {
+    alpineForest(themeContext);
+    raceFacilities(themeContext);
+  }
   const venue = pass
     ? buildPass(themeContext)
     : theme === 'city'
@@ -505,63 +443,22 @@ export function createWorld(
       : createVenue(track, scene);
   const water = circuit.zones.length ? createZoneVisuals(scene, track, circuit.zones) : undefined;
   let elapsed = 0;
-  // A small pool ahead of the driver, not thousands of permanent guide meshes.
-  const guide = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.34, 1.35).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    }),
-    48,
-  );
-  guide.frustumCulled = false;
-  scene.add(guide);
-  const gd = new THREE.Object3D();
-  let guideTimer = 1;
-  function update(distance: number, speed: number, _braking: number, dt: number) {
+  const guide = createDrivingLine(scene, track, theme === 'pass');
+  function update(distance: number, speed: number, grip: number, dt: number) {
     elapsed += dt;
     venue.update(elapsed);
     water?.update(elapsed);
     gorge?.update(elapsed);
-
-    guideTimer += dt;
-    if (!guide.visible || guideTimer < 0.08) return;
-    guideTimer = 0;
-    for (let i = 0; i < 48; i++) {
-      const d = distance + 9 + i * 3.4,
-        q = track.at(d),
-        next = track.at(d + 20);
-      const curve = q.t.angleTo(next.t) / 20;
-      const safe = Math.sqrt(12 / Math.max(0.002, curve));
-      gd.position.copy(q.p);
-      gd.position.y = track.heightAt(q.p.x, q.p.z, q.index) + 0.04;
-      gd.rotation.set(
-        -Math.atan2(q.t.y, Math.hypot(q.t.x, q.t.z)),
-        Math.atan2(q.t.x, q.t.z),
-        0,
-        'YXZ',
-      );
-      gd.updateMatrix();
-      guide.setMatrixAt(i, gd.matrix);
-      guide.setColorAt(i, new THREE.Color(speed > safe + 3 ? 0xff6338 : 0xb3e95b));
-    }
-    guide.instanceMatrix.needsUpdate = true;
-    if (guide.instanceColor) guide.instanceColor.needsUpdate = true;
+    guide.update(distance, speed, grip);
   }
   return {
     scene,
-    skyDome,
     terrain,
     sun,
     sunOffset,
     circuit,
     update,
-    setGuide: (visible: boolean) => {
-      guide.visible = visible;
-    },
+    setGuide: guide.setVisible,
     setLights: venue.setLights,
     spectators: venue.spectators,
   };

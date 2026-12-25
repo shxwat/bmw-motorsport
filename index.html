@@ -16,145 +16,265 @@
       name="description"
       content="Select your BMW, race eleven rivals on four courses, from a permanent circuit to mountain passes and town streets."
     />
-    <title>M / DRIVE — Motorsport Unleashed</title>
+    <title>M Drive — World Tour</title>
     <link rel="stylesheet" href="/race/ui/styles.css" />
   </head>
   <body>
     <div id="stage"></div>
     <div id="impact-flash" aria-hidden="true"></div>
     <div class="nitro-vignette" aria-hidden="true"></div>
-    <div class="vignette"></div>
+
     <header class="topbar">
-      <a class="brand" href="/" aria-label="M Drive garage"><i></i><b>M DRIVE</b></a>
-      <nav class="pit-nav">
-        <button id="home" aria-current="page">Garage</button><button data-events>Race setup</button
-        ><button id="help">Controls</button><a href="/studio.html">3D Studio ↗</a>
+      <button class="brand" id="home" aria-label="M Drive home"><i></i><b>M DRIVE</b></button>
+      <nav class="pit-nav" aria-label="Main navigation">
+        <button id="drive-tab" aria-current="page">Race</button>
+        <button id="garage-tab">Garage</button>
+        <button id="records-tab">Records</button>
       </nav>
       <div class="topright">
-        <span id="performance" class="fps">— FPS</span
-        ><button id="quality" class="icon-button" title="Cycle graphics quality">Auto</button
-        ><button id="sound" class="icon-button" aria-label="Mute sound">SOUND ON</button>
+        <button id="sound" class="tool" aria-label="Mute sound" title="Sound">
+          <i data-icon="volume"></i><i data-icon="mute"></i>
+        </button>
+        <button id="help" class="tool" aria-label="Controls" title="Controls">
+          <i data-icon="pad"></i>
+        </button>
+        <button id="settings-button" class="tool" aria-label="Settings" title="Settings">
+          <i data-icon="settings"></i>
+        </button>
       </div>
     </header>
     <main id="garage">
-      <div class="angles" role="group" aria-label="Camera angle">
-        <button id="reframe" data-angle="front" title="Reset camera">Front</button>
-        <button data-angle="side">Side</button>
-        <button data-angle="rear">Rear</button>
-        <button id="orbit" title="Toggle automatic rotation">
-          <svg
-            viewBox="0 0 24 16"
-            width="20"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            aria-hidden="true"
-          >
-            <path d="M15 13c5-1 8-3 8-5 0-3-5-5-11-5S1 5 1 8c0 2 3 4 9 5m-3-4 4 4-4 3" /></svg
-          >360°
-        </button>
-      </div>
-      <section class="build">
-        <div id="car-chassis">BMW G82 / M PERFORMANCE</div>
-        <h1 id="car-name">M4 Competition</h1>
-        <div id="quick-build">
-          <div class="numbers">
-            <div><b id="power">503</b><span>Power / hp</span></div>
-            <div><b id="mass">1730</b><span>Mass / kg</span></div>
-            <div><b id="drivetrain">RWD</b><span>Drive</span></div>
+      <section id="race-hub">
+        <div class="brief">
+          <button id="route" aria-haspopup="dialog">
+            <i data-icon="flag"></i><span id="event-badge">Quick Race</span><i data-icon="down"></i>
+          </button>
+          <h1 class="circuit-name" id="venue">Alpine GP</h1>
+          <div class="track-info">
+            <span><i data-icon="road"></i><b id="track-length">3.38 km</b></span>
+            <span><i data-icon="lap"></i><b id="event-laps">1 lap</b></span>
+            <span><i id="weather" data-icon="sun"></i><b id="surface">Dry</b></span>
           </div>
-          <div id="tunes"></div>
-          <div class="finish-picker"><span>Paint</span><b id="paint-name">Sapphire Black</b></div>
-          <div id="paints"></div>
-          <div class="finish-picker"><span>Livery</span><b id="livery-name">Twin Stripes</b></div>
-          <div id="liveries"></div>
+          <div class="actions">
+            <button id="start" class="primary" disabled>
+              <span id="start-label">Loading</span><i data-icon="go"></i>
+            </button>
+            <button id="showcase" title="Watch a demo or take control for practice" disabled>
+              <i data-icon="play"></i>Watch lap
+            </button>
+          </div>
         </div>
-        <div id="individual" hidden>
-          <div class="finish-picker"><span>Body colour</span><b id="body-hex"></b></div>
-          <div class="custom-colours">
-            <label><input type="color" id="body-colour" />Paint</label>
-            <label id="accent-control"><input type="color" id="accent-colour" />Accent</label>
+        <div class="current-car">
+          <button id="car-prev" aria-label="Previous car"><i data-icon="left"></i></button>
+          <button id="car-edit" aria-label="Open garage">
+            <span id="car-caption">M4 Competition</span><i data-icon="tune"></i>
+          </button>
+          <button id="car-next" aria-label="Next car"><i data-icon="right"></i></button>
+        </div>
+        <section class="venues">
+          <div class="section-head">
+            <h2>World tour</h2>
+            <span id="round"></span>
+            <hr />
+            <button id="trophy" aria-label="View records">
+              <i data-icon="star"></i><b id="stars-total">0 / 12</b>
+            </button>
           </div>
-          <div class="finish-picker"><span>Finish</span></div>
-          <div id="coat-choice" class="segments" role="group" aria-label="Paint finish"></div>
-          <div class="finish-picker"><span>Wheel finish</span><b id="rim-name"></b></div>
-          <div id="rim-choice" role="group" aria-label="Wheel finish"></div>
-          <div class="finish-picker"><span>Race number</span><b id="plate-info"></b></div>
-          <div id="plate-row">
-            <div
-              id="badge-choice"
-              class="segments"
-              role="group"
-              aria-label="Door number visibility"
-            ></div>
-            <label id="digits"
-              >#
-              <input
-                id="race-digits"
-                inputmode="numeric"
-                maxlength="2"
-                aria-label="Two-digit race number"
-                value="01"
+          <div id="circuits" aria-label="Select a circuit"></div>
+        </section>
+      </section>
+      <section id="workshop" hidden>
+        <div class="angles" role="group" aria-label="Camera angle">
+          <button id="reframe" data-angle="front" title="Reset camera">Front</button>
+          <button data-angle="side">Side</button>
+          <button data-angle="rear">Rear</button>
+          <button id="orbit" title="Toggle automatic rotation">
+            <svg
+              viewBox="0 0 24 16"
+              width="20"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M15 13c5-1 8-3 8-5 0-3-5-5-11-5S1 5 1 8c0 2 3 4 9 5m-3-4 4 4-4 3" /></svg
+            >360°
+          </button>
+        </div>
+        <section class="build">
+          <div id="car-chassis">BMW G82 / M PERFORMANCE</div>
+          <h1 id="car-name">M4 Competition</h1>
+          <div id="quick-build">
+            <div class="numbers">
+              <div><b id="power">503</b><span>Power / hp</span></div>
+              <div><b id="mass">1730</b><span>Mass / kg</span></div>
+              <div><b id="drivetrain">RWD</b><span>Drive</span></div>
+            </div>
+            <div id="tunes"></div>
+            <div class="finish-picker"><span>Paint</span><b id="paint-name">Sapphire Black</b></div>
+            <div id="paints"></div>
+            <div class="finish-picker"><span>Livery</span><b id="livery-name">Twin Stripes</b></div>
+            <div id="liveries"></div>
+          </div>
+          <div id="individual" hidden>
+            <div class="finish-picker"><span>Body colour</span><b id="body-hex"></b></div>
+            <div class="custom-colours">
+              <label><input type="color" id="body-colour" />Paint</label>
+              <label id="accent-control"><input type="color" id="accent-colour" />Accent</label>
+            </div>
+            <div class="finish-picker"><span>Finish</span></div>
+            <div id="coat-choice" class="segments" role="group" aria-label="Paint finish"></div>
+            <div class="finish-picker"><span>Wheel finish</span><b id="rim-name"></b></div>
+            <div id="rim-choice" role="group" aria-label="Wheel finish"></div>
+            <div class="finish-picker"><span>Race number</span><b id="plate-info"></b></div>
+            <div id="plate-row">
+              <div
+                id="badge-choice"
+                class="segments"
+                role="group"
+                aria-label="Door number visibility"
+              ></div>
+              <label id="digits"
+                >#
+                <input
+                  id="race-digits"
+                  inputmode="numeric"
+                  maxlength="2"
+                  aria-label="Two-digit race number"
+                  value="01"
+              /></label>
+            </div>
+            <label class="tag-label"
+              >Rear plate<input
+                id="driver-tag"
+                type="text"
+                maxlength="8"
+                placeholder="M DRIVE"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
             /></label>
+            <button id="reset-individual">Reset custom finishes, plate &amp; number</button>
           </div>
-          <button id="reset-individual">Reset custom finishes &amp; number</button>
-        </div>
-        <button id="customize" aria-expanded="false" aria-controls="individual">
-          <svg
-            viewBox="0 0 24 20"
-            width="18"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            aria-hidden="true"
-          >
-            <path d="M1 5h5m5 0h12M1 15h12m5 0h5" />
-            <circle cx="8.5" cy="5" r="2.5" />
-            <circle cx="15.5" cy="15" r="2.5" />
-          </svg>
-          <span>Customize</span><b>↗</b>
-        </button>
-      </section>
-      <section class="lineup">
-        <div class="collection-title">
-          Collection <b id="selection-index">02 / 06</b><i></i
-          ><button id="rev" type="button" title="Hear the selected engine">
-            <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-              <path stroke="currentColor" stroke-width="2" d="M1 5v4m4-7v10m4-12v14m4-11v8m4-6v4" />
+          <button id="customize" aria-expanded="false" aria-controls="individual">
+            <svg
+              viewBox="0 0 24 20"
+              width="18"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="M1 5h5m5 0h12M1 15h12m5 0h5" />
+              <circle cx="8.5" cy="5" r="2.5" />
+              <circle cx="15.5" cy="15" r="2.5" />
             </svg>
-            <b id="rev-label">Rev engine</b></button
-          ><span>Drag to rotate &nbsp; / &nbsp; Scroll to zoom</span>
+            <span>Customize</span><b>↗</b>
+          </button>
+        </section>
+        <section class="lineup">
+          <div class="collection-title">
+            Collection <b id="selection-index">02 / 06</b><i></i
+            ><button id="rev" type="button" title="Hear the selected engine">
+              <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+                <path
+                  stroke="currentColor"
+                  stroke-width="2"
+                  d="M1 5v4m4-7v10m4-12v14m4-11v8m4-6v4"
+                />
+              </svg>
+              <b id="rev-label">Rev engine</b>
+            </button>
+          </div>
+          <div id="car-models" aria-label="Choose BMW model"></div>
+        </section>
+
+        <div class="workshop-foot">
+          <span>Drag to rotate · Scroll to zoom</span>
+          <button id="to-grid" class="primary">Back to race<i data-icon="go"></i></button>
         </div>
-        <div id="car-models" aria-label="Choose BMW model"></div>
       </section>
-      <div class="launch">
-        <button data-events id="route">
-          <span id="mini-route"></span
-          ><span
-            ><small id="event-badge">Quick Race</small
-            ><strong class="circuit-name">Alpine GP</strong></span
-          ><span class="route-meta"
-            ><span id="track-length"></span> · <span id="event-laps"></span></span
-          ><b>⌃</b>
-        </button>
-        <button id="showcase" disabled>▶ &nbsp; Watch hot lap</button>
-        <button id="start" disabled><span id="start-label">Loading</span><b>❯❯</b></button>
-      </div>
     </main>
     <dialog id="events" class="sheet">
-      <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
-      <small>Race setup &nbsp; / &nbsp; 12 drivers</small>
-      <h2 id="event-title"></h2>
-      <div id="circuits" aria-label="Circuit"></div>
-      <p id="circuit-tagline"></p>
+      <form method="dialog">
+        <button class="close" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <small class="circuit-name"></small>
+      <h2>Race format</h2>
       <div id="race-modes" aria-label="Race mode"></div>
-      <p id="event-copy"></p>
-      <form method="dialog"><button class="apply">Back to garage ↗</button></form>
+      <form method="dialog">
+        <button class="primary apply">Confirm<i data-icon="check"></i></button>
+      </form>
+    </dialog>
+    <dialog id="records" class="sheet">
+      <form method="dialog">
+        <button class="close" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <small>Driver stats</small>
+      <h2>Records</h2>
+      <div class="record-filter" role="group" aria-label="Record category">
+        <button id="tour-stats" aria-pressed="true">World Tour</button>
+        <button id="trial-stats" aria-pressed="false">Time Trial</button>
+      </div>
+      <p id="tour-description">
+        Earn one star for finishing, two for a podium and three for a win. Your best finish on each
+        track counts.
+      </p>
+      <p id="trial-description" hidden></p>
+      <div class="record-head" id="tour-head">
+        <span>Track</span><span>Stars</span><span>Best</span><span>Fastest lap</span>
+      </div>
+      <div class="record-head" id="trial-head" hidden>
+        <span>Track</span><span>Ghost</span><span>Best time</span>
+      </div>
+      <div id="record-rows"></div>
+      <p id="stunt-record"></p>
+    </dialog>
+    <dialog id="settings" class="sheet">
+      <form method="dialog">
+        <button class="close" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
+      <small>Driver preferences</small>
+      <h2>Settings</h2>
+      <div class="pref">
+        <label for="quality">Graphics <span id="performance">— FPS</span></label
+        ><button id="quality">Auto</button>
+      </div>
+      <div class="pref">
+        <label for="steering">Steering</label
+        ><select id="steering">
+          <option value="balanced">Balanced</option>
+          <option value="direct">Direct</option>
+          <option value="smooth">Smooth</option>
+        </select>
+      </div>
+      <div class="pref">
+        <label for="pace">Rivals</label
+        ><select id="pace">
+          <option value="club">Club</option>
+          <option value="sport">Sport</option>
+          <option value="pro">Pro</option>
+        </select>
+      </div>
+      <div class="pref">
+        <label for="driving-line">Racing line</label><input id="driving-line" type="checkbox" />
+      </div>
+      <div class="pref">
+        <label for="coach">Corner advice</label><input id="coach" type="checkbox" checked />
+      </div>
+      <div class="pref">
+        <label for="camera-motion">Camera motion</label
+        ><input id="camera-motion" type="checkbox" checked />
+      </div>
+      <a class="studio" href="/studio.html">M5 Studio <i data-icon="external"></i></a>
+      <button class="studio" id="settings-help">Controls <i data-icon="pad"></i></button>
     </dialog>
     <dialog id="instructions" class="sheet">
-      <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+      <form method="dialog">
+        <button class="close" aria-label="Close"><i data-icon="close"></i></button>
+      </form>
       <small>Driver briefing</small>
       <h2>Controls</h2>
       <dl>
@@ -172,15 +292,21 @@
         <dd>C / L</dd>
         <dt>Reset / pause</dt>
         <dd>R / Esc</dd>
-        <dt>Horn</dt>
-        <dd>H</dd>
+        <dt>Rear view / horn</dt>
+        <dd>Hold V / H</dd>
+        <dt>Controller</dt>
+        <dd>
+          Left stick, RT gas, LT brake<br />A nitro, X drift, B rear, Y camera<br />Menu start /
+          pause, View reset
+        </dd>
       </dl>
       <p>
-        On touch screens, turn sideways to race. Hold the steering buttons and tap the pedals. Draft
-        behind a rival to refill nitro.
+        Hold gas on 1 for a perfect launch. Follow a rival closely to refill nitro. Touch controls
+        accelerate automatically. Hold brake to slow down. Choose Watch lap for practice, then steer
+        or use a pedal to take over.
       </p>
       <p>
-        * Acceleration figures are in-game estimates. Unofficial fan project.
+        Unofficial fan project.
         <a href="/cars/credits.html" target="_blank" rel="noopener">Asset credits ↗</a> ·
         <a href="/engines/credits.html" target="_blank" rel="noopener">Engine recordings ↗</a>
       </p>
@@ -192,6 +318,9 @@
       <div class="race-top">
         <div class="position">
           <span>POSITION</span><b id="position">4<small>/ 4</small></b>
+        </div>
+        <div id="trial-clock">
+          <span>PERSONAL BEST</span><b id="trial-best">—</b><strong id="trial-delta"></strong>
         </div>
         <div id="sector-clock" hidden></div>
         <div class="race-timing">
@@ -207,6 +336,20 @@
         <div id="classification"></div>
       </aside>
       <div class="lap-progress"><i id="lap-progress"></i></div>
+      <div id="corner" hidden>
+        <svg viewBox="0 0 46 46">
+          <path
+            d="M9 40v-9q0-16 15-16h13m-9-10 10 10-10 10"
+            fill="none"
+            stroke="currentColor"
+            stroke-linejoin="round"
+            stroke-width="5"
+          />
+        </svg>
+        <div><b id="corner-range"></b><span id="corner-speed"></span></div>
+      </div>
+      <div class="proximity" id="near-left" hidden></div>
+      <div class="proximity" id="near-right" hidden></div>
       <div id="notice" role="status"></div>
       <div id="commentary" aria-live="polite">
         <span id="radio-tag" aria-hidden="true">RADIO</span>
@@ -214,13 +357,46 @@
       </div>
       <div id="countdown" aria-live="polite"></div>
       <aside class="map-wrap">
-        <canvas id="map" width="240" height="200"></canvas
-        ><span><span class="circuit-name">ALPINE GP</span> <i>●</i></span>
+        <canvas id="map" width="360" height="360"></canvas
+        ><span><span class="circuit-name">ALPINE GP</span></span>
       </aside>
       <div class="speed-cluster">
+        <svg class="dial" viewBox="0 0 220 220" aria-hidden="true">
+          <g transform="rotate(140 110 110)" fill="none">
+            <circle
+              cx="110"
+              cy="110"
+              r="98"
+              stroke="#fff4"
+              stroke-width="6"
+              pathLength="360"
+              stroke-dasharray="260 100"
+            />
+            <circle
+              cx="110"
+              cy="110"
+              r="98"
+              stroke="#ff5228"
+              stroke-width="6"
+              pathLength="360"
+              stroke-dasharray="0 222 38 100"
+            />
+            <circle
+              id="rpm"
+              cx="110"
+              cy="110"
+              r="98"
+              stroke="currentColor"
+              stroke-width="6"
+              pathLength="360"
+              stroke-dasharray="0 360"
+            />
+            <path id="gauge-ticks" stroke="#ffffffb3" stroke-width="1.5" />
+          </g>
+        </svg>
         <div class="gear"><span>GEAR</span><b id="gear">1</b></div>
         <div class="speed"><b id="speed">000</b><span>KM/H</span></div>
-        <div class="rpm-track"><div id="rpm"></div></div>
+
         <p><span id="drive-status">M xDrive / SPORT</span><span id="rpm-text">850 RPM</span></p>
       </div>
       <div class="nitro-cluster">
@@ -232,15 +408,12 @@
         <div><i id="damage-fill"></i></div>
       </div>
       <div class="race-actions">
-        <button id="pause" aria-label="Pause race">Ⅱ</button
-        ><button id="camera">CHASE CAM <span>C</span></button
-        ><button id="reset">RESET TO TRACK <span>R</span></button>
-      </div>
-      <div class="keyboard-help">
-        <span><kbd>W</kbd><kbd>S</kbd> THROTTLE / BRAKE</span
-        ><span><kbd>A</kbd><kbd>D</kbd> STEER</span><span><kbd>SPACE</kbd> HANDBRAKE</span
-        ><span><kbd>SHIFT</kbd> NITRO</span><span><kbd>L</kbd> RACING LINE</span
-        ><span><kbd>H</kbd> HORN</span><span><kbd>ESC</kbd> PAUSE</span>
+        <button id="pause" aria-label="Pause race">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M5 4h5v16H5zm9 0h5v16h-5z" />
+          </svg></button
+        ><button id="camera">Chase <span>C</span></button
+        ><button id="reset">Reset <span>R</span></button>
       </div>
       <div class="touch-controls">
         <div>
@@ -258,16 +431,21 @@
       </div>
     </section>
     <dialog id="preparation" aria-labelledby="preparation-name">
-      <span class="brand"><i></i><b>M DRIVE</b></span>
-      <h2 id="preparation-name"></h2>
-      <span id="preparation-stage" role="status"></span>
+      <div class="load-copy">
+        <span class="brand"><i></i><b>M DRIVE</b></span>
+        <div id="loading-map"></div>
+        <h2 id="preparation-name"></h2>
+        <p id="circuit-tagline"></p>
+        <div id="load-track"><div></div></div>
+        <span id="preparation-stage" role="status"></span>
+      </div>
       <button id="reload-race" hidden>Reload game</button>
     </dialog>
     <section id="intro-overlay" hidden>
       <div class="letterbox top"></div>
       <div class="letterbox bottom"></div>
       <div class="intro-titles">
-        <span class="intro-kicker">M DRIVE &nbsp; / &nbsp; GRID WALK</span>
+        <span class="intro-kicker">M DRIVE &nbsp; / &nbsp; WORLD TOUR</span>
         <h2 id="intro-title">ALPINE GRAND PRIX</h2>
         <p id="intro-subtitle">M5 CUP · ROUND 01</p>
       </div>
@@ -275,18 +453,47 @@
     </section>
     <div id="start-lights" hidden aria-label="Five start lights">
       <div class="lights-housing"><i></i><i></i><i></i><i></i><i></i></div>
-      <span>HOLD THE GRID</span>
+      <span id="launch-tip">HOLD GAS ON 1</span>
     </div>
-    <div id="modal" class="modal" hidden>
+    <section id="replay" aria-label="Finish replay" hidden>
+      <div class="replay-label"><span>Replay</span><b class="circuit-name"></b></div>
+      <button id="replay-done">Results <i data-icon="close"></i></button>
+      <div class="replay-tools">
+        <button id="replay-toggle">Pause</button>
+        <input
+          id="replay-seek"
+          type="range"
+          aria-label="Replay time"
+          min="0"
+          max="12"
+          step="0.01"
+          value="0"
+        />
+        <span id="replay-clock"></span>
+        <button id="replay-speed" title="Playback speed">1×</button>
+        <button id="replay-angle" title="Change camera">Trackside</button>
+      </div>
+    </section>
+    <div id="modal" class="modal" role="dialog" aria-labelledby="modal-title" hidden>
+      <div class="finish-caption">
+        <span><i data-icon="flag"></i> <b id="finish-label">World tour</b></span>
+        <h2 class="circuit-name"></h2>
+        <p id="finish-car"></p>
+      </div>
       <div class="modal-card">
         <span class="eyebrow" id="modal-eyebrow">TAKE A BREATHER</span>
         <h2 id="modal-title">Race paused.</h2>
         <p id="modal-copy">The mountain can wait.</p>
         <div id="splits"></div>
         <div id="results"></div>
-        <button id="resume" class="primary">BACK TO THE RACE ↗</button
-        ><button id="restart" class="secondary">RESTART RACE</button
-        ><button id="garage-button" class="text-button">RETURN TO GARAGE</button>
+        <div id="award" hidden></div>
+        <button id="next-event" class="primary" hidden>Next circuit</button>
+        <button id="resume" class="primary">BACK TO THE RACE ↗</button>
+        <div class="result-actions">
+          <button id="restart" class="secondary">Restart race</button>
+          <button id="watch-replay" class="secondary"><i data-icon="play"></i>Replay</button>
+        </div>
+        <button id="garage-button" class="text-button">RETURN TO RACE HUB</button>
       </div>
     </div>
     <script type="module" src="/race/main.ts"></script>

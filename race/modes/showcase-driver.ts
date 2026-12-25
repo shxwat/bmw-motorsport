@@ -1,6 +1,23 @@
 import { recoverDriver } from './driver-recovery.ts';
 import type { Track } from '../track/path.ts';
 import type { VehicleState, DriveInput } from '../vehicle/state.ts';
+/** Pure pursuit in road space. Positive lane offsets lie to the driver's right. */
+export function steerToLine(track: Track, s: VehicleState, distance: number, lane: number) {
+  const target = track.at(distance + 8 + Math.abs(s.speed) * 0.3);
+  const desired = Math.atan2(
+    -(target.p.x + target.right.x * lane - s.x),
+    -(target.p.z + target.right.z * lane - s.z),
+  );
+  const error = Math.atan2(Math.sin(desired - s.yaw), Math.cos(desired - s.yaw));
+  return Math.max(
+    -1,
+    Math.min(
+      1,
+      Math.atan2(2 * 2.98 * Math.sin(error), 8 + Math.abs(s.speed) * 0.3) /
+        (0.58 / (1 + Math.abs(s.speed) * 0.019)),
+    ),
+  );
+}
 /** Used by the visible hot-lap showcase and the circuit driving regression. */
 export function showcaseInput(
   track: Track,
@@ -9,12 +26,6 @@ export function showcaseInput(
   lane = 0,
   pace = 1,
 ): DriveInput {
-  const target = track.at(distance + 8 + Math.abs(s.speed) * 0.3);
-  const desired = Math.atan2(
-    -(target.p.x + target.right.x * lane - s.x),
-    -(target.p.z + target.right.z * lane - s.z),
-  );
-  const error = Math.atan2(Math.sin(desired - s.yaw), Math.cos(desired - s.yaw));
   let curvature = 0;
   for (const d of [0, 15, 35, 55])
     curvature = Math.max(curvature, track.tangentAngle(distance + d, distance + d + 15) / 15);
@@ -22,14 +33,7 @@ export function showcaseInput(
   return {
     throttle: s.speed < speed ? 1 : 0,
     brake: s.speed > speed + 1 ? 0.65 : 0,
-    steer: Math.max(
-      -1,
-      Math.min(
-        1,
-        Math.atan2(2 * 2.98 * Math.sin(error), 8 + Math.abs(s.speed) * 0.3) /
-          (0.58 / (1 + Math.abs(s.speed) * 0.019)),
-      ),
-    ),
+    steer: steerToLine(track, s, distance, lane),
     handbrake: false,
   };
 }

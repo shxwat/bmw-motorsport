@@ -1,7 +1,7 @@
 import { DriverControls } from '../physics/handling.ts';
 import type { DriveInput } from '../vehicle/state.ts';
 
-type Action = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'nitro';
+type Action = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'nitro' | 'rear';
 
 const bindings = new Map<string, Action>([
   ['a', 'left'],
@@ -15,11 +15,12 @@ const bindings = new Map<string, Action>([
   [' ', 'handbrake'],
   ['shift', 'nitro'],
   ['n', 'nitro'],
+  ['v', 'rear'],
 ]);
 
 /** Keep WASD in the same physical position across keyboard layouts and modifier changes. */
 export function controlKey(event: Pick<KeyboardEvent, 'code' | 'key'>) {
-  if (/^Key[WASDN]$/.test(event.code)) return event.code.slice(3).toLowerCase();
+  if (/^Key[WASDNVCLRH]$/.test(event.code)) return event.code.slice(3).toLowerCase();
   if (event.code.startsWith('Arrow')) return event.code.toLowerCase();
   return event.key.toLowerCase();
 }
@@ -31,6 +32,15 @@ export class DrivingInput {
   private readonly buttons = new Map<Action, HTMLButtonElement>();
   private readonly autoThrottle: boolean;
   readonly pedals = new DriverControls();
+  private controller?: DriveInput;
+  private padRear = false;
+  setController(drive?: DriveInput, rear = false) {
+    this.controller = drive;
+    this.padRear = rear;
+  }
+  rearView() {
+    return this.padRear || this.held.has('rear');
+  }
 
   constructor(autoThrottle: boolean) {
     this.autoThrottle = autoThrottle;
@@ -93,6 +103,7 @@ export class DrivingInput {
   }
 
   clear() {
+    this.setController();
     this.pedals.reset();
     this.sources.clear();
     this.held.clear();
@@ -101,18 +112,24 @@ export class DrivingInput {
 
   // Automatic acceleration must never count towards launch timing.
   heldThrottle() {
-    return this.held.has('throttle');
+    return this.held.has('throttle') || (this.controller?.throttle ?? 0) > 0.12;
   }
 
   read(): DriveInput {
-    const brake = this.held.has('brake');
+    const pad = this.controller;
+    const brake = this.held.has('brake') ? 1 : (pad?.brake ?? 0);
+    const steeringKey = this.held.has('right') ? -1 : this.held.has('left') ? 1 : 0;
     return {
-      throttle: this.heldThrottle() || (this.autoThrottle && !brake) ? 1 : 0,
-      brake: brake ? 1 : 0,
+      throttle:
+        this.held.has('throttle') || (this.autoThrottle && !pad && !brake)
+          ? 1
+          : (pad?.throttle ?? 0),
+      brake,
       // Cars face local +Z. Negative yaw turns toward the driver's right.
-      steer: this.held.has('right') ? -1 : this.held.has('left') ? 1 : 0,
-      handbrake: this.held.has('handbrake'),
-      nitro: this.held.has('nitro'),
+      steer: steeringKey || pad?.steer || 0,
+      analog: !steeringKey && !!pad?.analog,
+      handbrake: this.held.has('handbrake') || !!pad?.handbrake,
+      nitro: this.held.has('nitro') || !!pad?.nitro,
     };
   }
 }

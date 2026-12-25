@@ -30,10 +30,12 @@ try {
   );
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   await page.addStyleTag({ content: '#bench { display: none; }' });
-  if (process.env.GAME_CAR)
+  if (process.env.GAME_CAR) {
+    await page.locator('#garage-tab').click();
     await page.locator(`[data-car-model="${process.env.GAME_CAR}"]`).click();
+    await page.locator('#to-grid').click();
+  }
   await page.locator('#showcase:enabled').waitFor();
-  await page.locator('[data-race-mode="stunt"]').click();
   await page.locator('#showcase').click();
   await page.locator('#skip-intro').click();
   await page.waitForFunction(

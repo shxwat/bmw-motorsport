@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { SurfaceZone } from '../track/circuits.ts';
 import type { Track } from '../track/path.ts';
 import type { VehicleState, DriveInput } from '../vehicle/state.ts';
-import { showcaseInput } from './showcase-driver.ts';
+import { racePlan } from './racing-line.ts';
+import { showcaseInput, steerToLine } from './showcase-driver.ts';
 import { RAMPS } from '../track/stunt-layout.ts';
 import { recoverDriver } from './driver-recovery.ts';
 export interface RaceTraffic {
@@ -37,11 +38,21 @@ export class RacingDriver {
   lane: number;
   decision = 0;
   private readonly ahead: { gap: number; lane: number; speed: number }[] = [];
+  private demand = 0;
+  private nitroCooldown = 0;
   fixedLine = false;
   targetLane: number;
+  private readonly wet: boolean;
   private readonly zones: readonly SurfaceZone[];
-  constructor(id: number, lane: number, skill = 1, zones: readonly SurfaceZone[] = []) {
+  constructor(
+    id: number,
+    lane: number,
+    skill = 1,
+    zones: readonly SurfaceZone[] = [],
+    wet = false,
+  ) {
     this.zones = zones;
+    this.wet = wet;
     this.id = id;
     this.skill = skill;
     this.preferredLane = [-8.8, -5.2, -1.75, 1.75, 5.2, 8.8][id % 6];
@@ -50,6 +61,7 @@ export class RacingDriver {
   reset(lane: number) {
     this.lane = this.targetLane = lane;
     this.decision = 0;
+    this.demand = this.nitroCooldown = 0;
   }
   command(
     track: Track,
@@ -62,6 +74,7 @@ export class RacingDriver {
     const q = track.nearest(state.x, state.z),
       pace = rubberBandPace(playerDistance, distance, this.skill);
     this.decision -= dt;
+    const plan = racePlan(track, q.distance + Math.max(0, state.speed) * 0.13, this.wet);
     let speedLimit = Infinity;
     const ahead = this.ahead;
     let count = 0;
@@ -75,13 +88,19 @@ export class RacingDriver {
     }
     ahead.length = count;
     if (this.decision <= 0) {
-      this.decision = 0.25;
-      const turn = track
-        .at(q.distance + 30)
-        .t.clone()
-        .cross(q.t).y;
+      this.decision = 0.16 + this.id * 0.004;
+      // Stay in the grid slot until moving, then use the outside of the turn
+      // on entry and the inside at the apex. Keep different lines in traffic.
+      const packed = ahead.some((o) => o.gap > -13 && o.gap < 28);
+      const preferred = packed
+        ? Math.sign(q.offset || this.preferredLane) * 3.4
+        : this.preferredLane * 0.23;
       this.targetLane =
-        distance < 100 ? q.offset : THREE.MathUtils.clamp(this.preferredLane + turn * 5, -10, 10);
+        distance < -25
+          ? q.offset
+          : this.fixedLine || RAMPS.length
+            ? this.preferredLane
+            : preferred + plan.lane * (packed ? 0.44 : 1);
       if (track.offroad) {
         this.targetLane = THREE.MathUtils.clamp(this.targetLane, -6.8, 6.8);
         const mud = this.zones.find(
@@ -93,52 +112,106 @@ export class RacingDriver {
             this.targetLane = dry;
         }
       }
-      const blocker = ahead.find(
-        (o) => o.gap > 0 && o.gap < 29 && Math.abs(o.lane - q.offset) < 2.5,
-      );
-      if (blocker && !this.fixedLine) {
-        const lanes = [-8.8, -5.2, -1.75, 1.75, 5.2, 8.8].sort(
-          (a, b) => Math.abs(a - q.offset) - Math.abs(b - q.offset),
+      if (!this.fixedLine) {
+        const blocker = ahead.find(
+          (o) =>
+            o.gap > 0 &&
+            o.gap < 32 &&
+            Math.abs(o.lane - q.offset) < 2.55 &&
+            (o.speed < state.speed + 1.5 || o.gap < 13),
         );
-        const free = lanes.find(
-          (lane) => !ahead.some((o) => o.gap > -12 && o.gap < 30 && Math.abs(o.lane - lane) < 2.5),
-        );
-        if (free !== undefined) this.targetLane = free;
+        const safe = (lane: number) =>
+          !ahead.some((o) => {
+            const closing = Math.max(0, state.speed - o.speed);
+            if (o.gap <= -8 || o.gap >= Math.min(38, 18 + closing)) return false;
+            // The swept corridor matters while two cars are alongside.
+            const projection =
+              o.gap < 7
+                ? THREE.MathUtils.clamp(o.lane, Math.min(q.offset, lane), Math.max(q.offset, lane))
+                : lane;
+            return Math.abs(projection - o.lane) < 2.65;
+          });
+        if (blocker || !safe(this.targetLane)) {
+          let best = q.offset,
+            score = Infinity;
+          for (const lane of [-5.7, -2, 2, 5.7]) {
+            if (!safe(lane) || Math.abs(lane - q.offset) > 5.1) continue;
+            const cost =
+              Math.abs(lane - q.offset) +
+              0.36 * Math.abs(lane - this.lane) +
+              0.25 * Math.abs(lane - this.targetLane);
+            if (cost < score) {
+              best = lane;
+              score = cost;
+            }
+          }
+          this.targetLane = best;
+        }
+        for (const o of ahead) {
+          if (Math.abs(o.gap) > 6.4 || Math.abs(o.lane - q.offset) > 3.15) continue;
+          const side = Math.sign(q.offset - o.lane);
+          if (side && (this.targetLane - o.lane) * side < 2.9)
+            this.targetLane = o.lane + side * 2.9;
+        }
       }
     }
-    if (!RAMPS.length) this.targetLane = THREE.MathUtils.clamp(this.targetLane, -6.6, 6.6);
+    if (!RAMPS.length) this.targetLane = THREE.MathUtils.clamp(this.targetLane, -6.12, 6.12);
     this.targetLane = safeRampLane(q.distance, this.targetLane, this.fixedLine);
-    this.lane = THREE.MathUtils.damp(this.lane, this.targetLane, 1.8, dt);
-    for (const o of ahead)
-      if (o.gap > 0 && o.gap < 22 && Math.abs(o.lane - q.offset) < 2.25)
-        speedLimit = Math.min(speedLimit, Math.max(0, o.speed + (o.gap - 7) * 1.1));
-    const drive = showcaseInput(
-      track,
-      state,
-      q.distance,
-      this.lane,
-      track.offroad ? pace * 0.93 : pace,
-    );
+    const delta = this.targetLane - this.lane;
+    this.lane += THREE.MathUtils.clamp(delta * (1 - Math.exp(-2.5 * dt)), -4.4 * dt, 4.4 * dt);
+    for (const o of ahead) {
+      if (o.gap <= 0 || o.gap >= 46 || Math.abs(o.lane - q.offset) > 2.42) continue;
+      // Allow the follower to close in from a distance without firing the
+      // brakes at a binary threshold when the car in front lifts.
+      const spacing = 5.5 + Math.max(0, state.speed) * 0.16;
+      const closing = Math.max(0, o.gap - spacing);
+      const limit = Math.sqrt(Math.max(0, o.speed) ** 2 + 2 * 6.6 * closing);
+      speedLimit = Math.min(speedLimit, Math.max(0, limit + Math.min(0, o.gap - spacing) * 1.4));
+    }
     const underpass = RAMPS.length > 0 && q.distance > 2750 && q.distance < 2925;
     if (underpass) speedLimit = Math.min(speedLimit, 48);
-    if (state.speed > speedLimit + 0.5) {
-      drive.throttle = 0;
-      drive.brake = 0.8;
+    let drive: DriveInput;
+    if (RAMPS.length) {
+      // The airborne route has calibrated ramp entry speeds and landing distances.
+      drive = showcaseInput(track, state, q.distance, this.lane, pace);
+      if (state.speed > speedLimit + 0.5) {
+        drive.throttle = 0;
+        drive.brake = 0.8;
+      }
+    } else {
+      const target = Math.min(plan.speed * pace, speedLimit);
+      const error = target - state.speed;
+      const decel = plan.braking * pace * pace;
+      const request = THREE.MathUtils.clamp(error * 2.95 - decel, -10, 6);
+      // Keep the foot on one pedal through small changes in the speed
+      // estimate. Cut power immediately for a closing gap or emergency.
+      const emergency = state.speed > speedLimit + 3;
+      this.demand = emergency
+        ? request
+        : THREE.MathUtils.damp(this.demand, request, request < 0 ? 15 : 10, dt);
+      const accel = this.demand;
+      drive = {
+        throttle: THREE.MathUtils.clamp((accel + 1.1) / 4.6, 0, 1),
+        brake: THREE.MathUtils.clamp((-accel - 1.45) / 8.2, 0, 1),
+        steer: steerToLine(track, state, q.distance, this.lane),
+        handbrake: false,
+      };
     }
-    const straight = [0, 25, 50, 75].every(
-      (d) => track.tangentAngle(q.distance + d, q.distance + d + 15) / 15 < 0.0035,
-    );
+    const straight = plan.straight && plan.braking < 0.3;
     const charged = state.boost > 0.2 ? state.nitro > 0.025 : state.nitro > 0.45;
+    this.nitroCooldown = Math.max(0, this.nitroCooldown - dt);
     drive.nitro =
+      !this.nitroCooldown &&
       !underpass &&
       straight &&
       charged &&
       !state.boostLocked &&
       state.speed > 16 &&
-      state.speed < 64 &&
+      state.speed < Math.min(64, plan.speed * pace - 1.8) &&
       drive.brake === 0 &&
       speedLimit > state.speed + 3 &&
       (playerDistance - distance > 5 || state.nitro > 0.8);
+    if (!drive.nitro && state.boost > 0.18) this.nitroCooldown = 0.85;
     return recoverDriver(state, drive, dt);
   }
 }

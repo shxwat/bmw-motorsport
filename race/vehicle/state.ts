@@ -8,6 +8,8 @@ export interface DriveInput {
   /** Human pedals hold the brakes until released. AI can request reverse directly. */
   brakeToStop?: boolean;
   digitalSteer?: boolean;
+  /** A physical stick already supplies a continuous steering demand. */
+  analog?: boolean;
 }
 export interface VehicleState {
   x: number;
@@ -93,8 +95,10 @@ export function makeVehicle(x = 0, z = 0, yaw = 0): VehicleState {
 }
 export function formatTime(seconds: number) {
   if (!Number.isFinite(seconds)) return '—';
-  const m = Math.floor(seconds / 60);
-  return `${String(m).padStart(2, '0')}:${(seconds % 60).toFixed(2).padStart(5, '0')}`;
+  const hundredths = Math.max(0, Math.round(seconds * 100));
+  const minutes = Math.floor(hundredths / 6000);
+  const rest = (hundredths % 6000) / 100;
+  return `${String(minutes).padStart(2, '0')}:${rest.toFixed(2).padStart(5, '0')}`;
 }
 export class LapProgress {
   progress = 0;

@@ -2,49 +2,63 @@ import * as THREE from 'three';
 import type { CircuitTheme } from './circuits.ts';
 import type { Track } from './path.ts';
 
-// Infinite horizon outside the moving 3D valley. Blend the upper edge into
-// the HDR sky and dissolve the wrap over a narrow band between ridges.
+// Sample by direction so the far ridgeline has no parallax while nearby 3D
+// trees and rock faces rush past. Overlap the ends in a strip behind the grid.
 export function horizon(scene: THREE.Scene, theme: CircuitTheme) {
-  const map = new THREE.TextureLoader().load('/environments/range.webp');
+  const city = theme === 'city',
+    winter = theme === 'pass';
+  const panorama = city ? 'alpine' : theme;
+  const map = new THREE.TextureLoader().load(`/venues/${panorama}-sky.webp`);
   map.colorSpace = THREE.SRGBColorSpace;
-  const winter = theme === 'pass',
-    near = winter || theme === 'rally';
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      mapRange: { value: map },
-      scale: { value: winter ? 1.54 : near ? 1.86 : theme === 'city' ? 2.74 : 2.83 },
-      offset: { value: winter ? 0.235 : near ? 0.275 : 0.29 },
-      ice: { value: Number(winter) },
+      panorama: { value: map },
+      orientation: { value: city ? -1.1 : theme === 'rally' ? 0.15 : 0.255 },
+      scale: { value: winter ? 0.69 : city ? 1.02 : 0.78 },
+      offset: { value: winter ? 0.19 : city ? 0.3 : 0.21 },
+      grade: {
+        value: city
+          ? new THREE.Vector3(0.33, 0.47, 0.94)
+          : winter
+            ? new THREE.Vector3(1.28, 1.35, 1.42)
+            : new THREE.Vector3(1.31, 1.25, 1.18),
+      },
+      warmth: { value: theme === 'alpine' ? 1 : 0 },
+      zenith: {
+        value: new THREE.Color(
+          city ? 0x334061 : winter ? 0xc0d0dc : theme === 'rally' ? 0x537294 : 0x4d6480,
+        ),
+      },
     },
     vertexShader: `varying vec3 ray;
     void main(){ray=position;
     vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
     gl_Position=clip.xyww;}`,
-    fragmentShader: `varying vec3 ray;uniform sampler2D mapRange;uniform float scale,offset,ice;
-   void main(){
-    vec3 dir=normalize(ray);
-    float az=atan(dir.x,-dir.z);
-    float x=fract(az*.31830989+${near ? '.656' : '.242'});
-    float y=offset+asin(clamp(dir.y,-1.,1.))*scale+.025*sin(az*5.);
-    float u=x*.91+.09;
-    // Avoid selecting the last mip across the angular seam.
-    vec2 dx=vec2(length(dFdx(dir.xz))*.29,dFdx(y));
-    vec2 dy=vec2(length(dFdy(dir.xz))*.29,dFdy(y));
-    vec3 c=textureGrad(mapRange,vec2(u,y),dx,dy).rgb;
-    if(u>.91)c=mix(c,textureGrad(mapRange,vec2(u-.91,y),dx,dy).rgb,smoothstep(.91,1.,u));
-    float snow=ice*(1.-smoothstep(.08,.4,y));
-    c=mix(c,vec3(.55,.68,.76),snow*.65);
-    c=mix(c*1.23,vec3(.48,.59,.68),.06+.13*ice);
-    gl_FragColor=vec4(c,1.-smoothstep(.79,1.,y));
-   }`,
+    fragmentShader: `varying vec3 ray;
+    uniform sampler2D panorama;
+    uniform float scale,offset,orientation,warmth;
+    uniform vec3 grade,zenith;
+    void main(){
+      vec3 dir=normalize(ray);
+      float az=atan(dir.x,-dir.z)-orientation;
+      float u=fract(az*.159154943+.45652174)*.92+.08;
+      float v=offset+asin(clamp(dir.y,-1.,1.))*scale;
+      vec2 dx=vec2(length(dFdx(dir.xz))*.1464,dFdx(v));
+      vec2 dy=vec2(length(dFdy(dir.xz))*.1464,dFdy(v));
+      vec3 c=textureGrad(panorama,vec2(u,v),dx,dy).rgb;
+      if(u>.92)c=mix(c,textureGrad(panorama,vec2(u-.92,v),dx,dy).rgb,smoothstep(.92,1.,u));
+      // Restore the solar disc and a soft aureole before HDR bloom.
+      float radius=length((vec2(u,v)-vec2(.5,.358))*vec2(5.5,1.));
+      c*=grade;
+      c+=warmth*vec3(1.,.56,.21)*(8.*exp(-radius*radius*9000.)+.45*exp(-radius*radius*66.));
+      gl_FragColor=vec4(mix(c,zenith,smoothstep(.78,1.06,v)),1.);
+    }`,
     depthWrite: false,
-    transparent: true,
     side: THREE.BackSide,
-    forceSinglePass: true,
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
   sky.frustumCulled = false;
-  sky.renderOrder = -100;
+  sky.renderOrder = 90;
   scene.add(sky);
 }
 

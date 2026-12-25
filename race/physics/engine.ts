@@ -1,3 +1,4 @@
+import { contactSlip, corneringStiffness, slideFraction } from './tyres.ts';
 import { rackAngle, raceMass, tyreFriction } from './handling.ts';
 import { paved } from '../track/sections.ts';
 import { Powertrain, engines, wheelSteer } from './powertrain.ts';
@@ -88,6 +89,7 @@ export class PhysicsCar {
   // Surface speed above rolling speed, in m/s at each tyre.
   readonly wheelSpin = new Float32Array(4);
   private readonly wheelGrip = new Float64Array(4);
+  readonly slipAngles = new Float32Array(4);
   private readonly wheelLoad = new Float64Array(4);
   lateralG = 0;
   private readonly lastVelocity = new THREE.Vector3();
@@ -236,6 +238,7 @@ export class PhysicsCar {
     this.previousAngles.fill(0);
     this.wheelSpeed.fill(0);
     this.wheelSpin.fill(0);
+    this.slipAngles.fill(0);
   }
   constructor(engine: RacePhysics, id: number, mounts: WheelMount[]) {
     this.stunt = new StuntTracker(engine.track);
@@ -327,6 +330,7 @@ export class PhysicsCar {
     this.previousAngles.fill(0);
     this.wheelSpeed.fill(0);
     this.wheelSpin.fill(0);
+    this.slipAngles.fill(0);
     this.lastVelocity.set(0, 0, 0);
     this.handbrake = false;
     this.previousSteer = this.lateralG = 0;
@@ -405,6 +409,10 @@ export class PhysicsCar {
     const response = input.digitalSteer ? (s.steer * lock < 0 ? 48 : 32) : 10;
     s.steer = THREE.MathUtils.damp(s.steer, lock, response, dt);
     const nominalLoad = (this.mass * 9.81) / 4;
+    const yawRate = this.up.dot(this.body.angvel());
+    const sideSpeed = this.velocity.dot(this.right);
+    const loose = track.offroad && adhesion < 0.9;
+    const relaxation = 1 - Math.exp(-dt * Math.max(12, speed / 0.62));
     for (let i = 0; i < 4; i++) {
       const m = this.mounts[i],
         rear = m.z < 0;
@@ -412,17 +420,33 @@ export class PhysicsCar {
         i,
         this.mass * dt * (brakePerSide * (rear ? 0.38 : 0.62) + (input.handbrake && rear ? 7 : 0)),
       );
-      this.controller.setWheelSteering(i, rear ? 0 : wheelSteer(s.steer, m.x, this.wheelbase));
+      const wheelAngle = rear ? 0 : wheelSteer(s.steer, m.x, this.wheelbase);
+      this.controller.setWheelSteering(i, wheelAngle);
+      const slip = contactSlip(s.speed - yawRate * m.x, sideSpeed + yawRate * m.z, wheelAngle);
+      this.slipAngles[i] = THREE.MathUtils.lerp(this.slipAngles[i], slip, relaxation);
+      const slide = slideFraction(this.slipAngles[i], loose);
       // Rapier already scales the impulse limit by normal force. Taper the
       // coefficient as the outside contact patch takes more of the weight.
       this.wheelLoad[i] = this.controller.wheelSuspensionForce(i) ?? 0;
       const load = this.wheelLoad[i] / nominalLoad;
-      const sensitivity = 1 - 0.1 * THREE.MathUtils.clamp(load - 1, -0.5, 1);
+      this.controller.setWheelSideFrictionStiffness(
+        i,
+        corneringStiffness(speed, load, slide, rear),
+      );
+      const sensitivity = 1 - 0.11 * THREE.MathUtils.clamp(load - 1, -0.5, 1);
+      const slidingGrip =
+        1 - slide * (loose ? 0.13 : 0.22) * THREE.MathUtils.smoothstep(speed, 4, 10);
       this.wheelGrip[i] =
         adhesion *
         sensitivity *
+        slidingGrip *
         combined *
-        (rear && (input.handbrake || (s.slip > 7 && tune.id === 'drift')) ? 0.64 : tyreGrip);
+        (rear && input.handbrake
+          ? 0.64
+          : tyreGrip *
+            (rear && tune.id === 'drift'
+              ? 1 - 0.43 * THREE.MathUtils.smoothstep(s.slip, 3.5, 8)
+              : 1));
     }
     this.surface = undefined;
 
@@ -535,9 +559,16 @@ export class PhysicsCar {
             ),
           true,
         );
-      const lateral = this.velocity.dot(this.right);
+      // The tyres carry small corrections on their own. Progressively bring
+      // in the stability assist near a spin to keep a slide recoverable.
+      const lateral = sideSpeed;
+      const stabilityGain = THREE.MathUtils.lerp(
+        0.55,
+        input.handbrake ? 1.2 : 3.8,
+        THREE.MathUtils.smoothstep(s.slip, 1, 4),
+      );
       const correction = THREE.MathUtils.clamp(
-        -lateral * this.mass * (1 - Math.exp(-(input.handbrake ? 1.2 : 4) * looseness * dt)),
+        -lateral * this.mass * (1 - Math.exp(-stabilityGain * looseness * dt)),
         -this.mass * dt * looseness * 3,
         this.mass * dt * looseness * 3,
       );

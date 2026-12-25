@@ -22,11 +22,12 @@ page.on('pageerror', (error) => errors.push(error.message));
 const source = path.join(output, 'gameplay.webm');
 let buildEntry;
 try {
-  await page.goto(`${process.env.GAME_URL || 'http://127.0.0.1:5183'}/?bench`);
+  await page.goto(
+    `${process.env.GAME_URL || 'http://127.0.0.1:5183'}/?bench&track=alpine&mode=stunt`,
+  );
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
   buildEntry = await page.locator('script[type="module"][src]').first().getAttribute('src');
   await page.addStyleTag({ content: '#bench {display:none}' });
-  await page.locator('[data-race-mode="stunt"]').click();
   await page.locator('#showcase').click();
   await page.locator('#skip-intro').click();
   const seen = [];

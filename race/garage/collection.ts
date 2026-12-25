@@ -1,3 +1,4 @@
+import { fitTag, fitRunningLights } from '../vehicle/trim.ts';
 import * as THREE from 'three';
 import { createM5BossModel, type ProceduralModelRuntime } from '../../src/createM5Model.ts';
 import { batchCarBody } from '../vehicle/batching.ts';
@@ -49,18 +50,16 @@ function loadM5() {
 
 export const defaultModel = 'm4';
 
-export function loadCollection() {
-  // Start all downloads together, but let the garage show the M4 independently.
-  const download = (id: Exclude<BmwModelId, 'm5'>) =>
-    loadBmwModel(id).then(
+export function loadCollection(selected: BmwModelId = defaultModel) {
+  // The last selected car owns the first frame. All six load concurrently.
+  const download = (id: BmwModelId) =>
+    (id === 'm5' ? loadM5() : loadBmwModel(id)).then(
       (model) => ({ model, error: null }),
       (error: unknown) => ({ model: null, error }),
     );
-  const initial = download(defaultModel);
-  const remaining = BMW_MODELS.flatMap(({ id }) =>
-    id === defaultModel || id === 'm5' ? [] : [download(id)],
-  );
-  return { initial, remaining, m5: loadM5() };
+  const initial = download(selected);
+  const remaining = BMW_MODELS.filter(({ id }) => id !== selected).map(({ id }) => download(id));
+  return { initial, remaining };
 }
 
 export function preparePlayer(model: RaceModel) {
@@ -69,15 +68,22 @@ export function preparePlayer(model: RaceModel) {
   // Measure an unparented rest pose once. A world-space box measured after
   // mounting includes the previous car's height and makes each switch sink.
   const restHeight = -new THREE.Box3().setFromObject(copy.root).min.y;
+  const build = loadBuild(model.id);
+  const damage = createDamageRig(copy.root);
+  const applyPaint = preparePaint(copy.root);
+  fitRunningLights(copy);
+  const setTag = fitTag(copy);
+  setTag(build.tag);
   return {
     paint: paintFor(model.id),
-    applyPaint: preparePaint(copy.root),
+    applyPaint,
+    setTag,
     model: copy,
-    damage: createDamageRig(copy.root),
+    damage,
     groundOffset: restHeight,
     livery: handle,
     rims: wheelFinish(copy),
-    build: loadBuild(model.id),
+    build,
   };
 }
 

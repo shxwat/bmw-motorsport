@@ -8,7 +8,7 @@ export function startLightCount(remaining: number) {
   return Math.max(0, Math.min(COUNTDOWN_BEATS, Math.floor(LIGHTS_SECONDS - remaining) + 1));
 }
 /** Throttle pressed within this many seconds before GO earns a perfect launch. */
-export const PERFECT_START_WINDOW = 0.6;
+export const PERFECT_START_WINDOW = 1;
 export function launchResult(pressedAtRemaining: number | null) {
   if (pressedAtRemaining === null) return 'none';
   return pressedAtRemaining <= PERFECT_START_WINDOW ? 'perfect' : 'wheelspin';

@@ -130,18 +130,20 @@ try {
     await page.locator('#events .apply').click();
   }
   if (phase.startsWith('phase5')) {
+    await page.locator('#garage-tab').click();
     const collectionIds = await page
       .locator('[data-car-model]')
       .evaluateAll((buttons) => buttons.map((button) => button.dataset.carModel));
     for (const id of collectionIds) {
       await page.locator(`[data-car-model="${id}"]`).click();
-      await page.locator('#showcase:enabled').waitFor();
+      await page.locator('#showcase:enabled').waitFor({ state: 'attached' });
       await page.waitForTimeout(250);
       await capture(`garage-${id}`);
     }
     await page.locator(`[data-car-model="${process.env.GAME_CAR || 'm4'}"]`).click();
-    await page.locator('#showcase:enabled').waitFor();
+    await page.locator('#showcase:enabled').waitFor({ state: 'attached' });
     await capture('garage');
+    await page.locator('#to-grid').click();
   }
   await page.locator('#showcase').click();
   await page.waitForFunction(() => window.__raceQA?.mode === 'countdown', null, { timeout: 20000 });
@@ -289,10 +291,36 @@ try {
     );
     if (!featureChecks.pooledClassification)
       throw new Error('Live classification replaced its retained rows');
+    const before = await page.evaluate(() => [
+      window.__raceQA.time,
+      localStorage.getItem('m-drive-tour-v1'),
+    ]);
+    await page.locator('#watch-replay').click();
+    await page.waitForFunction(
+      () =>
+        window.__raceQA.mode === 'replay' &&
+        document.querySelector('#replay-seek').valueAsNumber > 0.5,
+    );
+    await page.locator('#replay-toggle').click();
+    await capture('replay-trackside');
+    await page.locator('#replay-angle').click();
+    await page.locator('#replay-seek').fill('9.5');
+    await capture('replay-chase');
+    await page.keyboard.press('c');
+    await page.waitForFunction(
+      () => document.querySelector('#replay-angle').textContent === 'Front',
+    );
+    await capture('replay-front');
+    await page.keyboard.press('Escape');
+    const after = await page.evaluate(() => [
+      window.__raceQA.time,
+      localStorage.getItem('m-drive-tour-v1'),
+    ]);
+    featureChecks.replay = JSON.stringify(after) === JSON.stringify(before);
+    if (!featureChecks.replay) throw new Error('Replay changed race time or tour standings');
   }
   if (phase === 'phase2') {
     await page.locator('#restart').click();
-    await page.locator('#skip-intro').click();
     await page.waitForFunction(() => window.__raceQA?.mode === 'racing');
     await page.keyboard.down('w');
     await page.keyboard.down('Shift');

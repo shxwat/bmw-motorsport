@@ -1,4 +1,4 @@
-export type RaceModeId = 'quick' | 'gp' | 'stunt';
+export type RaceModeId = 'quick' | 'gp' | 'stunt' | 'trial';
 export interface RaceMode {
   id: RaceModeId;
   label: string;
@@ -31,6 +31,14 @@ export const RACE_MODES: RaceMode[] = [
     description: '90 seconds. Chase airtime, barrel rolls and perfect landings.',
     laps: 0,
     seconds: 90,
+  },
+  {
+    id: 'trial',
+    label: 'TIME TRIAL',
+    title: 'Time Trial',
+    description: 'One solo lap. Race your own ghost in the same car and tune.',
+    laps: 1,
+    seconds: 0,
   },
 ];
 export const RACE_GRID = Array.from({ length: 12 }, (_, i) => ({

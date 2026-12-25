@@ -1,6 +1,6 @@
 import { defaultModel, type PreparedCar } from '../garage/collection.ts';
 import { raceMass } from '../physics/handling.ts';
-import { consumeSession, saveSetting } from '../storage.ts';
+import { readSetting, saveSetting } from '../storage.ts';
 import { BMW_MODELS, type BmwModelId } from '../vehicle/roster.ts';
 import { TUNES } from '../vehicle/state.ts';
 import { createCustomization } from './customization.ts';
@@ -14,8 +14,8 @@ const tunes = [
 
 const sessionKey = 'm-drive-garage';
 
-function readSelection(): { model?: unknown; tune?: unknown; mode?: unknown } {
-  const saved = consumeSession(sessionKey);
+function readSelection(): { model?: unknown; tune?: unknown } {
+  const saved = readSetting(sessionKey);
   if (!saved) return {};
   try {
     const value = JSON.parse(saved);
@@ -23,6 +23,11 @@ function readSelection(): { model?: unknown; tune?: unknown; mode?: unknown } {
   } catch {
     return {};
   }
+}
+
+export function initialVehicle() {
+  const { model } = readSelection();
+  return BMW_MODELS.find((spec) => spec.id === model)?.id ?? defaultModel;
 }
 
 export function createGarage(options: {
@@ -37,11 +42,13 @@ export function createGarage(options: {
   let model: BmwModelId = defaultModel;
   let tune = 0;
   let mounted = false;
+  let ready = false;
 
   function showSpecs() {
     const index = BMW_MODELS.findIndex((m) => m.id === model);
     const spec = BMW_MODELS[index];
     $('car-name').textContent = spec.name;
+    $('car-caption').textContent = spec.name;
     $('car-chassis').textContent = 'BMW ' + spec.chassis;
     $('power').textContent = String(Math.round(Number(spec.power) * tunes[tune].power));
     $('mass').textContent = String(raceMass[model]);
@@ -62,6 +69,7 @@ export function createGarage(options: {
     options.activate(car);
     customization.select(car);
     showSpecs();
+    if (ready) saveSetting(sessionKey, JSON.stringify({ model, tune }));
     options.onSwitch(performance.now() - started);
   }
 
@@ -87,6 +95,7 @@ export function createGarage(options: {
     button.title = TUNES[i].description;
     button.onclick = () => {
       tune = i;
+      if (ready) saveSetting(sessionKey, JSON.stringify({ model, tune }));
       showSpecs();
     };
     $('tunes').append(button);
@@ -110,10 +119,6 @@ export function createGarage(options: {
       const i = BMW_MODELS.findIndex((m) => m.id === model);
       modelButtons[(i + direction + modelButtons.length) % modelButtons.length].click();
     },
-    save(mode: string) {
-      // Paint and livery already persist independently for each model.
-      saveSetting(sessionKey, JSON.stringify({ model, tune, mode }), 'sessionStorage');
-    },
     ready() {
       modelButtons.forEach((button) => (button.disabled = false));
       const saved = readSelection();
@@ -122,7 +127,7 @@ export function createGarage(options: {
       const spec = BMW_MODELS.find((m) => m.id === saved.model);
       if (spec) select(spec.id);
       showSpecs();
-      return saved.mode;
+      ready = true;
     },
   };
 }

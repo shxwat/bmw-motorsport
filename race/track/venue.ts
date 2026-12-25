@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BARRIER_OFFSET } from './path.ts';
 import type { Track } from './path.ts';
 import { surfaceMaterial } from './pbr.ts';
+import { lampBatch } from './lighting.ts';
+import { structures } from './landscape.ts';
 import { RACE_GRID } from '../modes/config.ts';
 
 export const VENUE_NAME = 'ALPINE MOTORSPORT PARK';
@@ -151,7 +153,11 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
     root.add(m);
     return m;
   }
-  // A proper left-side stand: concrete risers, individual seats, a concourse and a steel canopy.
+  const truss = structures(root);
+  const slotsLight = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.85, 3.48, 2.94) });
+  const lamps = lampBatch(root, new THREE.Color(1, 0.89, 0.73));
+  const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // Cantilevered spectator roof, braced against the rear columns.
   const risers: Placement[] = [],
     seats: Placement[] = [],
     columns: Placement[] = [],
@@ -173,6 +179,19 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
       columns.push({ x: -35.1, y: 4.4, z: z + end, sx: 0.28, sy: 8.8, sz: 0.28 });
       beams.push({ x: -27.2, y: 8.5, z: z + end, sx: 16.8, sy: 0.22, sz: 0.2 });
     }
+    for (let j = -20; j <= 20; j += 10) {
+      const x = -19.24;
+      truss.beam(dark, point(-35.1, 7.1, z + j), point(x, 8.65, z + j), 0.16);
+      truss.beam(dark, point(x, 8.62, z + j), point(-35.1, 8.62, z + j), 0.135);
+      truss.beam(dark, point(-35.1, 0, z + j), point(-35.1, 10.6, z + j), 0.24);
+      truss.beam(dark, point(-35.1, 10.5, z + j), point(-24.3, 8.9, z + j), 0.079);
+      truss.box(slotsLight, point(-20.3, 8.35, z + j), 0.21, 0.11, 5.6);
+      lamps.halo(point(-20.3, 8.32, z + j), 4.2, 1.17);
+    }
+    for (let j = -21; j <= 21; j += 3) {
+      truss.box(dark, point(-21.42, 1.32, z + j), 0.07, 1.08, 0.07);
+    }
+    for (const y of [0.91, 1.26, 1.8]) truss.box(dark, point(-21.42, y, z), 0.079, 0.07, 44);
     sign('M MOTORSPORT   /   M DRIVE', -18.65, 8.6, z, 43, 1.1, Math.PI / 2, '#17232b', '#dce8ee');
   }
   for (let row = 0; row < CROWD_ROWS; row++)
@@ -198,10 +217,10 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
     8,
     0.1,
     205,
-    new THREE.MeshStandardMaterial({ color: 0x747e7e, roughness: 0.95 }),
+    surfaceMaterial('dirty_concrete', { worldTile: 2.5, color: 0x989b9a, metalness: 0 }),
   );
   const crowdTime = { value: 0 };
-  const crowdMaterials: THREE.MeshStandardMaterial[] = [];
+
   function crowdMat() {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     mat.onBeforeCompile = (shader) => {
@@ -212,7 +231,7 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
         '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.y+=sin(uCrowdTime*2.5+instanceMatrix[3].z*.8)*.025;\n#endif',
       );
     };
-    crowdMaterials.push(mat);
+
     return mat;
   }
   const people = crowdLayout();
@@ -221,8 +240,8 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
     arms: Placement[] = [],
     legs: Placement[] = [];
   for (const p of people) {
-    torsos.push({ ...p, sx: 0.36, sy: 0.46, sz: 0.4 });
-    heads.push({ ...p, y: p.y + 0.38, sx: 1, sy: 1.1, sz: 1, color: p.skin });
+    torsos.push({ ...p, sx: 0.32, sy: 0.54, sz: 0.44 });
+    heads.push({ ...p, x: p.x + 0.06, y: p.y + 0.414, sx: 1, sy: 1.14, sz: 1, color: p.skin });
     legs.push({ ...p, x: p.x + 0.15, y: p.y - 0.35, sx: 0.32, sy: 0.3, sz: 0.38, color: 0x26303b });
     for (const side of [-1, 1])
       arms.push({
@@ -243,7 +262,9 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
   batch(new THREE.IcosahedronGeometry(0.12, 0), crowdMat(), heads);
   batch(new THREE.BoxGeometry(1, 1, 1), crowdMat(), arms);
   batch(new THREE.BoxGeometry(1, 1, 1), crowdMat(), legs);
-  if (standOnly)
+  if (standOnly) {
+    truss.flush();
+    lamps.flush();
     return {
       spectators: people.length,
       root,
@@ -252,41 +273,51 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
       },
       setLights: () => {},
     };
+  }
   // Opposite the grandstand: the pit apron, separated lane, garage doors and race control.
   box(
-    21,
-    -0.08,
+    25.25,
+    -0.051,
     -68,
-    18,
+    17,
     0.15,
     214,
-    surfaceMaterial('asphalt_track', { worldTile: 4, color: 0xb9bec2, metalness: 0 }),
+    surfaceMaterial('asphalt_02', { worldTile: 4, color: 0x959a9c, metalness: 0 }),
   );
-  box(28, 3.2, -72, 15, 6.4, 168, concrete);
-  box(28, 6.6, -72, 16, 0.3, 171, roofMat);
-  sign('BMW M MOTORSPORT', 28, 3.35, 12.06, 12, 4, 0, '#1a2c36', '#dce8d8');
-  box(28, 5.8, 12.08, 13.5, 0.7, 0.08, glass);
-  box(20.42, 5.3, -72, 0.12, 1.8, 164, glass);
-  box(28, 8.2, -100, 14, 3, 70, glass);
-  box(28, 9.8, -100, 15, 0.22, 72, roofMat);
+  box(36, 3.2, -72, 15, 6.4, 168, concrete);
+  box(36, 6.6, -72, 16, 0.3, 171, roofMat);
+  sign('BMW M MOTORSPORT', 36, 3.35, 12.06, 12, 4, 0, '#1a2c36', '#dce8d8');
+  box(36, 5.8, 12.08, 13.5, 0.7, 0.08, glass);
+  box(28.42, 5.3, -72, 0.12, 1.8, 164, glass);
+  box(36, 8.2, -100, 14, 3, 70, glass);
+  box(36, 9.8, -100, 15, 0.22, 72, roofMat);
   const shutters: Placement[] = [],
     pillars: Placement[] = [],
     pitLines: Placement[] = [];
   for (let i = 0; i < 10; i++) {
     const z = 1 - i * 15.5;
     shutters.push({
-      x: 20.42,
+      x: 28.42,
       y: 2,
       z,
       sx: 0.1,
       sy: 3.4,
       sz: 12.2,
-      color: i % 2 ? 0x9aa3a8 : 0xc4cacd,
+      color: i % 2 ? 0x58606a : 0x37404b,
     });
-    pillars.push({ x: 20.2, y: 2.8, z: z - 7.1, sx: 0.7, sy: 5.6, sz: 0.7 });
-    sign(String(i + 1).padStart(2, '0'), 20.3, 4.2, z, 3, 0.7, -Math.PI / 2, '#d5dfd9', '#18272e');
+    truss.box(dark, point(27.2, 4.15, z), 2.9, 0.17, 14.9);
+    truss.box(slotsLight, point(25.68, 4.09, z), 0.15, 0.11, 14.82);
+    truss.box(dark, point(28.08, 0.28, z), 0.28, 0.51, 14.9);
+    for (const y of [4.49, 6.2]) truss.box(roofMat, point(28.12, y, z), 0.28, 0.1, 15.5);
+    for (let k = -6; k <= 6; k += 2) {
+      truss.box(dark, point(28.28, 5.31, z + k), 0.2, 1.75, 0.065);
+    }
+    lamps.halo(point(25.61, 4.07, z), 6, 1.1);
+    lamps.pool(point(24.8, 0.037, z), 11, 19);
+    pillars.push({ x: 28.2, y: 2.8, z: z - 7.1, sx: 0.7, sy: 5.6, sz: 0.7 });
+    sign(String(i + 1).padStart(2, '0'), 28.3, 4.2, z, 3, 0.7, -Math.PI / 2, '#d5dfd9', '#18272e');
     for (const side of [-6.1, 6.1])
-      pitLines.push({ x: 17.4, y: 0.025, z: z + side, sx: 5.5, sy: 0.02, sz: 0.1 });
+      pitLines.push({ x: 25.4, y: 0.041, z: z + side, sx: 5.5, sy: 0.02, sz: 0.1 });
   }
   batch(
     new THREE.BoxGeometry(1, 1, 1),
@@ -294,8 +325,25 @@ export function createVenue(track: Track, scene: THREE.Scene, standOnly = false)
     shutters,
   );
   batch(new THREE.BoxGeometry(1, 1, 1), white, [...pillars, ...pitLines]);
-  sign('ALPINE MOTORSPORT PARK', 20.15, 6.65, -72, 155, 1.0, -Math.PI / 2, '#14252d', '#e2e6df');
-  sign('RACE CONTROL', 20.85, 8.5, -100, 55, 0.9, -Math.PI / 2);
+  sign('ALPINE MOTORSPORT PARK', 28.15, 6.65, -72, 155, 1.0, -Math.PI / 2, '#14252d', '#e2e6df');
+  sign('RACE CONTROL', 28.85, 8.5, -100, 55, 0.9, -Math.PI / 2);
+  for (let z = -144; z < 36; z += 6) {
+    truss.box(white, point(22.25, 0.04, z), 0.15, 0.018, 3.82);
+    truss.box(dark, point(20.93, 1.86, z), 0.1, 2.46, 0.11);
+    truss.beam(dark, point(20.93, 3.09, z), point(20.37, 3.8, z), 0.1);
+  }
+  for (const y of [1.26, 2.98]) truss.box(roofMat, point(20.91, y, -54), 0.15, 0.1, 186);
+  for (const z of [47, 9, -34, -77, -120, -163]) {
+    truss.box(dark, point(24, 8.05, z), 0.22, 16.35, 0.22);
+    truss.box(dark, point(24, 16.17, z), 0.5, 2.9, 4.98);
+    for (let i = -3; i <= 3; i++)
+      for (const j of [-0.95, 0, 0.95]) {
+        truss.box(slotsLight, point(23.68, 16.17 + j, z + i * 0.68), 0.24, 0.76, 0.56);
+      }
+    lamps.halo(point(23.55, 16.2, z), 11, 9);
+  }
+  truss.flush();
+  lamps.flush();
   const pitWall = box(BARRIER_OFFSET + 0.05, 0.54, -54, 0.5, 1.1, 188, white);
   pitWall.name = 'PitWall';
   box(-BARRIER_OFFSET - 0.05, 0.54, -20, 0.5, 1.1, 220, white);

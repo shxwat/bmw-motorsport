@@ -1,15 +1,13 @@
 #intro-overlay {
-  position: fixed;
-  inset: 0;
   z-index: 15;
-  pointer-events: none;
+  background: linear-gradient(0deg, #030609c9, transparent 38%);
 }
 .letterbox {
   position: absolute;
   left: 0;
   right: 0;
-  height: 8.5vh;
-  background: #04070a;
+  height: 8.5%;
+  background: #07090d;
 }
 .letterbox.top {
   top: 0;
@@ -19,130 +17,108 @@
 }
 .intro-titles {
   position: absolute;
-  left: 6%;
-  bottom: 14%;
-  text-shadow: 0 3px 20px #000b;
+  left: var(--edge);
+  bottom: 14.5%;
+  text-shadow: 0 3px 20px #0009;
+  text-transform: uppercase;
+  animation: reveal-title 0.5s ease-out;
+}
+@keyframes reveal-title {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+.intro-kicker,
+.intro-titles p,
+#skip-intro {
+  font:
+    700 clamp(10px, 0.92vw, 16px) Barlow,
+    sans-serif;
+  letter-spacing: 0.12em;
 }
 .intro-kicker {
-  font-size: 9px;
-  letter-spacing: 3px;
-  color: #d1e0dc;
+  color: #ff884f;
 }
 .intro-titles h2 {
-  font:
-    600 clamp(32px, 4.4vw, 72px)/0.95 'Barlow Condensed',
-    sans-serif;
-  letter-spacing: 0.8px;
-  margin: 14px 0 10px;
-  max-width: 80vw;
+  font: var(--display);
+  font-size: clamp(42px, 6.7vw, 124px);
+  margin: 0.12em 0 0.2em;
+  max-width: 85vw;
 }
 .intro-titles p {
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: #c7d4d6;
-  margin: 0;
+  color: #f5f6f7;
+  max-width: 86vw;
 }
 #skip-intro {
   position: absolute;
-  right: 4%;
-  bottom: 3%;
-  pointer-events: auto;
+  right: var(--edge);
+  bottom: 0;
+  height: 8.5%;
   display: flex;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
-  border: 0;
-  background: none;
-  color: #d6e0e2;
-  font-size: 8px;
-  letter-spacing: 2px;
 }
 #skip-intro kbd {
-  font-size: 8px;
+  color: var(--accent);
+  font: inherit;
 }
-.cinematic-intro .race-top,
-.cinematic-intro .speed-cluster,
-.cinematic-intro .race-actions,
-.cinematic-intro .keyboard-help,
-.cinematic-intro .touch-controls,
-.cinematic-intro .map-wrap,
-.cinematic-intro .topbar {
-  opacity: 0;
-  pointer-events: none;
-}
-.cinematic-intro .vignette {
-  background: linear-gradient(0deg, #07101866, transparent 45%);
+.touch-device #skip-intro kbd {
+  display: none;
 }
 #start-lights {
   position: fixed;
-  top: 18%;
+  top: max(6.5%, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 14;
   text-align: center;
   pointer-events: none;
+  white-space: nowrap;
+  font:
+    700 clamp(9px, 0.9vw, 17px) Barlow,
+    sans-serif;
+  letter-spacing: 0.13em;
+  background: #0e1219eb;
+  border: 1px solid #fff4;
+  border-radius: 6px;
+  padding: 1.05em 1.6em 0.77em;
+  box-shadow: 0 8px 22px #0004;
 }
 .lights-housing {
   display: flex;
-  gap: 10px;
-  padding: 15px 18px;
-  border: 1px solid #7e949a66;
-  background: #09141be8;
-  box-shadow: 0 10px 45px #0005;
-  backdrop-filter: blur(8px);
+  gap: 0.85em;
+  margin-bottom: 0.64em;
 }
 .lights-housing i {
   display: block;
-  width: 27px;
-  height: 27px;
+  width: 1.78em;
+  height: 1.78em;
   border-radius: 50%;
-  border: 1px solid #253239;
-  background: #17242a;
-  transition: background 0.08s;
+  background: #27303b;
+  box-shadow: inset 0 2px 3px #0009;
 }
 .lights-housing i.lit {
-  background: #ff2c22;
-  border-color: #ff6960;
+  background: #ff2f24;
   box-shadow:
-    0 0 20px #ff332b77,
-    inset 0 0 6px #ffbcb433;
+    0 0 16px #ff201fcc,
+    inset 0 0 5px #ffada7;
 }
-#start-lights > span {
-  display: block;
-  margin-top: 10px;
-  font-size: 8px;
-  letter-spacing: 3px;
-  color: #d4dfe0;
-}
-@media (max-width: 600px) {
-  .intro-kicker {
-    font-size: 7px;
-    letter-spacing: 1.5px;
-  }
-  .intro-titles {
-    left: 7%;
-    bottom: 15%;
-  }
-  .intro-titles h2 {
-    font-size: 36px;
-    max-width: 88vw;
-  }
-  .intro-titles p {
-    font-size: 8px;
-    letter-spacing: 1px;
-  }
-  #skip-intro {
-    font-size: 7px;
-    gap: 9px;
-  }
-  .lights-housing {
-    gap: 8px;
-    padding: 12px 14px;
-  }
-  .lights-housing i {
-    width: 23px;
-    height: 23px;
-  }
+@media (max-height: 480px) {
   #start-lights {
-    top: 21%;
+    top: 3%;
+    font-size: 8px;
+  }
+  #countdown {
+    font-size: 18vh;
+    top: 22%;
+  }
+}
+@media (orientation: portrait) {
+  #start-lights {
+    top: 13%;
+  }
+  #countdown {
+    top: 24%;
   }
 }

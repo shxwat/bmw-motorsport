@@ -214,6 +214,7 @@ export class EngineMix {
   private voices = new Map<PhysicsCar, Voice>();
   private nearby: PhysicsCar[] = [];
   previewRpm = 0;
+  private replay?: Voice;
   private preview?: Voice;
   private previewStart?: number;
   private output: GainNode;
@@ -254,7 +255,19 @@ export class EngineMix {
       1,
     );
   }
+  playback(model: BmwModelId, rpm: number, gear: number, throttle: number, rate: number) {
+    const t = this.output.context.currentTime;
+    if (this.replay?.model !== model) {
+      this.replay?.stop(t);
+      this.replay = new Voice(model, this.output, this.samples, true);
+    }
+    this.replay.mix(t, rpm, gear, throttle, 0.83, 0, Math.sqrt(rate));
+  }
   update(cars: readonly PhysicsCar[], throttle: number) {
+    if (this.replay) {
+      this.replay.stop(this.output.context.currentTime);
+      this.replay = undefined;
+    }
     const t = this.output.context.currentTime;
     if (cars.length && this.preview) this.stopRev();
     if (this.preview) this.updateRev(t);

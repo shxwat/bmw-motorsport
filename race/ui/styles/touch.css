@@ -1,133 +1,99 @@
-#rotate-hint {
+#rotate-hint,
+.touch-controls {
   display: none;
 }
-@media (pointer: coarse) and (orientation: portrait) {
-  body.racing #rotate-hint {
-    display: flex;
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    background: #0b1016f2;
-    color: #eef4f6;
-    font-family: 'Barlow Condensed', sans-serif;
-    font-size: 22px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-  }
-  #rotate-hint b {
-    font-size: 64px;
-    animation: rotate-hint 1.6s ease-in-out infinite;
-  }
+.touch-device .touch-controls {
+  position: absolute;
+  display: flex;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  justify-content: space-between;
+  align-items: end;
 }
-@keyframes rotate-hint {
-  0%,
-  20% {
-    transform: rotate(0deg);
-  }
-  60%,
-  100% {
-    transform: rotate(90deg);
-  }
+.touch-controls > div {
+  display: flex;
+  gap: 9px;
 }
-/* Landscape phone race HUD: a clear centre, thumbs on the corners. */
-@media (pointer: coarse) and (max-height: 600px) {
-  body.racing .topbar,
-  .touch-device .classification,
-  .touch-device .damage-meter,
-  .touch-device .map-wrap,
-  .touch-device .keyboard-help,
-  .touch-device .nitro-cluster span,
-  .touch-device #drive-status,
-  .touch-device #rpm-text,
-  .touch-device .race-actions button span {
-    display: none !important;
+.touch-controls button {
+  min-width: clamp(58px, 9.5vw, 104px);
+  height: clamp(66px, 17vh, 102px);
+  border: 1px solid #ffffff74;
+  background: #12192380;
+  border-radius: 15px;
+  touch-action: none;
+  font: var(--title);
+  font-size: 14px;
+}
+.touch-controls button[data-drive='left'],
+.touch-controls button[data-drive='right'] {
+  font-size: 30px;
+}
+.touch-controls button[data-drive='nitro'] {
+  background: #167fcac4;
+}
+.touch-controls button.pressed {
+  background: var(--accent);
+  color: #100f0e;
+}
+.touch-special {
+  position: absolute;
+  right: 0;
+  bottom: calc(clamp(66px, 17vh, 102px) + 9px);
+}
+.touch-special button {
+  height: clamp(44px, 11vh, 70px);
+}
+.touch-device .speed-cluster {
+  right: 50%;
+  bottom: 20px;
+  transform: translateX(50%);
+}
+.touch-device .nitro-cluster {
+  width: clamp(105px, 18vw, 210px);
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+.touch-device .nitro-cluster > div:first-child,
+.touch-device .speed-cluster .dial,
+.touch-device .damage-meter,
+.touch-device .classification {
+  display: none;
+}
+.touch-device .map-wrap {
+  bottom: calc(22px + clamp(66px, 17vh, 102px));
+}
+.touch-device .map-wrap > span {
+  display: none;
+}
+@media (orientation: portrait) {
+  .touch-device #rotate-hint {
+    display: none;
   }
-  .touch-device .race-top {
-    top: 10px !important;
-    left: max(14px, env(safe-area-inset-left)) !important;
-    right: max(14px, env(safe-area-inset-right)) !important;
-  }
-  .touch-device .position b {
-    font-size: 40px !important;
-  }
-  .touch-device .race-timing b {
-    font-size: 20px !important;
-  }
-  .touch-device .race-actions {
-    top: 10px !important;
-    bottom: auto !important;
-    left: 50% !important;
-    right: auto !important;
-    transform: translateX(-50%);
-    gap: 6px !important;
-  }
-  .touch-device .race-actions button {
-    padding: 8px 10px !important;
-    font-size: 9px !important;
-  }
-  /* Speed and nitro sit low in the middle, between the two thumb clusters. */
   .touch-device .speed-cluster {
-    left: 50% !important;
-    right: auto !important;
-    bottom: 34px !important;
-    transform: translateX(-50%);
-    width: 190px !important;
-  }
-  .touch-device .speed b {
-    font-size: 40px !important;
-  }
-  .touch-device .gear b {
-    font-size: 24px !important;
+    bottom: calc(10vh + 65px);
+    right: var(--pad);
+    transform: none;
   }
   .touch-device .nitro-cluster {
-    bottom: 14px !important;
-    width: 190px !important;
+    bottom: calc(10vh + 43px);
+    right: var(--pad);
+    left: auto;
+    transform: none;
+    width: var(--radius);
   }
-  .touch-device .touch-controls {
-    left: max(14px, env(safe-area-inset-left)) !important;
-    right: max(14px, env(safe-area-inset-right)) !important;
-    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  .touch-device .map-wrap {
+    bottom: calc(10vh + 50px);
   }
-  .touch-device .touch-controls button {
-    height: 74px !important;
-    min-width: 74px !important;
-    border-radius: 16px !important;
+  .touch-device .touch-special {
+    position: static;
+    gap: 4px;
   }
-  /* Nitro and handbrake float above the pedals on the right thumb's reach. */
-  .touch-device .touch-controls .touch-special {
-    position: absolute !important;
-    right: 0;
-    bottom: 86px;
-    display: flex !important;
-    flex-direction: row !important;
-    gap: 9px;
+  .touch-controls button {
+    min-width: 13vw;
+    height: 9vh;
+    font-size: 11px;
   }
-  .touch-device .touch-controls .touch-special button {
-    height: 56px !important;
-    min-width: 74px !important;
-  }
-  .touch-device .touch-controls .touch-special button[data-drive='nitro'] {
-    background: #1d78c9d9 !important;
-    color: #fff !important;
-  }
-  .touch-device #commentary {
-    top: 58px;
-  }
-  .touch-device #commentary p {
-    font-size: 15px;
-  }
-  .touch-device #notice {
-    top: 48px !important;
-  }
-  .touch-device #countdown {
-    top: 18% !important;
-    font-size: 92px !important;
-  }
-  .touch-device footer {
-    display: none !important;
+  .touch-controls > div {
+    gap: 4px;
   }
 }

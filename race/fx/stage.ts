@@ -13,6 +13,7 @@ export function createStage(
 ) {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
+    alpha: true,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -40,15 +41,23 @@ export function createStage(
   controls.autoRotateSpeed = 1.25;
   controls.enablePan = false;
   const garageScene = new THREE.Scene();
-  garageScene.background = new THREE.Color(0x101820);
-  garageScene.fog = new THREE.Fog(0x101820, 20, 60);
-  const { shadow: garageShadow, polished } = showroom(
-    garageScene,
-    renderer,
-    circuit.theme,
-    invalidateGarage,
-  );
+
+  const {
+    shadow: garageShadow,
+    polished,
+    selectLocation,
+  } = showroom(garageScene, renderer, circuit.theme, invalidateGarage);
   const bayCamera = garageCamera(camera, controls);
 
-  return { renderer, finishPass, camera, controls, garageScene, garageShadow, polished, bayCamera };
+  return {
+    renderer,
+    finishPass,
+    camera,
+    controls,
+    garageScene,
+    garageShadow,
+    polished,
+    bayCamera,
+    selectLocation,
+  };
 }

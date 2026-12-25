@@ -26,20 +26,26 @@ export function createDisplay(options: DisplayOptions) {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     if (options.inGarage()) {
-      const portrait = innerWidth < 760 && innerHeight > innerWidth;
+      const portrait = innerHeight >= innerWidth;
+      const editing = !document.getElementById('workshop')!.hidden;
       const compact = innerHeight <= 560 && !portrait;
       const aspect = innerWidth / innerHeight;
       camera.fov = THREE.MathUtils.radToDeg(
         2 *
-          Math.atan((portrait ? 0.394 : compact ? 0.75 : Math.max(0.55, aspect * 0.325)) / aspect),
+          Math.atan(
+            (portrait
+              ? Math.max(0.375, 0.566 * aspect)
+              : Math.max(0.58, Math.min(0.87, aspect * (editing ? 0.306 : 0.315)))) / aspect,
+          ),
       );
       camera.updateProjectionMatrix();
       controls.target.set(0, 0.73, 0);
       camera.setViewOffset(
         innerWidth,
         innerHeight,
-        portrait ? 0 : -innerWidth * (compact ? 0.183 : 0.156),
-        innerHeight * (portrait ? 0.26 : compact ? 0.15 : 0.104),
+        portrait ? 0 : -innerWidth * (editing ? 0.166 : 0.155),
+        innerHeight *
+          (portrait ? (editing ? 0.274 : 0.211) : compact ? 0.105 : editing ? 0.099 : 0.067),
         innerWidth,
         innerHeight,
       );

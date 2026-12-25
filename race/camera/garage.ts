@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const shots = {
-  front: [0.91, 1.42, 7.55],
+  front: [0.83, 1.2, 7.55],
   side: [Math.PI / 2, 1.08, 8.05],
   rear: [2.35, 1.29, 7.72],
 };

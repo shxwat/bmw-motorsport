@@ -157,11 +157,11 @@ const finishes = {
     clearcoatRoughness: 0.18,
   },
   metallic: {
-    metalness: 0.5,
+    metalness: 0.62,
     envMapIntensity: 0.65,
-    roughness: 0.32,
+    roughness: 0.21,
     clearcoat: 1,
-    clearcoatRoughness: 0.12,
+    clearcoatRoughness: 0.065,
   },
   matte: {
     metalness: 0.18,
@@ -181,7 +181,12 @@ export function preparePaint(root: THREE.Object3D) {
     const material = node.material;
     if (!material.transparent && material.clearcoat > 0 && material.userData.racePaint !== false) {
       panels.add(material);
-    } else if (material.transparent && material.opacity < 0.8 && material.emissive.getHex() === 0) {
+    } else if (
+      !/headlight51/i.test(material.name) &&
+      material.transparent &&
+      material.opacity < 0.8 &&
+      material.emissive.getHex() === 0
+    ) {
       material.color.set(0x111820);
       material.opacity = 0.6;
       material.roughness = 0.045;

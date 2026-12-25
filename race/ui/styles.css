@@ -1,18 +1,17 @@
 @import '@fontsource/barlow/latin-500.css';
 @import '@fontsource/barlow/latin-700.css';
+@import '@fontsource/barlow/latin-800-italic.css';
 @import '@fontsource/barlow-condensed/latin-600.css';
 @import '@fontsource/barlow-condensed/latin-800-italic.css';
 
 @import './styles/base.css';
-@import './styles/race-layout.css';
-@import './styles/breakpoints.css';
-@import './styles/starting-grid.css';
-@import './styles/instruments.css';
-@import './styles/effects.css';
-@import './styles/touch.css';
+@import './styles/hub.css';
 @import './styles/garage.css';
-@import './styles/dialogs.css';
-@import './styles/race-theme.css';
-@import './styles/responsive.css';
-@import './styles/timing-and-loading.css';
+@import './styles/swatches.css';
 @import './styles/customization.css';
+@import './styles/dialogs.css';
+@import './styles/results.css';
+@import './styles/race-layout.css';
+@import './styles/starting-grid.css';
+@import './styles/stunts.css';
+@import './styles/touch.css';

@@ -41,6 +41,7 @@ try {
   const requestsAtReady = modelRequests.length;
   await page.addStyleTag({ content: '#bench {display:none}' });
   // One animation frame after each switch includes GPU work, not merely handler time.
+  await page.locator('#garage-tab').click();
   const frames = [];
   const collectionIds = await page
     .locator('[data-car-model]')
@@ -104,20 +105,38 @@ try {
   await page.locator('.paint[title="Alpine White"]').click();
   await page.locator('[data-car-model="m5"]').click();
   await page.locator('.paint[title="São Paulo Yellow"]').click();
+  await page.locator('#customize').click();
+  await page.locator('#driver-tag').fill('shxwat');
+  assert.equal(await page.inputValue('#driver-tag'), 'SHXWAT');
+  await page.locator('#customize').click();
   await page.reload();
+  await page.waitForFunction(() => window.__raceQA?.loading.firstCarMs > 0);
+  assert.equal(await page.evaluate(() => window.__raceQA.carModel), 'm5');
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  await page.locator('#garage-tab').click();
+  assert.equal(await page.evaluate(() => window.__raceQA.carModel), 'm5');
+  await page.locator('[data-car-model="m4"]').click();
+  assert.notEqual(await page.inputValue('#driver-tag'), 'SHXWAT');
   assert.equal(await page.locator('.paint.active').getAttribute('title'), 'Alpine White');
   await page.locator('[data-car-model="m5"]').click();
+  assert.equal(await page.inputValue('#driver-tag'), 'SHXWAT');
   assert.equal(await page.locator('.paint.active').getAttribute('title'), 'São Paulo Yellow');
-  // Changing tracks rebuilds the world. The new document must restore the entire selection.
+  // Switching venues keeps the same renderer and the entire build.
   await page.locator('.tune').nth(1).click();
   await page.locator('[data-livery="side"]').click();
+  await page.locator('#to-grid').click();
+  await page.evaluate(() => {
+    window.__garageSession = true;
+  });
   await page.locator('#route').click();
   await page.locator('[data-race-mode="gp"]').click();
+  await page.locator('#events .apply').click();
   await page.locator('[data-circuit="city"]').click();
   await page.waitForURL((url) => url.searchParams.get('track') === 'city');
   await page.locator('#showcase:enabled').waitFor({ timeout: 60000 });
-  assert.equal(await page.locator('#events').isVisible(), true);
+  assert.equal(await page.evaluate(() => window.__garageSession), true);
+  assert.equal(await page.locator('#events').isVisible(), false);
+  await page.locator('#route').click();
   assert.equal(await page.locator('[data-race-mode="gp"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('[data-race-mode="stunt"]').count(), 0);
   await page.locator('#events .apply').click();
@@ -156,11 +175,18 @@ try {
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mobile.goto(url, { waitUntil: 'domcontentloaded' });
   await mobile.locator('#showcase:enabled').waitFor({ timeout: 60000 });
+  for (const id of ['#start', '#showcase', '#circuits']) {
+    const bounds = await mobile.locator(id).boundingBox();
+    assert.ok(
+      bounds && bounds.y >= 0 && bounds.y + bounds.height <= 845 && bounds.x + bounds.width <= 391,
+    );
+  }
+  await mobile.locator('#garage-tab').click();
   await mobile.locator('[data-car-model="gtr"]').click();
   await mobile.waitForFunction(() => window.__raceQA?.carModel === 'gtr');
   await mobile.addStyleTag({ content: '#bench {display:none}' });
   const mobileControls = await mobile
-    .locator('#car-models, #start, #showcase')
+    .locator('#car-models, #to-grid, #rev')
     .evaluateAll((controls) =>
       controls.map((control) => {
         const box = control.getBoundingClientRect();

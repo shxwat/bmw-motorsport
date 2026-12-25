@@ -100,8 +100,9 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
   const sport = resolve(fxaa),
     cinematic = resolve(smaa);
   composer.addPass(render);
-  const road = wet ? wetRoadPass(initialCamera) : undefined;
-  if (road) composer.addPass(road.pass);
+  const road = wetRoadPass(initialCamera);
+  composer.addPass(road.pass);
+  road.pass.enabled = wet;
   composer.addPass(bloomPass);
   composer.addPass(new EffectPass(initialCamera, motion));
   composer.addPass(sport);
@@ -115,9 +116,12 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer, wet = false) {
     ratio = 0;
   const size = new THREE.Vector2();
   return {
+    setWet(enabled: boolean) {
+      wet = enabled;
+    },
     setQuality(tier: QualityTier) {
       uniforms.get('occlude')!.value = tier === 'low' ? 0 : tier === 'sport' ? 0.7 : 1;
-      if (road) road.pass.enabled = tier !== 'low';
+      road.pass.enabled = wet && tier !== 'low';
       bloomPass.enabled = tier !== 'low';
       bloom.resolution.scale = tier === 'high' ? 0.65 : tier === 'sport' ? 0.33 : 0.45;
       // Sport resolves edges in the colour pass, saving SMAA edge and weight buffers.

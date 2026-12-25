@@ -1,3 +1,6 @@
+import { createRadar } from './radar.ts';
+import { cornerAdvice, surveyCorners } from '../modes/corner-guide.ts';
+import type { CircuitTheme } from '../track/circuits.ts';
 import { element as $ } from './dom.ts';
 import type { RaceMode } from '../modes/config.ts';
 import type { Track } from '../track/path.ts';
@@ -19,54 +22,29 @@ interface HudFrame {
   raceMode: RaceMode;
   score: number;
   redline: number;
+  grip: number;
+  coach: boolean;
+  trialDelta?: number;
 }
 /** Cached road map and rate-limited DOM updates, isolated from physics and rendering. */
-export function createHud(track: Track) {
-  const map = $<HTMLCanvasElement>('map'),
-    mapCtx = map.getContext('2d')!;
-  const minX = Math.min(...track.samples.map((q) => q.p.x)),
-    maxX = Math.max(...track.samples.map((q) => q.p.x)),
-    minZ = Math.min(...track.samples.map((q) => q.p.z)),
-    maxZ = Math.max(...track.samples.map((q) => q.p.z));
-  const mapScale = Math.min(170 / (maxX - minX), 155 / (maxZ - minZ));
-  function mapPoint(x: number, z: number) {
-    return [120 + (x - (minX + maxX) / 2) * mapScale, 100 + (z - (minZ + maxZ) / 2) * mapScale];
-  }
-  const mapBase = document.createElement('canvas');
-  mapBase.width = 240;
-  mapBase.height = 200;
-  const baseMapCtx = mapBase.getContext('2d')!;
-  baseMapCtx.clearRect(0, 0, 240, 200);
-  baseMapCtx.lineJoin = 'round';
-  baseMapCtx.beginPath();
-  track.samples.forEach((q, i) => {
-    const [x, y] = mapPoint(q.p.x, q.p.z);
-    if (i === 0) baseMapCtx.moveTo(x, y);
-    else baseMapCtx.lineTo(x, y);
-  });
-  baseMapCtx.closePath();
-  baseMapCtx.strokeStyle = '#16252bd9';
-  baseMapCtx.lineWidth = 11;
-  baseMapCtx.stroke();
-  baseMapCtx.strokeStyle = '#bdccc977';
-  baseMapCtx.lineWidth = 3;
-  baseMapCtx.stroke();
-  function drawMap(state: VehicleState, rivals: HudRival[]) {
-    mapCtx.clearRect(0, 0, 240, 200);
-    mapCtx.drawImage(mapBase, 0, 0);
-    const dot = (x: number, z: number, color: string, r: number) => {
-      const [mx, my] = mapPoint(x, z);
-      mapCtx.beginPath();
-      mapCtx.arc(mx, my, r, 0, Math.PI * 2);
-      mapCtx.fillStyle = color;
-      mapCtx.fill();
-    };
-    rivals.forEach((r) => dot(r.root.position.x, r.root.position.z, '#ecb397', 3));
-    dot(state.x, state.z, '#d5ff63', 5);
-    const [sx, sy] = mapPoint(0, 0);
-    mapCtx.fillStyle = '#fff';
-    mapCtx.fillRect(sx - 3, sy - 1, 6, 2);
-  }
+export function createHud(track: Track, theme: CircuitTheme) {
+  const drawMap = createRadar($<HTMLCanvasElement>('map'), track);
+  const corners = surveyCorners(track, theme);
+  const ticks = Array.from({ length: 53 }, (_, i) => {
+    const a = (i * 5 * Math.PI) / 180,
+      inner = i % 4 === 0 ? 81 : 86;
+    return (
+      'M' +
+      (110 + 89 * Math.cos(a)) +
+      ' ' +
+      (110 + 89 * Math.sin(a)) +
+      'L' +
+      (110 + inner * Math.cos(a)) +
+      ' ' +
+      (110 + inner * Math.sin(a))
+    );
+  }).join(' ');
+  $('gauge-ticks').setAttribute('d', ticks);
   let hudTimer = 0;
   const classification = $('classification');
   const rows = new Map<string, { root: HTMLDivElement; rank: HTMLElement; gap: HTMLElement }>();
@@ -81,13 +59,23 @@ export function createHud(track: Track) {
       const stunt = raceMode.seconds > 0;
       let lastPlace: number | undefined;
       hudTimer += dt;
-      if (hudTimer > 0.075) {
+      if (hudTimer >= 0.05) {
         hudTimer = 0;
         $('speed').textContent = String(Math.round(Math.abs(state.speed) * 3.6)).padStart(3, '0');
         $('gear').textContent = state.gear < 0 ? 'R' : String(state.gear);
-        $('rpm').style.width = `${Math.min(100, (state.rpm / frame.redline) * 100)}%`;
+        $('rpm').setAttribute(
+          'stroke-dasharray',
+          Math.round(Math.min(1, state.rpm / frame.redline) * 260) + ' 360',
+        );
         $('rpm-text').textContent = `${Math.round(state.rpm)} RPM`;
         $('timer').textContent = formatTime(stunt ? Math.max(0, raceMode.seconds - time) : time);
+        if (raceMode.id === 'trial') {
+          const gap = frame.trialDelta;
+          const delta = $('trial-delta');
+          delta.textContent =
+            gap === undefined ? 'FIRST RUN' : (gap > 0 ? '+' : '') + gap.toFixed(2) + ' s';
+          delta.classList.toggle('ahead', gap !== undefined && gap <= 0);
+        }
         $('lap-label').textContent = stunt ? 'SCORE' : 'LAP';
         $('timer-label').textContent = stunt ? 'TIME LEFT' : 'RACE TIME';
         html(
@@ -144,8 +132,8 @@ export function createHud(track: Track) {
             row = { root, rank, gap };
             rows.set(r.name, row);
           }
-          const first = Math.max(0, Math.min(order.length - 5, lastPlace - 3));
-          row.root.hidden = i < first || i >= first + 5;
+          const first = Math.max(0, Math.min(order.length - 3, lastPlace - 2));
+          row.root.hidden = i < first || i >= first + 3;
           const rank = String(i + 1),
             gap = stunt
               ? `${r.score.toLocaleString()} PTS`
@@ -173,7 +161,21 @@ export function createHud(track: Track) {
         $('damage-meter').classList.toggle('critical', state.damage > 0.65);
         $('rpm-text').classList.toggle('shift', state.rpm > frame.redline * 0.91);
         $('rpm').classList.toggle('shift', state.rpm > frame.redline * 0.91);
-        drawMap(state, rivals);
+        const near = drawMap(state, rivals);
+        $('near-left').hidden = !near.left;
+        $('near-right').hidden = !near.right;
+        const advice =
+          frame.coach && mode === 'racing' && state.speed > 6 && !stunt
+            ? cornerAdvice(corners, track.length, progress.progress, state.speed, frame.grip)
+            : undefined;
+        const corner = $('corner');
+        corner.hidden = !advice;
+        if (advice) {
+          corner.classList.toggle('left', advice.direction === 'left');
+          corner.classList.toggle('brake', advice.brake);
+          $('corner-range').textContent = advice.brake ? 'BRAKE' : advice.metres + ' m';
+          $('corner-speed').textContent = advice.kph + ' KM/H';
+        }
       }
       return lastPlace;
     },

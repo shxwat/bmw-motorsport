@@ -49,6 +49,7 @@ export function surfaceMap<K extends SurfaceSet | keyof ExtraMaps>(
     // Repeat views share the image source but need their own version bump once it arrives.
     texture = loader.load(`/textures/pbr/${key}.webp`, (loaded) => {
       views.get(key)!.forEach((v) => (v.needsUpdate = true));
+      views.delete(key);
       uploads.push(loaded);
       if (uploader && uploads.length === 1) requestAnimationFrame(pump);
     });
@@ -76,7 +77,7 @@ export function surfaceMaterial(set: SurfaceSet, options: SurfaceOptions = {}) {
     const t = base.clone();
     t.repeat.set(...options.repeat);
     if (base.image) t.needsUpdate = true;
-    views.get(`${set}_${map}`)!.push(t);
+    else views.get(`${set}_${map}`)?.push(t);
     return t;
   };
   const arm = view('arm');

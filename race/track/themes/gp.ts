@@ -17,6 +17,7 @@ export function raceFacilities({ scene, track, random, ground }: ThemeContext) {
     roughness: 0.63,
   });
   const lights = new THREE.MeshStandardMaterial({ color: 0xdde4dd, metalness: 0.3 });
+  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(5.8, 5.9, 6.1) });
   const glass = new THREE.MeshStandardMaterial({
     color: 0x38555f,
     roughness: 0.13,
@@ -78,7 +79,7 @@ export function raceFacilities({ scene, track, random, ground }: ThemeContext) {
     batch.box(dark, at(d, x, 15), 3.1, 1.5, 0.35, yaw);
     for (let i = -2; i <= 2; i++)
       for (const h of [14.66, 15.32])
-        batch.box(lights, at(d - 0.22, x + i * 0.59, h), 0.49, 0.51, 0.14, yaw);
+        batch.box(lamp, at(d - 0.22, x + i * 0.59, h), 0.49, 0.51, 0.14, yaw);
     if (random() < 0.53) {
       batch.box(cement, at(d + 5, x, 1), 3.6, 3.7, 6, yaw);
       batch.box(glass, at(d + 5, x, 3.62), 3.6, 1.55, 6, yaw);

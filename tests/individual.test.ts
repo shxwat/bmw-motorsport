@@ -66,3 +66,11 @@ test('Sport bounds Retina race pixels while preserving garage and manual High re
   assert.ok(renderScale('sport', width, height, 2, false) ** 2 * width * height < 1e6);
   assert.equal(renderScale('sport', 800, 600, 2, false), 1);
 });
+
+test('custom rear plates are bounded and old saves retain the factory plate', () => {
+  assert.equal(readBuild({ tag: 'M POWER' }).tag, 'M POWER');
+  assert.equal(readBuild({ tag: '123456789' }).tag, undefined);
+  assert.equal(readBuild({ tag: '<bad>' }).tag, undefined);
+  assert.equal(readBuild({ tag: '   ' }).tag, undefined);
+  assert.equal(readBuild({}).tag, undefined);
+});

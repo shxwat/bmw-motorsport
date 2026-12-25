@@ -1,3 +1,4 @@
+import { fitRunningLights } from '../vehicle/trim.ts';
 import * as THREE from 'three';
 import { resetWheel } from '../../src/wheel-motion.ts';
 import { createExhaust } from '../fx/exhaust.ts';
@@ -59,6 +60,7 @@ export async function prepareRivals(
       detail: await prepareDetail(clone),
       exhaust: createExhaust(clone, model.exhaust, -1),
     });
+    fitRunningLights(model);
     await nextFrame();
   }
   return rivals;
@@ -71,6 +73,10 @@ export function bindRivals(
   track: Track,
 ) {
   return ready.map((r, i) => {
+    // The last race may have culled this shared model at the finish.
+    r.root.visible = true;
+    r.detail(0, 32);
+    for (const mesh of r.shadowMeshes) mesh.castShadow = true;
     const physical = dynamics.addCar(i + 1, r.mounts);
     configureChassis(physical, r.modelId, r.mounts);
     return { ...r, physical, lap: new LapProgress(track.length, 0) };

@@ -17,7 +17,7 @@
 }
 #customize svg,
 #customize b {
-  color: var(--lime);
+  color: var(--accent);
 }
 #customize b {
   margin-left: auto;
@@ -25,10 +25,10 @@
 }
 #garage #customize:hover,
 #customize[aria-expanded='true'] {
-  border-color: var(--lime);
+  border-color: var(--accent);
 }
 #garage .editing #customize {
-  background: var(--lime);
+  background: var(--accent);
   color: #11151a;
 }
 .editing #customize :is(svg, b) {
@@ -68,9 +68,9 @@
   display: none;
 }
 #individual .segments button.active {
-  border-color: var(--lime);
-  color: var(--lime);
-  background: #dfff4212;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #ff602a20;
 }
 #individual input[type='color'] {
   width: 28px;
@@ -87,7 +87,7 @@
   flex: 3;
 }
 #digits {
-  color: var(--lime);
+  color: var(--accent);
 }
 #digits input {
   width: 2.1em;
@@ -126,7 +126,7 @@
   box-shadow: inset 0 0 0 1px #ffffff5c;
 }
 #rim-choice button.active {
-  outline: 2px solid var(--lime);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 #garage #reset-individual {
@@ -139,23 +139,26 @@
   text-underline-offset: 3px;
 }
 #garage #reset-individual:hover {
-  color: var(--lime);
+  color: var(--accent);
 }
-@media (min-width: 760px) and (min-height: 561px) {
-  .build {
-    max-height: calc(100dvh - var(--bar) - var(--dock) - var(--rail) - 7vh);
-    overflow: auto;
-    scrollbar-width: thin;
-    padding: 6px;
-  }
-  #car-name {
-    font-size: min(5vw, 7vh);
-    margin: 1.25vh 0 1.65vh;
-  }
-  #tunes {
-    margin: 1.5vh 0 1.7vh;
-  }
-  .build .finish-picker {
-    margin: 1.5vh 0 0.85vh;
-  }
+#individual label.tag-label {
+  margin-top: 1.2vh;
+  justify-content: space-between;
+  padding: 0 11px;
+  gap: 4px;
+}
+#driver-tag {
+  width: 11ch;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #fff;
+  text-align: right;
+  font:
+    700 15px Barlow,
+    sans-serif;
+  letter-spacing: 0.11em;
+}
+#driver-tag::placeholder {
+  color: #d8dce2;
 }

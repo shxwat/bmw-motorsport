@@ -19,6 +19,7 @@ interface CameraFrame {
   air?: number;
   lateralG?: number;
   verticalSpeed?: number;
+  motion?: boolean;
 }
 /** Velocity-fed spring camera; physical chassis pose remains the anchor. */
 export function createRaceCamera(
@@ -40,11 +41,15 @@ export function createRaceCamera(
     airBlend = 0,
     lean = 0,
     surge = 0,
-    grade = 0;
+    grade = 0,
+    viewIndex = 0;
   function snap(car: THREE.Object3D, state: VehicleState) {
     cameraYaw = state.yaw;
     airBlend = lean = surge = grade = 0;
+    viewIndex = 0;
     velocity.set(0, 0, 0);
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
     const f = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
     camera.position
       .copy(car.position)
@@ -60,6 +65,11 @@ export function createRaceCamera(
     snap,
     update(frame: CameraFrame, dt: number) {
       const { mode, introTime, car, yaw, state, view, rivals, road } = frame;
+      const motion = frame.motion !== false;
+      const speed = Math.abs(state.speed);
+      const rush = THREE.MathUtils.smoothstep(speed, 3, 41);
+      // A narrow phone needs a longer boom to fit the rear axle.
+      const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.55, 1.25);
       elapsed += dt;
       let impact = frame.impact;
       if (mode === 'intro') {
@@ -73,8 +83,12 @@ export function createRaceCamera(
         if (shot.label && $('intro-title').textContent !== shot.label)
           $('intro-title').textContent = shot.label;
       } else {
-        // Position and look target both damp independently of refresh rate.
-        cameraYaw = interpolateHeading(cameraYaw, yaw, 1 - Math.exp(-6 * dt));
+        // Keep a little of the travel direction in a slide. At normal slip the
+        // body leads the shot, so a brief steering correction reads immediately.
+        const headingYaw = Math.atan2(-state.vx, -state.vz);
+        const drift = state.speed > 6 ? THREE.MathUtils.smoothstep(state.slip, 0.6, 5) : 0;
+        const headingTarget = interpolateHeading(yaw, headingYaw, 0.38 * drift);
+        cameraYaw = interpolateHeading(cameraYaw, headingTarget, 1 - Math.exp(-13 * dt));
         cameraForward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
         forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
         // Ease into the actual corner load, including slides with opposite lock.
@@ -96,11 +110,16 @@ export function createRaceCamera(
         grade = THREE.MathUtils.damp(grade, slope, 8, dt);
         desired.copy(car.position);
         look.copy(car.position);
-        if (view === 1) {
-          desired.addScaledVector(forward, 1.05);
-          desired.y += 1.22;
+        if (view === 3) {
+          desired.addScaledVector(forward, -2.25);
+          desired.y += 1.45 - 2.25 * grade;
+          look.addScaledVector(forward, -28);
+          look.y += 0.45 - 28 * grade;
+        } else if (view === 1) {
+          desired.addScaledVector(forward, 0.74);
+          desired.y += 1.13 + (motion ? 0.025 * surge : 0);
           look.addScaledVector(forward, 45);
-          look.y += 1 + grade * 45;
+          look.y += -0.35 + grade * 45;
         } else if (view === 2) {
           desired
             .addScaledVector(cameraForward, -6.1)
@@ -110,19 +129,24 @@ export function createRaceCamera(
           look.y += 0.65;
         } else {
           airBlend = THREE.MathUtils.damp(airBlend, frame.air ?? 0, frame.air ? 2.2 : 4, dt);
-          const setback = 5.95 + state.boost * 0.65 + airBlend * 2.2 + surge * 0.17;
+          const setback =
+            6.15 -
+            0.99 * rush +
+            2.35 * portrait +
+            airBlend * 1.39 +
+            (motion ? 0.27 * state.boost + 0.115 * surge : 0);
           desired.addScaledVector(cameraForward, -setback);
           desired.y -= grade * setback * (1 - airBlend);
-          desired.y -= surge * 0.1;
-          desired.y += 1.79 + Math.abs(state.speed) * 0.0015 + airBlend * 1.1;
-          look.addScaledVector(forward, 3.5 + Math.min(2, Math.abs(state.speed) * 0.04));
-          const preview = THREE.MathUtils.smoothstep(Math.abs(state.speed), 6, 25);
+          desired.y -= motion ? surge * 0.09 : 0;
+          desired.y += 1.85 - rush * 0.17 + airBlend * 1.05 + 0.54 * portrait;
+          const ahead = 3.5 + 2.45 * rush;
+          look.addScaledVector(forward, ahead);
+          const preview = motion ? THREE.MathUtils.smoothstep(speed, 6, 25) : 0;
           look.x += forward.z * lean * 0.42 * preview;
           look.z -= forward.x * lean * 0.42 * preview;
-          look.y +=
-            0.55 + grade * (3.5 + Math.min(2, Math.abs(state.speed) * 0.04)) * (1 - airBlend);
+          look.y += 0.7 + 0.08 * rush + grade * ahead * (1 - airBlend);
         }
-        if (view !== 1) {
+        if (view !== 1 && view !== 3) {
           for (const r of rivals) {
             if (!r.root.visible) continue;
             const clearance = r.root.position.y + 1.72;
@@ -147,16 +171,23 @@ export function createRaceCamera(
           (frame.air ? (frame.verticalSpeed ?? 0) : grade * state.speed) * scale,
           state.vz * scale,
         );
-        if (view === 1) {
+        if (view !== viewIndex) {
+          viewIndex = view;
+          cameraLook.copy(look);
           springPosition.copy(desired);
           velocity.copy(targetVelocity);
-        } else springFollow(springPosition, velocity, desired, targetVelocity, dt, 10);
+        }
+        if (view === 1 || view === 3) {
+          springPosition.copy(desired);
+          velocity.copy(targetVelocity);
+        } else
+          springFollow(springPosition, velocity, desired, targetVelocity, dt, view === 2 ? 12 : 19);
         // Shake belongs to the rendered pose only, never to the next spring step.
         camera.position.copy(springPosition);
         cameraLook.addScaledVector(targetVelocity, dt);
-        cameraLook.lerp(look, 1 - Math.exp(-(view === 1 ? 24 : 9) * dt));
+        cameraLook.lerp(look, 1 - Math.exp(-(view === 1 ? 31 : 18) * dt));
         cameraLook.y = THREE.MathUtils.damp(cameraLook.y, look.y, 16, dt);
-        if (view !== 1) {
+        if (view !== 1 && view !== 3) {
           for (const r of rivals) {
             if (
               r.root.visible &&
@@ -168,20 +199,22 @@ export function createRaceCamera(
               camera.position.y = Math.max(camera.position.y, r.root.position.y + 1.72);
           }
         }
-        const shake = state.boost * 0.008 + impact * 0.16;
+        const shake = motion ? state.boost * 0.006 + impact * 0.105 : 0;
         camera.position.x += Math.sin(elapsed * 83) * shake;
         camera.position.y += Math.sin(elapsed * 107) * shake * 0.65;
-        camera.position.addScaledVector(forward, -impact * 0.5);
+        if (motion) camera.position.addScaledVector(forward, -impact * 0.31);
         impact *= Math.exp(-9 * dt);
         camera.lookAt(cameraLook);
-        if (view === 0) camera.rotateZ(-lean * 0.012);
+        if (motion && view === 0) camera.rotateZ(-lean * 0.016);
         camera.fov = THREE.MathUtils.damp(
           camera.fov,
-          view === 1
-            ? 76
+          view === 1 || view === 3
+            ? 71
             : view === 2
               ? 64
-              : speedFov(state.speed, state.boost) + impact * 8 + airBlend * 6,
+              : 58 +
+                (motion ? (speedFov(state.speed, state.boost) - 60) * 0.59 + impact * 4 : 2) +
+                airBlend * 5,
           7,
           dt,
         );

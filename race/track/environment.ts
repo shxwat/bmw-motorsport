@@ -3,7 +3,6 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 export async function loadCircuitEnvironment(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  sky: THREE.Object3D,
   file = 'kloppenheim_06_puresky_1k.hdr',
 ) {
   const hdr = await new RGBELoader().loadAsync(`/environments/${file}`);
@@ -14,13 +13,14 @@ export async function loadCircuitEnvironment(
   pmrem.dispose();
   scene.environment = environment.texture;
   scene.environmentIntensity = 0.64;
-  scene.background = hdr;
-  scene.backgroundBlurriness = 0.02;
-  scene.backgroundIntensity = 0.8;
-  sky.visible = false;
+  // The skyline mesh provides the visible sky. Keep only the filtered
+  // radiance map after processing the HDR for bodywork and road reflections.
+  hdr.dispose();
   return environment;
 }
-const lightRight = new THREE.Vector3(),
+const vertical = new THREE.Vector3(0, 1, 0),
+  direction = new THREE.Vector3(),
+  lightRight = new THREE.Vector3(),
   lightUp = new THREE.Vector3(),
   anchor = new THREE.Vector3();
 /** Snap in the shadow camera's basis, rather than jumping the light along world-space grid cells. */
@@ -29,8 +29,8 @@ export function followShadow(
   offset: THREE.Vector3,
   position: THREE.Vector3,
 ) {
-  const direction = offset.clone().normalize();
-  lightRight.crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+  direction.copy(offset).normalize();
+  lightRight.crossVectors(vertical, direction).normalize();
   lightUp.crossVectors(direction, lightRight).normalize();
   const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
   anchor.copy(position);

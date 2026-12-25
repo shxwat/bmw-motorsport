@@ -1,0 +1,607 @@
+.topbar,
+.pit-nav,
+.topright,
+.track-info,
+.actions,
+.section-head,
+.current-car {
+  display: flex;
+  align-items: center;
+}
+.topbar {
+  position: fixed;
+  z-index: 3;
+  top: env(safe-area-inset-top);
+  left: var(--edge);
+  right: var(--edge);
+  height: var(--top);
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff26;
+}
+.pit-nav {
+  gap: clamp(32px, 4vw, 84px);
+  height: 100%;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pit-nav button,
+.section-head,
+#route,
+#showcase,
+.venue-length,
+.event-id,
+.track-info,
+.current-car {
+  font-size: clamp(12px, 1vw, 18px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+}
+.pit-nav button {
+  height: 100%;
+  color: #c8c8c9;
+  position: relative;
+}
+.pit-nav button:hover,
+.pit-nav [aria-current='page'] {
+  color: white;
+}
+.pit-nav [aria-current='page']:after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: -7px;
+  right: -7px;
+  height: 3px;
+  background: var(--accent);
+  transform: skewX(-26deg);
+}
+.topright {
+  gap: clamp(12px, 1.5vw, 31px);
+}
+.tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  font-size: clamp(21px, 1.63vw, 31px);
+}
+.tool:hover,
+#showcase:hover,
+#trophy:hover,
+.current-car button:hover {
+  color: var(--accent);
+}
+#sound:not(.muted) [data-icon='mute'],
+#sound.muted [data-icon='volume'] {
+  display: none;
+}
+#garage:before {
+  content: '';
+  background:
+    linear-gradient(0deg, #070a0f 1%, #080b0ff5 13%, #080b0fb3 24%, transparent 39%),
+    linear-gradient(90deg, #06080ef2, #080b10cc 14%, #080b1066 35%, transparent 57%),
+    linear-gradient(180deg, #020407bf, #090c1111 24%, transparent 37%);
+  pointer-events: none;
+}
+.brief,
+.build {
+  position: absolute;
+  left: var(--edge);
+  top: 42.5%;
+  transform: translateY(-50%);
+}
+#route {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: clamp(13px, 1.05vw, 20px);
+  padding: 10px 0;
+  letter-spacing: 0.15em;
+}
+#route i:first-child {
+  color: var(--accent);
+  font-size: 1.55em;
+}
+#route i:last-child {
+  font-size: 1.05em;
+}
+#route:hover {
+  color: var(--accent);
+}
+#venue {
+  font: var(--display);
+  font-size: min(7.8vw, 13.5vh);
+  text-transform: uppercase;
+  letter-spacing: -0.018em;
+  margin: 0.055em 0 0.22em -0.023em;
+  line-height: 1;
+  filter: drop-shadow(0 5px 14px #0003);
+}
+[data-venue='pass'] #venue {
+  font-size: min(6.2vw, 12.5vh);
+}
+[data-venue='rally'] #venue {
+  font-size: min(6.9vw, 13vh);
+}
+.track-info {
+  gap: 1.45em;
+  white-space: nowrap;
+  font-size: clamp(11px, 0.95vw, 18px);
+  letter-spacing: 0.058em;
+}
+.track-info span {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+.track-info i {
+  font-size: 1.34em;
+  color: #d7dadd;
+}
+.actions {
+  gap: 2.2vw;
+  margin-top: clamp(26px, 5vh, 65px);
+}
+#start {
+  height: clamp(52px, 7.4vh, 92px);
+  width: clamp(190px, 17.8vw, 360px);
+  font-size: clamp(20px, 1.7vw, 36px);
+  letter-spacing: 0.025em;
+  border-radius: 2px;
+  transform: skew(-9deg);
+  margin-left: 4px;
+  box-shadow: 0 4px 25px #ff580f2a;
+}
+#start i {
+  font-size: 1.12em;
+}
+#start span {
+  transform: skewX(9deg);
+}
+#start:disabled {
+  font-size: clamp(12px, 1.08vw, 18px);
+  opacity: 0.9;
+}
+#showcase {
+  display: flex;
+  align-items: center;
+  gap: 0.76em;
+  letter-spacing: 0.07em;
+  min-height: 42px;
+}
+#showcase i {
+  border: 1.4px solid #ffffff99;
+  border-radius: 50%;
+  padding: 0.54em;
+  font-size: 0.9em;
+}
+.current-car {
+  position: absolute;
+  top: 68%;
+  left: 65.5%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(12px, 0.98vw, 19px);
+  white-space: nowrap;
+  gap: 12px;
+}
+.current-car button {
+  height: 40px;
+  min-width: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  gap: 15px;
+  text-shadow: 0 2px 6px #000;
+}
+#car-edit {
+  font-size: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#car-edit i {
+  font-size: 1.23em;
+  color: var(--accent);
+}
+.venues,
+.lineup {
+  position: absolute;
+  bottom: var(--foot);
+  left: var(--edge);
+  right: var(--edge);
+}
+.section-head,
+.collection-title {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.7vh;
+  gap: 18px;
+  height: 25px;
+}
+.section-head h2,
+.collection-title {
+  font-size: clamp(14px, 1.12vw, 21px);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+#round,
+#selection-index {
+  color: #b5bac2;
+  font-size: 0.88em;
+  white-space: nowrap;
+  letter-spacing: 0.065em;
+}
+#trophy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: 0.06em;
+  padding: 5px 0;
+}
+#trophy i {
+  font-size: 1.25em;
+  color: var(--accent);
+}
+#trophy svg,
+.won svg {
+  fill: currentColor;
+}
+#circuits,
+#car-models {
+  display: grid;
+  gap: clamp(10px, 1.25vw, 25px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  pointer-events: auto;
+}
+#circuits button {
+  isolation: isolate;
+  text-align: left;
+  overflow: hidden;
+  position: relative;
+  height: var(--card);
+  padding: clamp(12px, 1.25vw, 24px);
+  border-radius: 5px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-direction: column;
+  background: #191e24;
+  box-shadow: inset 0 0 0 1px #ffffff33;
+  transition: box-shadow 0.15s;
+}
+#circuits button:before,
+#circuits button:after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  z-index: -1;
+}
+#circuits button:before {
+  background: var(--art) 50% 29% / cover;
+  transition:
+    transform 0.4s,
+    filter 0.3s;
+  filter: saturate(0.84);
+}
+#circuits button:after {
+  background:
+    linear-gradient(0deg, #05090ee8, transparent 95%),
+    linear-gradient(115deg, #0004, transparent 50%, #08142169);
+  box-shadow: inset 0 0 0 1px #ffffff38;
+  border-radius: inherit;
+}
+#circuits button.active:after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+#circuits button:hover:before {
+  transform: scale(1.075);
+  filter: brightness(1.16);
+}
+.event-id {
+  position: absolute;
+  top: 10%;
+  left: 6%;
+  font: var(--title);
+  font-size: clamp(14px, 1.3vw, 22px);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 5px #0008;
+}
+.active .event-id {
+  top: 0;
+  left: 0;
+  padding: 0.42em 1.1em 0.47em 0.8em;
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+  background: var(--accent);
+  color: #130d0a;
+  text-shadow: none;
+}
+.route-shape {
+  position: absolute;
+  width: 39%;
+  top: 44%;
+  right: 1%;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 1px 3px #0008);
+}
+.route-shape svg {
+  width: 100%;
+  stroke-linecap: round;
+}
+.venue-title {
+  font: var(--display);
+  font-size: clamp(22px, min(2.34vw, 4.1vh), 55px);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.venue-length {
+  font-size: clamp(10px, 0.82vw, 14px);
+  margin-top: 0.5em;
+  letter-spacing: 0.105em;
+  color: #d2d5db;
+}
+.event-stars,
+.rating {
+  display: flex;
+  gap: 3px;
+  color: #ffffff58;
+}
+.event-stars {
+  position: absolute;
+  bottom: 12%;
+  right: 6%;
+}
+.event-stars svg,
+.rating svg {
+  width: 16px;
+  height: 16px;
+}
+.won {
+  color: #ffb648;
+}
+@media (orientation: portrait) {
+  :root {
+    --edge: 5vw;
+    --top: clamp(56px, 7.7vh, 80px);
+    --card: clamp(78px, 12vh, 150px);
+    --foot: max(2.3vh, env(safe-area-inset-bottom));
+  }
+  .topright {
+    gap: 5px;
+  }
+  .tool {
+    font-size: 19px;
+    width: 30px;
+  }
+  .pit-nav {
+    gap: 3.6vw;
+  }
+  .pit-nav button {
+    font-size: clamp(10px, 2.65vw, 14px);
+    letter-spacing: 0.07em;
+  }
+  #help {
+    display: none;
+  }
+  .brand {
+    font-size: clamp(14px, 4.4vw, 23px);
+  }
+  #stage:before {
+    bottom: 40%;
+    background-position: 60% 52%;
+  }
+  #garage:before {
+    background: linear-gradient(180deg, #05080fc4, transparent 20%, transparent 32%, #090d12 53%);
+  }
+  .brief {
+    top: 52%;
+    width: 90%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  #route {
+    grid-column: 2;
+    grid-row: 1;
+    letter-spacing: 0.07em;
+    font-size: clamp(10px, 2.7vw, 14px);
+    gap: 6px;
+  }
+  #venue,
+  [data-venue] #venue {
+    grid-area: 1/1;
+    font-size: clamp(28px, min(9.7vw, 5vh), 62px);
+    margin: 0;
+  }
+  .track-info {
+    grid-area: 2/1/3/-1;
+    margin-top: 1vh;
+    font-size: 11px;
+  }
+  .actions {
+    grid-area: 3/1/4/-1;
+    margin-top: 2.4vh;
+    gap: 7vw;
+  }
+  #start {
+    width: 60%;
+    min-height: 41px;
+    height: clamp(41px, 6.2vh, 67px);
+    font-size: clamp(17px, 4vw, 23px);
+  }
+  #showcase {
+    font-size: 12px;
+  }
+  .current-car {
+    top: 40.5%;
+    left: 50%;
+  }
+  #circuits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .section-head {
+    margin-bottom: 1.1vh;
+    height: 15px;
+    font-size: 12px;
+    gap: 12px;
+  }
+  .section-head h2 {
+    font-size: 13px;
+  }
+  .event-id {
+    font-size: 11px;
+  }
+  .venue-title {
+    font-size: clamp(17px, 4.7vw, 31px);
+  }
+  #circuits button {
+    padding: 10px;
+  }
+  .venue-length {
+    font-size: 9px;
+    margin-top: 4px;
+  }
+  .route-shape {
+    top: 33%;
+    width: 36%;
+  }
+  .event-stars svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+@media (orientation: portrait) and (max-width: 530px) {
+  .pit-nav {
+    left: 54%;
+  }
+  .tool {
+    width: 25px;
+    font-size: 17px;
+  }
+  .topright {
+    gap: 0;
+  }
+}
+@media (orientation: portrait) and (max-height: 750px) {
+  :root {
+    --card: 11.4vh;
+  }
+  .brief {
+    top: 53.5%;
+  }
+  .current-car {
+    top: 40.5%;
+  }
+  .actions {
+    margin-top: 1vh;
+  }
+  .venue-length {
+    display: none;
+  }
+  .track-info {
+    margin: 4px 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 590px) {
+  :root {
+    --top: 12vh;
+    --card: 20vh;
+    --foot: 3vh;
+    --edge: max(4vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .brand {
+    font-size: 17px;
+  }
+  .pit-nav {
+    gap: 28px;
+  }
+  .pit-nav button,
+  .section-head,
+  .track-info,
+  #route,
+  #showcase,
+  .current-car {
+    font-size: 10px;
+  }
+  .tool {
+    font-size: 17px;
+  }
+  .brief {
+    top: 40%;
+  }
+  .track-info {
+    gap: 1em;
+  }
+  .actions {
+    margin-top: 3.6vh;
+  }
+  #start {
+    width: 22vw;
+    min-height: 36px;
+    height: 10.3vh;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+  #route {
+    padding: 4px 0;
+  }
+  .section-head {
+    height: 13px;
+    margin-bottom: 1.6vh;
+    gap: 11px;
+  }
+  .section-head h2,
+  .event-id {
+    font-size: 11px;
+  }
+  .current-car {
+    top: 63%;
+    gap: 4px;
+  }
+  #circuits button {
+    padding: 1.3vw;
+  }
+  .venue-title {
+    font-size: min(2.45vw, 5vh);
+  }
+  .venue-length {
+    font-size: 9px;
+  }
+  .route-shape {
+    width: 35%;
+  }
+  .event-stars svg {
+    width: 10px;
+    height: 10px;
+  }
+}
+
+@media (orientation: portrait) and (min-aspect-ratio: 3/5) {
+  .current-car {
+    top: 43%;
+  }
+  .brief {
+    top: 54%;
+  }
+  .build {
+    top: 40%;
+  }
+  #garage .angles {
+    top: 35%;
+  }
+}
+@media (orientation: portrait) and (max-width: 370px) {
+  .pit-nav {
+    gap: 10px;
+    left: 53%;
+  }
+  .brand {
+    font-size: 13px;
+  }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 21/10) {
+  .current-car {
+    top: 64%;
+  }
+}
